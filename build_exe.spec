@@ -6,13 +6,23 @@ import sys
 
 block_cipher = None
 
+# SPEC is a special variable PyInstaller sets to the absolute path of this spec file.
+# Using it to derive absolute paths ensures the build works from any working directory.
+_here = os.path.dirname(os.path.abspath(SPEC))
+_ico  = os.path.join(_here, "logo.ico")
+_png  = os.path.join(_here, "logo.png")
+
+_datas = [(os.path.join(_here, 'config'), 'config')]
+if os.path.exists(_ico):
+    _datas.append((_ico, "."))
+if os.path.exists(_png):
+    _datas.append((_png, "."))
+
 a = Analysis(
-    ['src/synchron/app.py'],
-    pathex=['src'],
+    [os.path.join(_here, 'src', 'synchron', 'app.py')],
+    pathex=[os.path.join(_here, 'src')],
     binaries=[],
-    datas=[
-        ('config', 'config'),
-    ],
+    datas=_datas,
     hiddenimports=[
         "PySide6.QtMultimedia",
         "PySide6.QtMultimediaWidgets",
@@ -47,4 +57,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=_ico if os.path.exists(_ico) else None,
 )
