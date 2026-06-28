@@ -1,0 +1,28 @@
+# Synchron default configuration. Copy/override at: <user_config_dir>/synchron/config.toml
+
+[ffmpeg]
+# Leave empty to auto-discover on PATH. Set absolute paths to override.
+ffmpeg_path = ""
+ffprobe_path = ""
+
+[logging]
+level = "INFO"          # DEBUG | INFO | WARNING | ERROR
+console = true
+file = true
+
+[audio]
+# Waveform decode sample rate (Hz). Lower = faster load, coarser peaks.
+waveform_sample_rate = 8000
+# Pixels-worth of peaks to precompute for the waveform.
+waveform_peaks = 4000
+# Time-stretch backend: "auto" | "rubberband" | "ffmpeg"
+stretch_backend = "auto"
+
+[export]
+container = "mp4"        # mp4 | mkv
+audio_codec = "aac"
+audio_bitrate = "192k"
+keep_original_audio = false
+transcode_video = false  # false = stream-copy video (fast, lossless)
+hwaccel = "auto"         # auto | none | nvenc | qsv | videotoolbox | amf
+video_quality = "20"     # CRF/CQ when transcoding

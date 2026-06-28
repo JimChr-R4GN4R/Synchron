@@ -1,0 +1,68 @@
+"""Pure synchronization math: offsets, FPS conversion, filter generation."""
+from __future__ import annotations
+
+import logging
+
+from synchron.core.ffmpeg_utils import atempo_chain
+from synchron.models import AudioPlan, SyncSettings
+
+log = logging.getLogger(__name__)
+
+
+def frames_to_ms(frames: float, fps: float) -> float:
+    if fps <= 0:
+        raise ValueError("fps must be positive")
+    return frames * 1000.0 / fps
+
+
+def ms_to_frames(ms: float, fps: float) -> float:
+    return ms * fps / 1000.0
+
+
+def fps_tempo(audio_fps: float, video_fps: float) -> float:
+    """Tempo multiplier so audio authored at ``audio_fps`` matches ``video_fps``.
+
+    Event at frame N is at N/audio_fps in the dub but N/video_fps in the video,
+    so audio time must be scaled by audio_fps/video_fps; playback tempo is the
+    inverse of that duration scaling => video_fps / audio_fps.
+    """
+    if audio_fps <= 0 or video_fps <= 0:
+        raise ValueError("fps must be positive")
+    return video_fps / audio_fps
+
+
+def build_plan(s: SyncSettings) -> AudioPlan:
+    """Resolve user settings into an executable :class:`AudioPlan`."""
+    tempo = 1.0
+    if s.enable_fps_conversion:
+        tempo *= fps_tempo(s.audio_fps, s.video_fps)
+    if s.enable_time_stretch:
+        tempo *= s.stretch_factor
+    plan = AudioPlan(tempo=tempo, offset_ms=s.offset_ms, preserve_pitch=s.preserve_pitch)
+    log.debug("Plan: tempo=%.6f offset=%.1fms", plan.tempo, plan.offset_ms)
+    return plan
+
+
+def audio_filter(plan: AudioPlan, *, apply_tempo: bool, input_label: str = "1:a",
+                 output_label: str = "a") -> str:
+    """Build a single ``filter_complex`` chain for the dub audio.
+
+    ``apply_tempo`` is False when the audio was already pre-stretched offline
+    (e.g. via Rubberband); only the offset is then applied here.
+    """
+    chain: list[str] = []
+    if apply_tempo and plan.needs_stretch:
+        chain.extend(atempo_chain(plan.tempo))
+
+    if plan.needs_offset:
+        if plan.offset_ms > 0:
+            d = int(round(plan.offset_ms))
+            chain.append(f"adelay={d}:all=1")
+        else:
+            start = -plan.offset_ms / 1000.0
+            chain.append(f"atrim=start={start:.6f}")
+            chain.append("asetpts=PTS-STARTPTS")
+
+    if not chain:
+        chain.append("anull")
+    return f"[{input_label}]{','.join(chain)}[{output_label}]"

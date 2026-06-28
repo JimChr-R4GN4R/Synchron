@@ -1,0 +1,29 @@
+# Venv
+env/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# PyInstaller
+*.spec.bak
+build_exe.spec.bak
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Synchron runtime
+*.synchronproj
+*.synchronpreset
+logs/

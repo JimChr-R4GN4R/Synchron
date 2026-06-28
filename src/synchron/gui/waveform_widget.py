@@ -1,0 +1,413 @@
+"""Dual-lane waveform with zoom/pan: video audio (reference) vs dub.
+
+The dub lane is drawn shifted by the offset and scaled by tempo, so its peaks
+line up with the video lane exactly when the sync is correct.
+
+Interaction:
+  * Left-drag the dub lane .............. set the offset
+  * Mouse wheel ......................... zoom in/out (centered on cursor)
+  * Shift + wheel  /  scrollbar ......... pan
+  * Double-click ....................... reset zoom
+"""
+from __future__ import annotations
+
+import numpy as np
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen, QWheelEvent
+from PySide6.QtWidgets import (
+    QHBoxLayout, QLabel, QPushButton, QScrollBar, QVBoxLayout, QWidget,
+)
+
+_VIDEO_COLOR = QColor(120, 200, 130)   # green-ish reference
+_DUB_COLOR   = QColor(90, 170, 250)    # blue dub
+_BG          = QColor(28, 30, 36)
+_GRID        = QColor(50, 53, 62)
+
+_MIN_ZOOM = 1.0
+_MAX_ZOOM = 2000.0
+_ZOOM_STEP = 1.25
+_SCROLL_RES = 10000  # scrollbar integer resolution
+
+
+class WaveformCanvas(QWidget):
+    """The painting surface: two stacked waveforms with a zoomable time window."""
+
+    offsetChanged = Signal(float)  # milliseconds
+    viewChanged = Signal()         # zoom or view_start changed
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setMinimumHeight(170)
+        self.setMouseTracking(True)
+
+        self._video_peaks: np.ndarray = np.zeros(0, dtype=np.float32)
+        self._video_dur: float = 0.0
+        self._dub_peaks: np.ndarray = np.zeros(0, dtype=np.float32)
+        self._dub_dur: float = 0.0
+
+        self._offset_ms: float = 0.0
+        self._tempo: float = 1.0
+        self._playhead: float = 0.0
+
+        self._zoom: float = 1.0
+        self._view_start: float = 0.0   # seconds, left edge of visible window
+
+        self._drag_start_x: float | None = None
+        self._drag_start_offset: float = 0.0
+        self._hover_x: float | None = None   # crosshair position (px), None when not hovered
+
+    # -- data setters --------------------------------------------------------
+    def set_video_waveform(self, peaks: np.ndarray, duration: float) -> None:
+        self._video_peaks, self._video_dur = peaks, max(duration, 0.0)
+        self._clamp_view()
+        self.update()
+
+    def set_dub_waveform(self, peaks: np.ndarray, duration: float) -> None:
+        self._dub_peaks, self._dub_dur = peaks, max(duration, 0.0)
+        self._clamp_view()
+        self.update()
+
+    def clear_video_waveform(self) -> None:
+        self._video_peaks = np.zeros(0, dtype=np.float32)
+        self._video_dur = 0.0
+        self.update()
+
+    def set_offset(self, offset_ms: float) -> None:
+        self._offset_ms = offset_ms
+        self.update()
+
+    def set_tempo(self, tempo: float) -> None:
+        self._tempo = max(tempo, 1e-6)
+        self._clamp_view()
+        self.update()
+
+    def set_playhead(self, seconds: float) -> None:
+        self._playhead = seconds
+        self.update()
+
+    # -- zoom / pan ----------------------------------------------------------
+    def zoom(self) -> float:
+        return self._zoom
+
+    def view_start(self) -> float:
+        return self._view_start
+
+    def timeline(self) -> float:
+        dub_on_video = self._dub_dur / self._tempo if self._dub_dur else 0.0
+        return max(self._video_dur, dub_on_video, 0.001)
+
+    def visible_len(self) -> float:
+        return self.timeline() / self._zoom
+
+    def set_zoom(self, zoom: float, center_sec: float | None = None,
+                 center_frac: float = 0.5) -> None:
+        zoom = max(_MIN_ZOOM, min(_MAX_ZOOM, zoom))
+        if center_sec is None:
+            center_sec = self._view_start + self.visible_len() * center_frac
+        self._zoom = zoom
+        new_len = self.visible_len()
+        self._view_start = center_sec - new_len * center_frac
+        self._clamp_view()
+        self.viewChanged.emit()
+        self.update()
+
+    def set_view_start(self, start: float) -> None:
+        self._view_start = start
+        self._clamp_view()
+        self.viewChanged.emit()
+        self.update()
+
+    def reset_zoom(self) -> None:
+        self.set_zoom(1.0)
+
+    def _clamp_view(self) -> None:
+        max_start = max(0.0, self.timeline() - self.visible_len())
+        self._view_start = min(max(self._view_start, 0.0), max_start)
+
+    # -- coordinate mapping (view-aware) -------------------------------------
+    def _sec_to_x(self, sec: float) -> float:
+        return (sec - self._view_start) / self.visible_len() * self.width()
+
+    def _x_to_sec(self, x: float) -> float:
+        return self._view_start + (x / self.width()) * self.visible_len() if self.width() else 0.0
+
+    def _dx_to_sec(self, dx: float) -> float:
+        return (dx / self.width()) * self.visible_len() if self.width() else 0.0
+
+    # -- painting ------------------------------------------------------------
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.fillRect(self.rect(), _BG)
+        w, h = self.width(), self.height()
+        lane_h = h / 2
+        video_mid, dub_mid = lane_h / 2, lane_h + lane_h / 2
+
+        self._paint_grid(p, w, h, lane_h)
+
+        self._paint_lane(p, self._video_peaks, self._video_dur, w, video_mid,
+                         lane_h, _VIDEO_COLOR, offset_s=0.0, tempo=1.0)
+        self._paint_lane(p, self._dub_peaks, self._dub_dur, w, dub_mid,
+                         lane_h, _DUB_COLOR, offset_s=self._offset_ms / 1000.0,
+                         tempo=self._tempo)
+
+        # labels
+        p.setPen(QColor(150, 200, 160))
+        p.drawText(6, 14, "VIDEO (reference)" if self._video_dur else "VIDEO (no audio)")
+        p.setPen(QColor(140, 180, 240))
+        dub_label = "DUB"
+        if abs(self._tempo - 1.0) > 1e-6:
+            # End drift: how far fps/stretch moves the dub's tail vs un-conformed.
+            drift = self._dub_dur * (1.0 / self._tempo - 1.0) if self._dub_dur else 0.0
+            dub_label = (f"DUB   (tempo {self._tempo:.4f}×   "
+                         f"end drift {drift:+.2f}s)")
+        p.drawText(6, int(lane_h) + 14, dub_label)
+
+        # offset marker
+        ox = int(self._sec_to_x(self._offset_ms / 1000.0))
+        p.setPen(QPen(QColor(250, 120, 90), 2))
+        p.drawLine(ox, int(lane_h), ox, h)
+        p.drawText(min(max(ox + 4, 0), w - 60), int(lane_h) + 28, f"{self._offset_ms:+.0f} ms")
+
+        # playhead
+        if self._playhead > 0:
+            px = int(self._sec_to_x(self._playhead))
+            p.setPen(QPen(QColor(240, 240, 240), 1))
+            p.drawLine(px, 0, px, h)
+
+        # hover crosshair — full-height dashed line + time label
+        if self._hover_x is not None:
+            cx = int(self._hover_x)
+            pen = QPen(QColor(220, 220, 80), 1, Qt.PenStyle.DashLine)
+            p.setPen(pen)
+            p.drawLine(cx, 0, cx, h)
+            t = self._x_to_sec(self._hover_x)
+            step = _nice_step(self.visible_len() / 10.0)
+            label = _fmt_time(t, step)
+            p.setPen(QColor(220, 220, 80))
+            lx = cx + 4 if cx + 60 < w else cx - 52
+            p.drawText(lx, 12, label)
+        p.end()
+
+    def _paint_grid(self, p: QPainter, w: int, h: int, lane_h: float) -> None:
+        p.setPen(QPen(_GRID, 1))
+        p.drawLine(0, int(lane_h), w, int(lane_h))   # lane divider
+        vis = self.visible_len()
+        if vis <= 0:
+            return
+        step = _nice_step(vis / 10.0)
+        first = (int(self._view_start / step) + 1) * step
+        t = first
+        p.setPen(QPen(_GRID, 1))
+        while t < self._view_start + vis:
+            gx = int(self._sec_to_x(t))
+            p.drawLine(gx, 0, gx, h)
+            p.setPen(QColor(95, 100, 110))
+            p.drawText(gx + 2, h - 4, _fmt_time(t, step))
+            p.setPen(QPen(_GRID, 1))
+            t += step
+
+    def _paint_lane(self, p: QPainter, peaks: np.ndarray, dur: float, w: int,
+                    mid: float, lane_h: float, color: QColor, *,
+                    offset_s: float, tempo: float) -> None:
+        if not peaks.size or dur <= 0:
+            return
+        amp_scale = (lane_h / 2) * 0.9
+        n = peaks.size
+        p.setPen(QPen(color, 1))
+        for x in range(w):
+            t = self._x_to_sec(x)
+            src = (t - offset_s) * tempo
+            if src < 0 or src > dur:
+                continue
+            amp = peaks[min(int(src / dur * n), n - 1)]
+            p.drawLine(x, int(mid - amp * amp_scale), x, int(mid + amp * amp_scale))
+
+    # -- interaction ---------------------------------------------------------
+    def wheelEvent(self, e: QWheelEvent) -> None:  # noqa: N802
+        dy = e.angleDelta().y()
+        if dy == 0:
+            return
+        if e.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            self.set_view_start(self._view_start - (dy / 120) * self.visible_len() * 0.15)
+        else:
+            cursor_x = e.position().x()
+            cursor_sec = self._x_to_sec(cursor_x)
+            factor = _ZOOM_STEP if dy > 0 else 1.0 / _ZOOM_STEP
+            self.set_zoom(self._zoom * factor, center_sec=cursor_sec,
+                          center_frac=cursor_x / self.width() if self.width() else 0.5)
+        e.accept()
+
+    def mouseDoubleClickEvent(self, e: QMouseEvent) -> None:  # noqa: N802
+        self.reset_zoom()
+
+    def mousePressEvent(self, e: QMouseEvent) -> None:  # noqa: N802
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._drag_start_x = e.position().x()
+            self._drag_start_offset = self._offset_ms
+
+    def mouseMoveEvent(self, e: QMouseEvent) -> None:  # noqa: N802
+        self._hover_x = e.position().x()
+        if self._drag_start_x is not None:
+            delta_ms = self._dx_to_sec(e.position().x() - self._drag_start_x) * 1000.0
+            self._offset_ms = self._drag_start_offset + delta_ms
+            self.offsetChanged.emit(self._offset_ms)
+        self.update()
+
+    def leaveEvent(self, e) -> None:  # noqa: N802
+        self._hover_x = None
+        self.update()
+
+    def mouseReleaseEvent(self, e: QMouseEvent) -> None:  # noqa: N802
+        self._drag_start_x = None
+
+
+class WaveformWidget(QWidget):
+    """Canvas + scrollbar + zoom controls + per-lane mute toggles."""
+
+    offsetChanged   = Signal(float)
+    videoMuted      = Signal(bool)   # True = muted
+    dubMuted        = Signal(bool)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._syncing = False
+        self.canvas = WaveformCanvas()
+
+        self.scroll = QScrollBar(Qt.Orientation.Horizontal)
+        self.scroll.setRange(0, 0)
+
+        # -- mute buttons (one per lane) ------------------------------------
+        self._btn_video_mute = QPushButton("🔇 Video")
+        self._btn_video_mute.setCheckable(True)
+        self._btn_video_mute.setChecked(True)           # video muted by default
+        self._btn_video_mute.setToolTip("Toggle video audio on/off")
+        self._btn_dub_mute = QPushButton("🔊 Dub")
+        self._btn_dub_mute.setCheckable(True)
+        self._btn_dub_mute.setChecked(False)            # dub audible by default
+        self._btn_dub_mute.setToolTip("Toggle dub audio on/off")
+        self._update_mute_style(self._btn_video_mute, True)
+        self._update_mute_style(self._btn_dub_mute, False)
+        self._btn_video_mute.toggled.connect(self._on_video_mute)
+        self._btn_dub_mute.toggled.connect(self._on_dub_mute)
+
+        # -- zoom controls --------------------------------------------------
+        self._zoom_label = QLabel("1.0×")
+        self._zoom_label.setMinimumWidth(48)
+        zoom_out = QPushButton("−")
+        zoom_in  = QPushButton("+")
+        zoom_reset = QPushButton("Reset")
+        for b in (zoom_out, zoom_in):
+            b.setMaximumWidth(28)
+        zoom_out.clicked.connect(lambda: self.canvas.set_zoom(self.canvas.zoom() / _ZOOM_STEP))
+        zoom_in.clicked.connect(lambda: self.canvas.set_zoom(self.canvas.zoom() * _ZOOM_STEP))
+        zoom_reset.clicked.connect(self.canvas.reset_zoom)
+
+        bar = QHBoxLayout()
+        bar.addWidget(self._btn_video_mute)
+        bar.addWidget(self._btn_dub_mute)
+        bar.addSpacing(16)
+        bar.addWidget(QLabel("Zoom:"))
+        bar.addWidget(zoom_out)
+        bar.addWidget(zoom_in)
+        bar.addWidget(self._zoom_label)
+        bar.addWidget(zoom_reset)
+        bar.addStretch(1)
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.addWidget(self.canvas, 1)
+        root.addWidget(self.scroll)
+        root.addLayout(bar)
+
+        self.canvas.offsetChanged.connect(self.offsetChanged)
+        self.canvas.viewChanged.connect(self._sync_scrollbar)
+        self.scroll.valueChanged.connect(self._on_scroll)
+
+    # -- mute helpers --------------------------------------------------------
+    @staticmethod
+    def _update_mute_style(btn: QPushButton, muted: bool) -> None:
+        btn.setText(f"🔇 {'Video' if 'Video' in btn.text() or 'Dub' not in btn.text() else 'Dub'}"
+                    if muted else
+                    f"🔊 {'Video' if 'Video' in btn.text() or 'Dub' not in btn.text() else 'Dub'}")
+        btn.setStyleSheet("color: #888;" if muted else "")
+
+    def _on_video_mute(self, muted: bool) -> None:
+        self._btn_video_mute.setText("🔇 Video" if muted else "🔊 Video")
+        self._btn_video_mute.setStyleSheet("color: #888;" if muted else "")
+        self.videoMuted.emit(muted)
+
+    def _on_dub_mute(self, muted: bool) -> None:
+        self._btn_dub_mute.setText("🔇 Dub" if muted else "🔊 Dub")
+        self._btn_dub_mute.setStyleSheet("color: #888;" if muted else "")
+        self.dubMuted.emit(muted)
+
+    # -- forwarded API -------------------------------------------------------
+    def set_video_waveform(self, peaks: np.ndarray, duration: float) -> None:
+        self.canvas.set_video_waveform(peaks, duration)
+        self._sync_scrollbar()
+
+    def set_dub_waveform(self, peaks: np.ndarray, duration: float) -> None:
+        self.canvas.set_dub_waveform(peaks, duration)
+        self._sync_scrollbar()
+
+    set_waveform = set_dub_waveform  # backwards-compatible alias
+
+    def clear_video_waveform(self) -> None:
+        self.canvas.clear_video_waveform()
+
+    def set_offset(self, offset_ms: float) -> None:
+        self.canvas.set_offset(offset_ms)
+
+    def set_tempo(self, tempo: float) -> None:
+        self.canvas.set_tempo(tempo)
+        self._sync_scrollbar()
+
+    def set_playhead(self, seconds: float) -> None:
+        self.canvas.set_playhead(seconds)
+
+    # -- scrollbar <-> canvas sync ------------------------------------------
+    def _sync_scrollbar(self) -> None:
+        self._zoom_label.setText(f"{self.canvas.zoom():.1f}×")
+        total = self.canvas.timeline()
+        zoom = self.canvas.zoom()
+        if zoom <= _MIN_ZOOM + 1e-6 or total <= 0:
+            self._syncing = True
+            self.scroll.setRange(0, 0)
+            self.scroll.setEnabled(False)
+            self._syncing = False
+            return
+        page = int(_SCROLL_RES / zoom)
+        self._syncing = True
+        self.scroll.setEnabled(True)
+        self.scroll.setPageStep(page)
+        self.scroll.setSingleStep(max(1, page // 10))
+        self.scroll.setRange(0, _SCROLL_RES - page)
+        self.scroll.setValue(int(self.canvas.view_start() / total * _SCROLL_RES))
+        self._syncing = False
+
+    def _on_scroll(self, value: int) -> None:
+        if self._syncing:
+            return
+        total = self.canvas.timeline()
+        self.canvas.set_view_start(value / _SCROLL_RES * total)
+
+
+# -- helpers ---------------------------------------------------------------
+def _nice_step(raw: float) -> float:
+    """Round a raw seconds-per-division up to a human-friendly value."""
+    if raw <= 0:
+        return 1.0
+    import math
+    mag = 10 ** math.floor(math.log10(raw))
+    for m in (1, 2, 5, 10):
+        if raw <= m * mag:
+            return m * mag
+    return 10 * mag
+
+
+def _fmt_time(sec: float, step: float) -> str:
+    if step < 1:
+        return f"{sec:.2f}s"
+    if sec < 60:
+        return f"{sec:.0f}s"
+    return f"{int(sec // 60)}:{int(sec % 60):02d}"

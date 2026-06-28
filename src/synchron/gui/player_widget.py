@@ -1,0 +1,210 @@
+"""Preview player: muted video + external dub audio with live offset & drift correction."""
+from __future__ import annotations
+
+import logging
+
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimediaWidgets import QVideoWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
+
+log = logging.getLogger(__name__)
+
+_DRIFT_THRESHOLD_MS = 60   # re-seek audio if drift exceeds this
+_SYNC_INTERVAL_MS   = 150  # how often to check drift while playing
+
+
+class PreviewPlayer(QWidget):
+    """Plays video (muted) and the dub audio together, applying offset + tempo.
+
+    The fixed ms offset and the combined tempo (FPS conversion × time-stretch)
+    are both previewed: tempo is applied via the audio player's playback rate.
+    QtMultimedia does NOT pitch-correct a rate change, so the preview pitch
+    shifts slightly when tempo != 1 — export uses the pitch-preserving path.
+    """
+
+    positionChanged = Signal(float)  # seconds (video timeline)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._offset_ms: float = 0.0
+        self._tempo: float = 1.0         # audio playback-rate multiplier (FPS × stretch)
+        self._seeking = False            # guard against re-entrant setPosition calls
+
+        self._video = QMediaPlayer(self)
+        self._video_out = QAudioOutput(self)
+        self._video_out.setMuted(True)
+        self._video.setAudioOutput(self._video_out)
+        self._video_widget = QVideoWidget(self)
+        self._video.setVideoOutput(self._video_widget)
+
+        self._audio = QMediaPlayer(self)
+        self._audio_out = QAudioOutput(self)
+        self._audio.setAudioOutput(self._audio_out)
+
+        self._build_ui()
+
+        self._video.positionChanged.connect(self._on_video_position)
+        self._video.durationChanged.connect(lambda d: self._seek_slider.setRange(0, d))
+
+        self._sync_timer = QTimer(self)
+        self._sync_timer.setInterval(_SYNC_INTERVAL_MS)
+        self._sync_timer.timeout.connect(self._correct_drift)
+
+    # -- UI ------------------------------------------------------------------
+    def _build_ui(self) -> None:
+        self._play_btn = QPushButton("Play")
+        self._play_btn.clicked.connect(self.toggle)
+
+        self._seek_slider = QSlider(Qt.Orientation.Horizontal)
+        self._seek_slider.sliderMoved.connect(self.seek_ms)
+
+        self._vol = QSlider(Qt.Orientation.Horizontal)
+        self._vol.setRange(0, 100)
+        self._vol.setValue(90)
+        self._vol.setMaximumWidth(120)
+        self._vol.valueChanged.connect(lambda v: self._audio_out.setVolume(v / 100))
+        self._audio_out.setVolume(0.9)
+
+        self._preview_note = QLabel(
+            "Preview tempo is applied without pitch correction — export preserves pitch.")
+        self._preview_note.setStyleSheet("color: #a0a0a0; font-size: 10px;")
+        self._preview_note.setVisible(False)   # shown when tempo != 1
+
+        controls = QHBoxLayout()
+        controls.addWidget(self._play_btn)
+        controls.addWidget(self._seek_slider, 1)
+        controls.addWidget(self._vol)
+
+        root = QVBoxLayout(self)
+        root.addWidget(self._video_widget, 1)
+        root.addWidget(self._preview_note)
+        root.addLayout(controls)
+
+    # -- public API ----------------------------------------------------------
+    def load(self, video_path: str, audio_path: str) -> None:
+        self.stop()
+        if video_path:
+            self._video.setSource(QUrl.fromLocalFile(video_path))
+        if audio_path:
+            self._audio.setSource(QUrl.fromLocalFile(audio_path))
+            self._audio.setPlaybackRate(self._tempo)  # source change can reset rate
+
+    def set_video_muted(self, muted: bool) -> None:
+        self._video_out.setMuted(muted)
+
+    def set_dub_muted(self, muted: bool) -> None:
+        self._audio_out.setMuted(muted)
+
+    def set_offset(self, offset_ms: float) -> None:
+        """Update the fixed ms offset and immediately resync audio if playing."""
+        self._offset_ms = offset_ms
+        self._apply_offset_now()
+
+    def set_tempo(self, tempo: float) -> None:
+        """Apply the combined FPS/stretch tempo to the audio playback rate."""
+        tempo = max(0.0625, tempo)  # avoid zero/negative; backends clamp extremes anyway
+        if abs(tempo - self._tempo) < 1e-6:
+            return
+        self._tempo = tempo
+        self._audio.setPlaybackRate(tempo)
+        self._preview_note.setVisible(abs(tempo - 1.0) > 1e-6)
+        # Position mapping changed; resync audio to the current video position.
+        self._apply_offset_now()
+
+    def toggle(self) -> None:
+        if self._video.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.pause()
+        else:
+            self.play()
+
+    def play(self) -> None:
+        self._apply_offset_now()
+        self._video.play()
+        # start audio only once video has a valid position
+        QTimer.singleShot(80, self._start_audio_sync)
+        self._sync_timer.start()
+        self._play_btn.setText("Pause")
+
+    def pause(self) -> None:
+        self._sync_timer.stop()
+        self._video.pause()
+        self._audio.pause()
+        self._play_btn.setText("Play")
+
+    def stop(self) -> None:
+        self._sync_timer.stop()
+        self._video.stop()
+        self._audio.stop()
+        self._play_btn.setText("Play")
+
+    def seek_ms(self, ms: int) -> None:
+        self._video.setPosition(ms)
+        # allow the video player to process the seek before syncing audio
+        QTimer.singleShot(60, self._apply_offset_now)
+
+    # -- internals -----------------------------------------------------------
+    def _target_audio_pos(self) -> int:
+        """Source-audio position (ms) matching the current video position.
+
+        Output dub time  o = video_pos - offset   (offset delays the dub).
+        The source mp3 is played at ``tempo``x, and export compresses source by
+        the same factor (output = source / tempo), so source = o * tempo.
+        """
+        out_time = self._video.position() - self._offset_ms
+        return int(out_time * self._tempo)
+
+    def _apply_offset_now(self) -> None:
+        """Seek audio to the correct position relative to current video position.
+
+        Uses pause → seek → play to avoid QMediaPlayer bugs where setPosition
+        is silently ignored on some backends while the player is in Playing state.
+        """
+        if self._seeking:
+            return
+        target = self._target_audio_pos()
+        was_playing = (
+            self._audio.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        )
+        video_playing = (
+            self._video.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        )
+
+        if target < 0:
+            if was_playing:
+                self._audio.pause()
+            return
+
+        self._seeking = True
+        try:
+            if was_playing:
+                self._audio.pause()
+            self._audio.setPosition(max(0, target))
+            if video_playing:
+                self._audio.play()
+        finally:
+            self._seeking = False
+
+    def _start_audio_sync(self) -> None:
+        """Called shortly after play() to let video settle before starting audio."""
+        if self._video.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self._apply_offset_now()
+
+    def _correct_drift(self) -> None:
+        """Periodic drift correction: only seeks if off by more than the threshold."""
+        target = self._target_audio_pos()
+        if target < 0:
+            if self._audio.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+                self._audio.pause()
+            return
+        if (self._audio.playbackState() != QMediaPlayer.PlaybackState.PlayingState
+                and self._video.playbackState() == QMediaPlayer.PlaybackState.PlayingState):
+            self._audio.play()
+            return
+        if abs(self._audio.position() - target) > _DRIFT_THRESHOLD_MS:
+            self._apply_offset_now()
+
+    def _on_video_position(self, ms: int) -> None:
+        if not self._seek_slider.isSliderDown():
+            self._seek_slider.setValue(ms)
+        self.positionChanged.emit(ms / 1000.0)
