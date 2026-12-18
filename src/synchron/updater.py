@@ -7,9 +7,10 @@ from urllib.error import URLError
 
 from PySide6.QtCore import QThread, Signal
 
+from synchron import __version__ as CURRENT_VERSION
+
 log = logging.getLogger(__name__)
 
-CURRENT_VERSION = "1.0"
 VERSION_URL = (
     "https://gist.githubusercontent.com/JimChr-R4GN4R"
     "/e3b4cd4e4b27abe302c9c6248ae85d8e/raw/README.md"

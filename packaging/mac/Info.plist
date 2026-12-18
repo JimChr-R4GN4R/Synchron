@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>Synchron</string>
+	<key>CFBundleDisplayName</key>
+	<string>Synchron</string>
+	<key>CFBundleIdentifier</key>
+	<string>gr.chrysoheris.synchron.mac</string>
+	<key>CFBundleVersion</key>
+	<string>2.10</string>
+	<key>CFBundleShortVersionString</key>
+	<string>2.10</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleExecutable</key>
+	<string>Synchron</string>
+	<key>CFBundleIconFile</key>
+	<string>Synchron</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSArchitecturePriority</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+</dict>
+</plist>

@@ -169,7 +169,7 @@ class ControlPanel(QWidget):
         self.stretch_factor = QDoubleSpinBox()
         self.stretch_factor.setRange(0.25, 4.0)
         self.stretch_factor.setDecimals(4)
-        self.stretch_factor.setSingleStep(0.01)
+        self.stretch_factor.setSingleStep(0.001)
         self.stretch_factor.setValue(1.0)
         self.preserve_pitch = QCheckBox("Preserve pitch")
         self.preserve_pitch.setChecked(True)

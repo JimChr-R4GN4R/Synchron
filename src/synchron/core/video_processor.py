@@ -9,7 +9,7 @@ from pathlib import Path
 
 import ffmpeg  # ffmpeg-python, used for convenient probing
 
-from synchron.core import sync_engine
+from synchron.core import codecs, sync_engine
 from synchron.core.audio_processor import time_stretch
 from synchron.core.ffmpeg_utils import (
     FFmpegError, FFTools, _no_window_kwargs, pick_hwaccel,
@@ -73,6 +73,12 @@ class Exporter:
 
     def build_command(self, profile: SyncProfile, output: str,
                       prepared_audio: str | None) -> list[str]:
+        """The full export command: audio codec choice, copy / encode, kept tracks (see ``codecs``)."""
+        return codecs.build_command(self, profile, output, prepared_audio)
+
+    def _build_base_command(self, profile: SyncProfile, output: str,
+                            prepared_audio: str | None) -> list[str]:
+        """Basic command (offset / tempo filter, mapping, codecs) that ``codecs`` builds on."""
         ex = profile.export
         plan = sync_engine.build_plan(profile.sync)
         audio_input = prepared_audio or profile.audio_path
@@ -105,6 +111,12 @@ class Exporter:
     def export(self, profile: SyncProfile, output: str,
                progress_cb: ProgressCb | None = None,
                total_duration: float = 0.0) -> str:
+        """Export with cuts, encoder fallbacks and CPU fallback for video (see ``codecs``)."""
+        return codecs.export(self, profile, output, progress_cb, total_duration)
+
+    def _export_base(self, profile: SyncProfile, output: str,
+                     progress_cb: ProgressCb | None = None,
+                     total_duration: float = 0.0) -> str:
         prepared: str | None = None
         plan = sync_engine.build_plan(profile.sync)
 
