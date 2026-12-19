@@ -514,7 +514,13 @@ class MainWindow(QMainWindow):
 
     def _preview_offset(self, offset_ms: float) -> float:
         # sound heard L ms late -> start the preview audio L ms earlier (preview only, never the export)
-        return offset_ms - (self.latency.value() if hasattr(self, "latency") else 0)
+        off = offset_ms - (self.latency.value() if hasattr(self, "latency") else 0)
+        # A dub whose sound starts later inside its file (e.g. a video) is played that much late by the
+        # player, while the export starts it at its first sample. A preview file starts there already.
+        delay = (self.dub_detail or {}).get("delay") or 0.0
+        if delay and not self._preview_audio:
+            off -= delay * 1000.0 / (self._plan().tempo or 1.0)
+        return off
 
     def _on_latency(self, v: int) -> None:
         self.settings.setValue("preview_latency_ms", int(v))
@@ -1236,6 +1242,7 @@ class MainWindow(QMainWindow):
                 self._preview_audio = None
                 self._preview_tempo = 1.0
                 self.player.set_tempo(self._plan().tempo)
+                self.player.set_offset(self._preview_offset(self.offset_spin.value()))
                 self.player.swap_audio(self.profile.audio_path)
                 cleanup_previews()
             return
@@ -1255,6 +1262,7 @@ class MainWindow(QMainWindow):
             return
         self._preview_audio = path
         self._preview_tempo = tempo
+        self.player.set_offset(self._preview_offset(self.offset_spin.value()))
         same_video = bool(self.profile.video_path) and \
             self.player._video.source().toLocalFile() == self.profile.video_path
         if same_video:

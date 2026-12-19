@@ -90,10 +90,13 @@ def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str
     """
     chain = ",".join(atempo_chain(tempo)) if abs(tempo - 1.0) > 1e-6 else "anull"
     active = [c for c in ext.clean_cuts(cuts) if abs(c["gap_ms"]) >= 0.5]
+    # the dub's time starts at its first sample, as in the export and the waveform (a dub whose sound
+    # starts later inside its file, e.g. a video, would otherwise put the cuts that much too early)
+    first = "[0:a]asetpts=N/SR/TB[d];"
     if active:
-        fc = ext.cut_filter(active, tempo) + f";[out]{chain}[p]"
+        fc = first + ext.cut_filter(active, tempo, "d") + f";[out]{chain}[p]"
     else:
-        fc = f"[0:a]{chain}[p]"
+        fc = first + f"[d]{chain}[p]"
     run([ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex", fc, "-map", "[p]",
          "-vn", "-sn", "-dn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", out])
     return out
