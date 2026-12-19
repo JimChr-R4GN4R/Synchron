@@ -247,6 +247,13 @@ T: dict[str, tuple[str, str]] = {
     "err.title": ("Κάτι πήγε στραβά", "Something went wrong"),
     "err.probe": ("Δεν μπόρεσα να διαβάσω το αρχείο:\n{file}\n\n{err}", "Could not read the file:\n{file}\n\n{err}"),
     "err.need_both": ("Διάλεξε πρώτα βίντεο και μεταγλώττιση.", "Choose a video and a dub first."),
+    "ask.quit_export.title": ("Η εξαγωγή δεν έχει τελειώσει", "The export hasn't finished"),
+    "ask.quit_export.text": ("Αν κλείσεις τώρα, η εξαγωγή σταματά και το μισό αρχείο σβήνεται.\n\n{name}",
+                             "If you close now the export stops and the unfinished file is deleted.\n\n{name}"),
+    "ask.quit_export.stop": ("Διακοπή και κλείσιμο", "Stop and close"),
+    "ask.quit_export.wait": ("Συνέχεια εξαγωγής", "Keep exporting"),
+    "cut.clipped": ("Αφαιρεί λιγότερο από όσο ζητάς: σταματά στο επόμενο κόψιμο / στο τέλος της μεταγλώττισης.",
+                    "Removes less than asked: it stops at the next cut / the end of the dub."),
     "err.export": ("Η εξαγωγή απέτυχε:\n\n{err}", "Export failed:\n\n{err}"),
     "err.ffmpeg": ("Δεν βρέθηκε το FFmpeg.", "FFmpeg was not found."),
     "done.title": ("Έτοιμο!", "Done!"),
@@ -339,7 +346,7 @@ UI_EL = {
     "Play": "▶  Αναπαραγωγή",
     "Pause": "⏸  Παύση",
     "Preview tempo is applied without pitch correction — export preserves pitch.":
-        "Προετοιμάζεται η προεπισκόπηση με τη σωστή ταχύτητα…",
+        "Στην προεπισκόπηση η ταχύτητα αλλάζει χωρίς διόρθωση τόνου — η εξαγωγή διατηρεί τον τόνο.",
 }
 _ui_lang = {"code": None}      # None = follow ``lang``; "en" = always English (classic UI)
 

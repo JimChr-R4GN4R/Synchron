@@ -45,6 +45,13 @@ class PreviewPlayer(QWidget):
         self._audio = QMediaPlayer(self)
         self._audio_out = QAudioOutput(self)
         self._audio.setAudioOutput(self._audio_out)
+        # keep the voice's pitch when the preview plays faster / slower (Qt 6.10+, where available)
+        self.pitch_compensation = False
+        if hasattr(self._audio, "setPitchCompensation"):
+            avail = self._audio.pitchCompensationAvailability()
+            if avail != QMediaPlayer.PitchCompensationAvailability.Unavailable:
+                self._audio.setPitchCompensation(True)
+                self.pitch_compensation = bool(self._audio.pitchCompensation())
 
         self._build_ui()
 
@@ -112,7 +119,7 @@ class PreviewPlayer(QWidget):
             return
         self._tempo = tempo
         self._audio.setPlaybackRate(tempo)
-        self._preview_note.setVisible(abs(tempo - 1.0) > 1e-6)
+        self._preview_note.setVisible(abs(tempo - 1.0) > 1e-6 and not self.pitch_compensation)
         # Position mapping changed; resync audio to the current video position.
         self._apply_offset_now()
 

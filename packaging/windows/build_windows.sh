@@ -1,28 +1,37 @@
 #!/usr/bin/env bash
 # Builds the portable Windows version of Synchron from this project.
-# Runs on Linux. Needs: python3 (+ pip install pefile pillow), curl, npm, zip,
+# Runs on Linux. Needs: python3 (+ pip install pefile pillow), curl, unzip, zip,
 # x86_64-w64-mingw32-gcc / windres (apt: gcc-mingw-w64-x86-64-win32 binutils-mingw-w64-x86-64).
 # Usage:  packaging/windows/build_windows.sh   -> dist/Synchron-<version>-Windows.zip
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$ROOT/build/windows"; DIST="$ROOT/dist"
 VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$ROOT/src/synchron/__init__.py")"
-PY_TAG="20260718"; PY_VER="3.14.6"
+. "$ROOT/packaging/fetch.sh"
+
+# Pinned downloads (version + SHA-256)
+PY_TAG="20260718"; PY_VER="3.14.6"   # python-build-standalone; hash = its release's SHA256SUMS
+PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/$PY_TAG/cpython-$PY_VER%2B$PY_TAG-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
+PY_SHA="0c5c9f231704fb49149bc8f2b9d9dbe43eeaf6c54f362ef0fc2066ce64b4d10f"
+# FFmpeg 7.1.1 "essentials" build by gyan.dev (linked from ffmpeg.org), GitHub mirror
+FF_VER="7.1.1"
+FF_URL="https://github.com/GyanD/codexffmpeg/releases/download/$FF_VER/ffmpeg-$FF_VER-essentials_build.zip"
+FF_SHA="04861d3339c5ebe38b56c19a15cf2c0cc97f5de4fa8910e4d47e5e6404e4a2d4"
+
 rm -rf "$WORK"; mkdir -p "$WORK/dl" "$DIST"
 cd "$WORK/dl"
 
 # 1) Python 3.14 for Windows x64
-curl -sSfL -o py.tar.gz \
-  "https://github.com/astral-sh/python-build-standalone/releases/download/$PY_TAG/cpython-$PY_VER%2B$PY_TAG-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
+fetch "$PY_URL" py.tar.gz "$PY_SHA"
 
-# 2) Libraries (Windows wheels)
+# 2) Libraries (Windows wheels): exact versions and hashes from requirements.lock
 pip download -q --dest whl --only-binary=:all: --python-version 3.14 --implementation cp --abi cp314 \
-  --platform win_amd64 PySide6_Essentials PySide6_Addons shiboken6 numpy soundfile cffi pycparser ffmpeg-python future
+  --platform win_amd64 --require-hashes -r "$ROOT/packaging/windows/requirements.lock"
 
 # 3) FFmpeg + ffprobe for Windows
-curl -sSfL -o ffmpeg.exe.gz "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-win32-x64.gz"
-gunzip -f ffmpeg.exe.gz
-npm pack -q @ffprobe-installer/win32-x64 >/dev/null && tar xzf ffprobe-installer-win32-x64-*.tgz
+fetch "$FF_URL" ffmpeg.zip "$FF_SHA"
+unzip -q -j -o ffmpeg.zip "ffmpeg-$FF_VER-essentials_build/bin/ffmpeg.exe" "ffmpeg-$FF_VER-essentials_build/bin/ffprobe.exe" \
+  "ffmpeg-$FF_VER-essentials_build/LICENSE" -d ff
 
 # 4) Assemble the portable folder
 D="$WORK/Synchron"; RT="$D/runtime"
@@ -40,7 +49,7 @@ python3 "$ROOT/packaging/tools/prune_pyside_win.py" "$SP"
 P="$RT/python"
 rm -rf "$P/Lib/test" "$P/Lib/idlelib" "$P/Lib/tkinter" "$P/Lib/turtledemo" "$P/Lib/ensurepip" "$P/tcl" \
        "$P/include" "$P/libs" "$P/Scripts" "$P"/DLLs/_tkinter* "$P"/DLLs/tcl* "$P"/DLLs/tk*
-cp ffmpeg.exe "$RT/bin/ffmpeg.exe"; cp package/ffprobe.exe "$RT/bin/ffprobe.exe"
+cp ff/ffmpeg.exe ff/ffprobe.exe "$RT/bin/"; cp ff/LICENSE "$RT/bin/FFMPEG-LICENSE.txt"
 mkdir -p "$RT/app"; cp -a "$ROOT/src/synchron" "$RT/app/synchron"; cp "$ROOT/packaging/launch.py" "$RT/app/"
 cp -a "$ROOT/config" "$RT/config"; cp "$ROOT/logo.png" "$ROOT/logo.ico" "$RT/"
 find "$RT/app" -name __pycache__ -prune -exec rm -rf {} +

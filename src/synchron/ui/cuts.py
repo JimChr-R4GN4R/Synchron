@@ -3,24 +3,26 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
+import threading
 
 import numpy as np
 from PySide6.QtCore import QThread, Signal
 
 from synchron.core import codecs as ext
-
-NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+from synchron.core.ffmpeg_utils import _no_window_kwargs, atempo_chain, progress_seconds, run
+from synchron.gui.hdwave import HD
 
 
 # ---------------------------------------------------------------- position maths
 def video_pos_of_cut(cuts: list[dict], index: int, offset_ms: float, tempo: float) -> float:
     """Video time (s) where cut ``index`` happens (where its gap starts)."""
     cuts = ext.clean_cuts(cuts)
-    c = cuts[index]
-    g_before = sum(x["gap_ms"] / 1000.0 * tempo for x in cuts[:index])
-    return offset_ms / 1000.0 + (c["src"] + g_before) / tempo
+    gaps = ext.effective_gaps(cuts, tempo)
+    return offset_ms / 1000.0 + (cuts[index]["src"] + sum(gaps[:index])) / tempo
 
 
 def src_at_video(cuts: list[dict], video_s: float, offset_ms: float, tempo: float) -> float:
@@ -28,11 +30,10 @@ def src_at_video(cuts: list[dict], video_s: float, offset_ms: float, tempo: floa
     cuts = ext.clean_cuts(cuts)
     out_src = (video_s - offset_ms / 1000.0) * tempo   # position in the cut (concatenated) dub
     shift = 0.0                                         # cut-dub time minus dub-file time so far
-    for c in cuts:
+    for c, g in zip(cuts, ext.effective_gaps(cuts, tempo)):
         start_in_out = c["src"] + shift                 # where this cut happens in the cut dub
         if out_src < start_in_out:
             break
-        g = c["gap_ms"] / 1000.0 * tempo
         if g >= 0 and out_src < start_in_out + g:
             return c["src"]                             # inside an inserted gap
         shift += g
@@ -40,7 +41,7 @@ def src_at_video(cuts: list[dict], video_s: float, offset_ms: float, tempo: floa
 
 
 def cut_peaks(peaks: np.ndarray, duration: float, cuts: list[dict], tempo: float):
-    """Peaks of the cut dub (gaps become flat), for the waveform display."""
+    """Samples of the cut dub (gaps become flat), for the waveform display."""
     cuts = ext.clean_cuts(cuts, duration)
     if not cuts or duration <= 0 or len(peaks) == 0:
         return peaks, duration
@@ -56,25 +57,45 @@ def cut_peaks(peaks: np.ndarray, duration: float, cuts: list[dict], tempo: float
     return out, len(out) / r
 
 
+class CutWaveWorker(QThread):
+    """Builds the waveform of the cut dub off the UI thread (it takes ~0.4 s for a 2-hour dub)."""
+    done = Signal(object, int)
+
+    def __init__(self, hd: HD, cuts: list[dict], tempo: float, token: int):
+        super().__init__()
+        self.hd, self.cuts, self.tempo, self.token = hd, [dict(c) for c in cuts], tempo, token
+
+    def run(self) -> None:
+        hd = self.hd
+        if self.cuts:
+            raw, _dur = cut_peaks(hd.raw, hd.dur, self.cuts, self.tempo)
+            hd = HD(raw, hd.rate)
+        self.done.emit(hd, self.token)
+
+
 # ---------------------------------------------------------------- preview audio
+def needs_preview_file(cuts: list[dict], tempo: float, pitch_compensation: bool) -> bool:
+    """Whether the preview needs a rendered audio file. Without cuts the player plays the dub itself
+    (at the right speed with pitch compensation, when the Qt backend has it)."""
+    if any(abs(c["gap_ms"]) >= 0.5 for c in ext.clean_cuts(cuts)):
+        return True
+    return abs(tempo - 1.0) > 1e-6 and not pitch_compensation
+
+
 def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str) -> str:
     """Audio-only WAV for the preview with cuts AND speed already applied (pitch preserved).
 
-    The player then plays plain PCM at normal rate: exact seeking, no video decoding of a dub that
-    is a video file, no playback-rate tricks — so the preview does not stutter.
+    The player then plays plain PCM at normal rate: exact seeking and no video decoding of a dub that
+    is a video file.
     """
-    from synchron.core.ffmpeg_utils import atempo_chain
     chain = ",".join(atempo_chain(tempo)) if abs(tempo - 1.0) > 1e-6 else "anull"
     active = [c for c in ext.clean_cuts(cuts) if abs(c["gap_ms"]) >= 0.5]
     if active:
         fc = ext.cut_filter(active, tempo) + f";[out]{chain}[p]"
     else:
         fc = f"[0:a]{chain}[p]"
-    cmd = [ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex", fc, "-map", "[p]",
-           "-vn", "-sn", "-dn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", out]
-    r = subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW)
-    if r.returncode != 0:
-        raise RuntimeError("Preview audio failed: " + (r.stderr or "")[-400:])
+    run([ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex", fc, "-map", "[p]",
+         "-vn", "-sn", "-dn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", out])
     return out
 
 
@@ -96,6 +117,70 @@ class CutPreviewWorker(QThread):
             self.failed.emit(str(exc))
 
 
+# preview files live in a private folder of this session: <temp>/synchron_preview_<pid>_xxxx
+_PREVIEW_PREFIX = "synchron_preview_"
+_preview_dir: str | None = None
+
+
+def preview_path(token: int) -> str:
+    global _preview_dir
+    if not _preview_dir or not os.path.isdir(_preview_dir):
+        _preview_dir = tempfile.mkdtemp(prefix=f"{_PREVIEW_PREFIX}{os.getpid()}_")
+    return os.path.join(_preview_dir, f"dub_{token}.wav")
+
+
+def cleanup_previews(keep: str | None = None) -> None:
+    """Delete this session's old preview files, and the folders of sessions that are no longer running
+    (e.g. after a crash)."""
+    if _preview_dir and os.path.isdir(_preview_dir):
+        for f in os.listdir(_preview_dir):
+            p = os.path.join(_preview_dir, f)
+            if p != keep:
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass  # still in use by the player (Windows); removed next time
+    base = tempfile.gettempdir()
+    try:
+        names = os.listdir(base)
+    except OSError:
+        return
+    for name in names:
+        if not name.startswith(_PREVIEW_PREFIX):
+            continue
+        try:
+            pid = int(name[len(_PREVIEW_PREFIX):].split("_", 1)[0])
+        except ValueError:
+            continue
+        if pid != os.getpid() and not _pid_running(pid):
+            shutil.rmtree(os.path.join(base, name), ignore_errors=True)
+
+
+def _pid_running(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+# ---------------------------------------------------------------- black screens
 class BlackDetectWorker(QThread):
     """Finds black screens in the video with FFmpeg's blackdetect filter."""
     progress = Signal(float)
@@ -108,6 +193,7 @@ class BlackDetectWorker(QThread):
         super().__init__()
         self.ffmpeg, self.video, self.duration, self.min_len = ffmpeg, video, duration, min_len
         self._proc = None
+        self._cancelled = False
 
     def run(self) -> None:
         cmd = [self.ffmpeg, "-hide_banner", "-nostats", "-i", self.video, "-an", "-sn", "-dn",
@@ -116,19 +202,18 @@ class BlackDetectWorker(QThread):
         found = []
         try:
             self._proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                          creationflags=NO_WINDOW)
-            import threading
+                                          encoding="utf-8", errors="replace", **_no_window_kwargs())
             err_lines: list[str] = []
             t = threading.Thread(target=lambda: err_lines.extend(self._proc.stderr), daemon=True)
             t.start()
             for line in self._proc.stdout:
-                if line.startswith("out_time_ms=") and self.duration > 0:
-                    try:
-                        self.progress.emit(min(1.0, int(line.split("=")[1]) / 1e6 / self.duration))
-                    except ValueError:
-                        pass
+                secs = progress_seconds(line.strip())
+                if secs is not None and self.duration > 0:
+                    self.progress.emit(min(1.0, secs / self.duration))
             self._proc.wait()
             t.join(timeout=5)
+            if self._cancelled:
+                return                                  # stopped on purpose: no result, no error
             for line in err_lines:
                 m = self.RE.search(line)
                 if m:
@@ -137,27 +222,10 @@ class BlackDetectWorker(QThread):
                 raise RuntimeError("".join(err_lines)[-500:])
             self.done.emit(found)
         except Exception as exc:
-            self.failed.emit(str(exc))
+            if not self._cancelled:
+                self.failed.emit(str(exc))
 
     def stop(self) -> None:
+        self._cancelled = True
         if self._proc and self._proc.poll() is None:
             self._proc.kill()
-
-
-def preview_path(token: int) -> str:
-    d = os.path.join(tempfile.gettempdir(), "synchron_preview")
-    os.makedirs(d, exist_ok=True)
-    return os.path.join(d, f"dub_cut_{os.getpid()}_{token}.wav")
-
-
-def cleanup_previews(keep: str | None = None) -> None:
-    d = os.path.join(tempfile.gettempdir(), "synchron_preview")
-    if not os.path.isdir(d):
-        return
-    for f in os.listdir(d):
-        p = os.path.join(d, f)
-        if p != keep and f.startswith(f"dub_cut_{os.getpid()}_"):
-            try:
-                os.remove(p)
-            except OSError:
-                pass  # still in use by the player (Windows); removed next time

@@ -80,29 +80,28 @@ def run(case):
     t0 = time.time()
     try:
         E = _E
-        E.STATE.update({"cuts": [dict(c) for c in cuts], "copy_offset_only": copy_only, "codec_override": None,
-                        "force_copy": False, "orig_dub": None, "fallback_note": None})
+        tools = fu.resolve_tools()
         prof = m.SyncProfile(video_path=os.path.join(MEDIA, "videos", video), audio_path=os.path.join(MEDIA, "dubs", dub),
-                             sync=m.SyncSettings(**sync),
+                             sync=m.SyncSettings(**sync, cuts=[dict(c) for c in cuts]),
                              export=m.ExportSettings(container=cont, audio_codec=codec, audio_bitrate="256k",
-                                                     keep_original_audio=keep, transcode_video=transcode))
+                                                     keep_original_audio=keep, transcode_video=transcode,
+                                                     copy_offset_only=copy_only))
         vi = probe(prof.video_path); di = probe(prof.audio_path)
         vstreams = [s for s in vi["streams"] if s["codec_type"] == "video"]
         vaud = [s for s in vi["streams"] if s["codec_type"] == "audio"]
         daud = [s for s in di["streams"] if s["codec_type"] == "audio"][0]
         src_beeps = beeps(prof.audio_path, daud["index"], 0.0)   # from the dub's first sample, like the waveform
-        info = E.probe_audio(prof.audio_path)
+        info = E.probe_audio(prof.audio_path, tools.ffprobe)
         plan = sync_engine.build_plan(prof.sync)
-        try:
-            dec = E.audio_decision(prof.audio_path, prof.export, plan, bool(E.clean_cuts(cuts, drop_zero=True)))
-            vc = E.video_problem(prof.video_path, prof.export)
-            if vc:
-                dec = {"mode": "refused", "why": "video " + vc}
-        except Exception as exc:
-            dec = {"mode": "refused", "why": str(exc)}
+        d = E.audio_decision(prof.audio_path, prof.export, plan, bool(E.clean_cuts(cuts, drop_zero=True)),
+                             tools.ffprobe)
+        dec = {"mode": d.mode, "codec": d.codec, "why": d.why}
+        vc = E.video_problem(prof.video_path, prof.export, tools.ffprobe)
+        if vc:
+            dec = {"mode": "refused", "why": "video " + vc}
         r["decision"] = dec["mode"] + ("" if dec["mode"] != "encode" else " " + dec["codec"].key)
         try:
-            ex = v.Exporter(fu.resolve_tools(), stretch_backend="ffmpeg")
+            ex = v.Exporter(tools, stretch_backend="ffmpeg")
             ex.export(prof, out, total_duration=8.0)
         except Exception as exc:
             msg = str(exc).strip().splitlines()[-1][:220] if str(exc).strip() else repr(exc)
@@ -111,8 +110,9 @@ def run(case):
             r["status"] = "FAIL"; r["problems"].append("export failed: " + msg); return r
         if dec["mode"] == "refused":
             r["problems"].append("should have been refused: " + dec["why"])
-        if E.STATE.get("fallback_note"):
-            r["notes"].append("fallback %s -> %s %s" % E.STATE["fallback_note"])
+        notes = ex.last_notes
+        if notes.get("audio_fallback"):
+            r["notes"].append("fallback %s -> %s %s" % notes["audio_fallback"])
         o = probe(out)
         os_ = o.get("streams", [])
         ov = [s for s in os_ if s["codec_type"] == "video"]
@@ -125,8 +125,8 @@ def run(case):
         vdur_in = float(vi["format"]["duration"]); vdur_out = float(o["format"]["duration"])
         if transcode and ov and ov[0]["codec_name"] != "h264":
             r["problems"].append(f"re-encoded video is {ov[0]['codec_name']}")
-        if E.STATE.get("video_fallback"):
-            r["notes"].append("video on CPU after " + E.STATE["video_fallback"])
+        if notes.get("video_fallback"):
+            r["notes"].append("video on CPU after " + notes["video_fallback"])
         if abs(vdur_out - vdur_in) > 1.0:
             r["notes"].append(f"duration {vdur_in:.2f} -> {vdur_out:.2f}")
         # audio tracks
@@ -147,7 +147,7 @@ def run(case):
             want_codec, want_ch = daud["codec_name"], daud["channels"]
         elif dec["mode"] == "encode":
             c = dec["codec"]
-            if E.STATE.get("fallback_note"):
+            if notes.get("audio_fallback"):
                 c = E.BY_KEY["alac" if c.key == "alac-at" else "aac-forced"]
             want_codec = ENC2NAME.get(c.encoder, c.encoder)
             want_ch = E.channel_plan(c, info)[1] or daud["channels"]

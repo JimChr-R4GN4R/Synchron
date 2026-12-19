@@ -4,7 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QTabWidget, QTextBrowser, QVBoxLayout
 
-from synchron import __version__ as VERSION
+from synchron.updater import CURRENT_VERSION as VERSION
 from synchron.i18n import IS_MAC, lang, keys
 
 
@@ -179,7 +179,7 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
-    ("2.0", [
+    ("next", [              # the version number is set at release time
         ("Έκδοση για <b>Mac</b> (Apple Silicon) και <b>Windows</b> — αυτόνομα πακέτα, με Python, Qt και FFmpeg μέσα.",
          "<b>Mac</b> (Apple Silicon) and <b>Windows</b> versions — self-contained, with Python, Qt and FFmpeg built in."),
         ("Νέο περιβάλλον: πτυσσόμενες ενότητες, πλήρη <b>ελληνικά / αγγλικά</b>, οθόνη έναρξης με σύρσιμο αρχείων.",
@@ -235,7 +235,8 @@ def changelog_html() -> str:
     el = lang.code == "el"
     out = [f"<h2>{'Τι νέο υπάρχει' if el else 'What' + chr(39) + 's new'}</h2>"]
     for ver, items in CHANGELOG:
-        out.append(f"<h3>Synchron {ver}</h3><ul>")
+        title = (("Επόμενη έκδοση" if el else "Next version") if ver == "next" else f"Synchron {ver}")
+        out.append(f"<h3>{title}</h3><ul>")
         out += [f"<li style='margin-bottom:4px'>{a if el else b}</li>" for a, b in items]
         out.append("</ul>")
     return "".join(out)
@@ -281,7 +282,7 @@ def about_html() -> str:
         parts = [
             row("Python 3.14", "γλώσσα του προγράμματος", "PSF"),
             row("Qt 6 / PySide6", "παράθυρα, προεπισκόπηση βίντεο", "LGPL v3"),
-            row("FFmpeg 6.1", "ανάγνωση, κωδικοποίηση και εξαγωγή ήχου / βίντεο", "GPL"),
+            row("FFmpeg", "ανάγνωση, κωδικοποίηση και εξαγωγή ήχου / βίντεο", "GPL"),
             row("NumPy · soundfile", "κυματομορφή και επεξεργασία ήχου", "BSD"),
         ]
         return f"""
@@ -311,7 +312,7 @@ def about_html() -> str:
     parts = [
         row("Python 3.14", "programming language", "PSF"),
         row("Qt 6 / PySide6", "windows, video preview", "LGPL v3"),
-        row("FFmpeg 6.1", "reading, encoding and exporting audio / video", "GPL"),
+        row("FFmpeg", "reading, encoding and exporting audio / video", "GPL"),
         row("NumPy · soundfile", "waveform and audio processing", "BSD"),
     ]
     return f"""

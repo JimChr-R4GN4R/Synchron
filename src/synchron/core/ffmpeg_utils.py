@@ -20,7 +20,53 @@ _CREATE_NO_WINDOW = 0x08000000  # Windows: suppress console flashes
 
 
 class FFmpegError(RuntimeError):
-    """Raised when an ffmpeg/ffprobe invocation fails."""
+    """Raised when an ffmpeg/ffprobe invocation fails.
+
+    ``details`` keeps the end of ffmpeg's error output (the message itself is only its last line).
+    """
+
+    def __init__(self, message: str, details: str = "") -> None:
+        super().__init__(message)
+        self.details = details or message
+
+
+class ExportCancelled(FFmpegError):
+    """The export was stopped on purpose (e.g. the window was closed)."""
+
+
+def error_from_stderr(stderr: str, default: str = "ffmpeg failed") -> FFmpegError:
+    """An FFmpegError whose message is ffmpeg's last meaningful line, with the full tail as details."""
+    lines = [ln.strip() for ln in (stderr or "").splitlines()
+             if ln.strip() and ln.strip() != "Conversion failed!"]
+    return FFmpegError(lines[-1] if lines else default, (stderr or "")[-4000:])
+
+
+def progress_seconds(line: str) -> float | None:
+    """Seconds done, from a ``-progress`` line such as ``out_time_ms=1234567`` (else None)."""
+    if not line.startswith("out_time_ms="):
+        return None
+    try:
+        return int(line.split("=", 1)[1]) / 1_000_000
+    except ValueError:
+        return None
+
+
+# What ffmpeg says when an encoder (or the hardware behind it) can't be opened.
+_ENCODER_OPEN_FAILURES = (
+    "error while opening encoder", "could not open encoder", "unknown encoder", "encoder not found",
+    "no capable devices found", "no nvenc capable devices", "openencodesessionex failed",
+    "cannot load nvcuda", "cannot load libcuda", "driver does not support", "device creation failed",
+    "failed to create", "unsupported device", "error creating a mfx session", "no device available",
+    "cannot create", "failed to initialise", "failed to initialize",
+)
+
+
+def encoder_failed(text: str, encoders: tuple[str, ...] = ()) -> bool:
+    """True if ffmpeg's error output says one of ``encoders`` (or any encoder) could not be opened."""
+    low = (text or "").lower()
+    if not any(s in low for s in _ENCODER_OPEN_FAILURES):
+        return False
+    return not encoders or any(e and e.lower() in low for e in encoders)
 
 
 @dataclass(slots=True)
@@ -58,7 +104,7 @@ def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
     )
     if check and proc.returncode != 0:
         log.error("ffmpeg failed (%d): %s", proc.returncode, proc.stderr[-2000:])
-        raise FFmpegError(proc.stderr.strip().splitlines()[-1] if proc.stderr else "ffmpeg failed")
+        raise error_from_stderr(proc.stderr)
     return proc
 
 

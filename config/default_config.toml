@@ -14,7 +14,7 @@ file = true
 # Waveform decode sample rate (Hz). Lower = faster load, coarser peaks.
 waveform_sample_rate = 8000
 # Pixels-worth of peaks to precompute for the waveform.
-waveform_peaks = 150000
+waveform_peaks = 4000
 # Time-stretch backend: "auto" | "rubberband" | "ffmpeg"
 stretch_backend = "auto"
 

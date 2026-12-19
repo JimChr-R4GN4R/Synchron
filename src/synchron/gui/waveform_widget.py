@@ -47,6 +47,7 @@ class WaveformCanvas(QWidget):
         self._video_dur: float = 0.0
         self._dub_peaks: np.ndarray = np.zeros(0, dtype=np.float32)
         self._dub_dur: float = 0.0
+        self._hd: dict = {}            # full-resolution data per lane ("video" / "dub"), see hdwave
 
         self._offset_ms: float = 0.0
         self._tempo: float = 1.0
@@ -73,6 +74,18 @@ class WaveformCanvas(QWidget):
     def clear_video_waveform(self) -> None:
         self._video_peaks = np.zeros(0, dtype=np.float32)
         self._video_dur = 0.0
+        self._hd.pop("video", None)
+        self.update()
+
+    def clear_dub_waveform(self) -> None:
+        self._dub_peaks = np.zeros(0, dtype=np.float32)
+        self._dub_dur = 0.0
+        self._hd.pop("dub", None)
+        self.update()
+
+    def set_detail(self, lane: str, hd) -> None:
+        """Full-resolution data (``hdwave.HD``) for "video" or "dub": sharp drawing at every zoom."""
+        self._hd[lane] = hd
         self.update()
 
     def set_offset(self, offset_ms: float) -> None:
@@ -346,6 +359,13 @@ class WaveformWidget(QWidget):
 
     def clear_video_waveform(self) -> None:
         self.canvas.clear_video_waveform()
+
+    def clear_dub_waveform(self) -> None:
+        self.canvas.clear_dub_waveform()
+        self._sync_scrollbar()
+
+    def set_detail(self, lane: str, hd) -> None:
+        self.canvas.set_detail(lane, hd)
 
     def set_offset(self, offset_ms: float) -> None:
         self.canvas.set_offset(offset_ms)

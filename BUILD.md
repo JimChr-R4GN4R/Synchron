@@ -50,10 +50,13 @@ packaging/windows/build_windows.sh    # -> dist/Synchron-<version>-Windows.zip  
 ```
 
 Both run on Linux (the Mac one also on macOS). They need `python3` with `pip install macholib pefile pillow`,
-`curl`, `npm` and `zip`; the Windows one also MinGW (`x86_64-w64-mingw32-gcc`, `windres`). They download
-python-build-standalone, the PySide6 / numpy wheels and static FFmpeg builds, keep only the Qt parts the app
-uses, and write a small `Synchron.exe` launcher (no console window). The version comes from
-`src/synchron/__init__.py`.
+`curl` and `zip` (`unzip` for Windows); the Windows one also MinGW (`x86_64-w64-mingw32-gcc`, `windres`).
+Every download is pinned to an exact version and checked against its SHA-256 (the build stops on a
+mismatch): python-build-standalone, FFmpeg (Windows: gyan.dev 7.1.1 build, Mac: a static arm64 build — set
+`FFMPEG_URL` / `FFMPEG_SHA256` to use another one) and the Python libraries, which are listed with their
+hashes in `packaging/<os>/requirements.lock` and installed with `pip --require-hashes`. The scripts keep only
+the Qt parts the app uses and write a small `Synchron.exe` launcher (no console window). The version comes
+from `src/synchron/__init__.py`.
 
 Check a built package starts with only what it contains:
 

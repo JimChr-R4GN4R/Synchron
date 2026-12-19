@@ -7,13 +7,12 @@ At very high zoom the actual signal is drawn as a line.
 """
 from __future__ import annotations
 
-import subprocess
-
 import numpy as np
 from PySide6.QtCore import QPointF, QThread, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
 
-NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+from synchron.core.audio_processor import decode_mono
+
 L1, L2 = 32, 512          # samples per bin of the two envelope levels
 
 
@@ -47,12 +46,7 @@ def _blockmax(a: np.ndarray, k: int) -> np.ndarray:
 
 
 def decode(ffmpeg: str, path: str, rate: int) -> HD:
-    cmd = [ffmpeg, "-v", "error", "-i", path, "-vn", "-sn", "-dn", "-ac", "1", "-ar", str(rate),
-           "-f", "s16le", "-"]
-    r = subprocess.run(cmd, capture_output=True, creationflags=NO_WINDOW)
-    if r.returncode != 0 and not r.stdout:
-        raise RuntimeError(r.stderr.decode("utf-8", "replace")[-500:])
-    s = np.frombuffer(r.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+    s = decode_mono(ffmpeg, path, rate)
     peak = float(np.max(np.abs(s))) if len(s) else 0.0
     if peak > 0:
         s /= peak  # normalise like the original (loudest point = full height)
@@ -83,7 +77,13 @@ def _envelope(levels, rate: float, idx0: np.ndarray, idx1: np.ndarray) -> np.nda
     elif spp >= 2 * L1:
         arr, k = l1, L1
     else:
-        arr, k = np.abs(raw), 1
+        # close zoom: only the visible stretch of the signal (not the whole file on every repaint)
+        if len(idx0) == 0 or len(raw) == 0:
+            return np.zeros(len(idx0), dtype=np.float32)
+        lo = int(np.clip(idx0.min(), 0, len(raw) - 1))
+        hi = int(np.clip(idx1.max(), lo + 1, len(raw)))
+        arr, k = np.abs(raw[lo:hi]), 1
+        idx0, idx1 = idx0 - lo, idx1 - lo
     n = len(arr)
     if n == 0:
         return np.zeros(len(idx0), dtype=np.float32)

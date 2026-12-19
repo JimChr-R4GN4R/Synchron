@@ -43,7 +43,7 @@ for kind in ("dubs", "videos"):
         p = os.path.join(MEDIA, kind, f); prob = []
         n0 = len(errors)
         try:
-            info = E.probe_audio(p)
+            info = E.probe_audio(p, E.shutil.which("ffprobe"))
             if kind == "dubs" and not info:
                 prob.append("probe found no audio")
             # waveform (HD decode used by the timeline)
@@ -75,14 +75,13 @@ for kind in ("dubs", "videos"):
             lbl = w.info_lbl.text()
             if kind == "dubs" and "?" in lbl.split("→")[0]:
                 prob.append("export line can't name the dub: " + lbl[:80])
-        except Exception as exc:
+        except Exception:
             prob.append("crash: " + traceback.format_exc().strip().splitlines()[-1][:200])
         prob += errors[n0:]
         rows.append((kind, f, prob))
         print(("OK  " if not prob else "FAIL") + f" {kind}/{f}" + ("" if not prob else "  " + " | ".join(prob)), flush=True)
 
 # black-screen detection on every video
-from PySide6.QtCore import QEventLoop
 for f in sorted(os.listdir(os.path.join(MEDIA, "videos"))):
     p = os.path.join(MEDIA, "videos", f); res = {}
     bw = C.BlackDetectWorker(ff, p, 8.0)

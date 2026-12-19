@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import copy
-import dataclasses
 import json
 import logging
 import os
@@ -11,12 +10,11 @@ from pathlib import Path
 
 from PySide6.QtCore import QSettings, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox,
-                               QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
-                               QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea,
-                               QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QStyle, QToolBar,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+                               QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QMainWindow, QMessageBox, QProgressBar, QPushButton,
+                               QScrollArea, QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QStyle,
+                               QToolBar, QVBoxLayout, QWidget)
 
 from synchron.core import codecs as ext
 from synchron.core import sync_engine
@@ -25,21 +23,22 @@ from synchron.core.video_processor import Exporter, probe
 from synchron.gui.player_widget import PreviewPlayer
 from synchron.gui.waveform_widget import WaveformWidget
 from synchron.gui.workers import ExportWorker
-from synchron.models import ExportSettings, SyncProfile, SyncSettings
+from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
 from synchron.persistence import project_store as ps
 
-from .cuts import (BlackDetectWorker, CutPreviewWorker, cleanup_previews, cut_peaks, preview_path,
-                   src_at_video, video_pos_of_cut)
-from synchron.gui.hdwave import HD, HDWorker
+from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_previews, needs_preview_file,
+                   preview_path, src_at_video, video_pos_of_cut)
+from synchron.gui.hdwave import HDWorker
 from .help import HelpDialog
 from .timeline import TimelineFilter
 from synchron.i18n import IS_MAC, IS_WIN, LANGS, lang, relabel, tr
 from .widgets import STYLE, FileCard, Section, hint
 
-log = logging.getLogger("synchron.mac")
+log = logging.getLogger(__name__)
 
-FPS_NAMES = ["23.976", "24", "25", "29.97", "30", "50", "59.94", "60"]
-FPS_EXACT = {"23.976": 24000 / 1001, "29.97": 30000 / 1001, "59.94": 60000 / 1001}
+# the same rates (and values) as the classic interface, plus the common higher ones
+FPS_VALUES = tuple(STANDARD_FPS) + (50.0, 59.94, 60.0)
+FPS_NAMES = [f"{v:g}" for v in FPS_VALUES]
 VIDEO_EXT = "*.mp4 *.mkv *.mov *.avi *.m4v *.ts *.m2ts *.webm *.wmv *.mpg *.mpeg"
 DUB_EXT = ("*.mp3 *.wav *.aac *.m4a *.ac3 *.eac3 *.dts *.thd *.flac *.opus *.ogg *.mka *.wv *.tta "
            "*.mp2 *.aiff *.aif *.wma " + VIDEO_EXT)
@@ -48,8 +47,6 @@ MAX_RECENT = 8
 
 def fps_value(text: str) -> float:
     t = (text or "").strip().replace(",", ".")
-    if t in FPS_EXACT:
-        return FPS_EXACT[t]
     try:
         v = float(t)
         return v if v > 0 else 25.0
@@ -95,7 +92,7 @@ def fmt_pos(sec: float) -> str:
 
 def app_data_dir() -> Path:
     base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
-    d = Path(base or Path.home()) / "Synchron-Mac"
+    d = Path(base or Path.home()) / "Synchron"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -114,7 +111,6 @@ class MainWindow(QMainWindow):
         self.exporter = Exporter(self.tools, stretch_backend=audio_cfg.get("stretch_backend", "auto")) \
             if self.tools else None
         self.wf_rate = int(audio_cfg.get("waveform_sample_rate", 8000))
-        self.wf_peaks = int(audio_cfg.get("waveform_peaks", 150000))
 
         self.profile = SyncProfile(name="")
         self.project_path: str | None = None
@@ -134,6 +130,9 @@ class MainWindow(QMainWindow):
         self._last_tempo = 1.0
         self._black_worker = None
         self._preview_worker = None
+        self._wave_worker = None
+        self._wave_token = 0
+        self._wave_pending = False
         self._hist: list[dict] = []
         self._hist_i = -1
         self._restoring = False
@@ -176,6 +175,17 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(300, lambda: self._error(tr("err.ffmpeg")))
 
     # ------------------------------------------------------------------ helpers
+    def _start_worker(self, w) -> None:
+        """Start a background thread, keeping it referenced until it finishes (dropping a running QThread
+        aborts the app)."""
+        w.finished.connect(lambda: self._workers.remove(w) if w in self._workers else None)
+        self._workers.append(w)
+        w.start()
+
+    @property
+    def _ffprobe(self) -> str:
+        return self.tools.ffprobe if self.tools else "ffprobe"
+
     def _t(self, obj, key: str, method: str = "setText"):
         self._tr.append((obj, key, method))
         return obj
@@ -348,7 +358,6 @@ class MainWindow(QMainWindow):
         sizes = self.editor_split.sizes()
         old = self.waveform
         w = WaveformWidget()
-        w.canvas._hd = {}
         self._timeline = TimelineFilter(w.canvas, self.seek_to, parent=w,
                                         cut_drag=(self._cut_drag_begin, self._cut_drag_move))
         w.canvas.installEventFilter(self._timeline)
@@ -731,7 +740,8 @@ class MainWindow(QMainWindow):
             enable_fps_conversion=self.fps_enable.isChecked(),
             enable_time_stretch=self.str_enable.isChecked(),
             stretch_factor=float(self.str_factor.value()),
-            preserve_pitch=self.str_pitch.isChecked())
+            preserve_pitch=self.str_pitch.isChecked(),
+            cuts=[dict(c) for c in self.cuts])
 
     def export_settings(self) -> ExportSettings:
         return ExportSettings(
@@ -741,7 +751,8 @@ class MainWindow(QMainWindow):
             keep_original_audio=self.keep_chk.isChecked(),
             transcode_video=self.transcode.isChecked(),
             hwaccel=self.hwaccel.currentData(),
-            video_quality=str(self.quality.value()))
+            video_quality=str(self.quality.value()),
+            copy_offset_only=self.copy_chk.isChecked())
 
     def collect_profile(self) -> SyncProfile:
         p = self.profile
@@ -749,7 +760,7 @@ class MainWindow(QMainWindow):
         p.export = self.export_settings()
         return p
 
-    def apply_settings(self, sync: SyncSettings, export: ExportSettings, mac: dict | None = None) -> None:
+    def apply_settings(self, sync: SyncSettings, export: ExportSettings) -> None:
         self._loading = True
         try:
             self.offset_spin.setValue(sync.offset_ms)
@@ -774,8 +785,7 @@ class MainWindow(QMainWindow):
                 self.quality.setValue(int(float(export.video_quality)))
             except (TypeError, ValueError):
                 pass
-            if mac and "copy_offset_only" in mac:
-                self.copy_chk.setChecked(bool(mac["copy_offset_only"]))
+            self.copy_chk.setChecked(export.copy_offset_only)
         finally:
             self._loading = False
         self._on_change(mark=False)
@@ -787,8 +797,6 @@ class MainWindow(QMainWindow):
         s = self.sync_settings()
         ex = self.export_settings()
         plan = sync_engine.build_plan(s)
-        ext.STATE["copy_offset_only"] = self.copy_chk.isChecked()
-        ext.STATE["cuts"] = [dict(c) for c in self.cuts]
         if abs(plan.tempo - self._last_tempo) > 1e-9:
             if self.cuts:
                 self._refresh_dub_wave()
@@ -833,56 +841,48 @@ class MainWindow(QMainWindow):
         r["sum.cuts"].setText(tr("sum.cuts_val", n=len(self.cuts), t=sum(c["gap_ms"] for c in active) / 1000)
                               if self.cuts else tr("sum.none"))
 
+    def _decision(self, plan, ex: ExportSettings):
+        """What the export will do with the dub — the same function the export itself uses."""
+        cuts_on = bool(ext.clean_cuts(self.cuts, drop_zero=True))
+        return ext.audio_decision(self.profile.audio_path, ex, plan, cuts_on, self._ffprobe)
+
     def _update_export_info(self, plan, ex: ExportSettings) -> None:
         c = ext.BY_KEY.get(ex.audio_codec)
         self.bitrate.setEnabled(c is not None and not c.lossless)
         self.lbl_bitrate.setEnabled(self.bitrate.isEnabled())
         self.hwaccel.setEnabled(ex.transcode_video)
         self.quality.setEnabled(ex.transcode_video)
-        path = self.profile.audio_path
-        info = ext.probe_audio(path) if path else None
-        src = self._dub_src(info)
         warn, level = None, "Warn"
-        cuts_on = any(abs(x["gap_ms"]) >= 0.5 for x in self.cuts)
-        if not path:
+        if not self.profile.audio_path:
             text = tr("how.need_dub")
-        elif (self.copy_chk.isChecked() or not c) and not plan.needs_stretch and not cuts_on \
-                and ext.can_copy(info, ex.container):
-            text = f"{src}  →  " + tr("how.copy", ms=plan.offset_ms)
-        elif c is None:
-            d = ext.decide(path, ex.container, plan.needs_stretch or cuts_on, ex.audio_bitrate)
-            text = f"{src}  →  " + self._how_encode(d["codec"], d.get("bitrate"))
-            why = d.get("why", "")
-            if cuts_on and not plan.needs_stretch and why == "speed changes":
-                text += " — " + tr("how.because_cuts")
-            elif why == "speed changes":
-                text += " — " + tr("how.because_speed")
-            elif why == "dub codec unknown":
-                text += " — " + tr("how.because_unknown")
-            elif why:
-                text += " — " + tr("how.because_container", c=ex.container.upper())
+            d = None
         else:
-            text = f"{src}  →  " + self._how_encode(c, ext.fit_bitrate(c, ex.audio_bitrate))
-            if plan.needs_stretch:
-                text += " — " + tr("how.because_speed")
-            elif cuts_on:
-                text += " — " + tr("how.because_cuts")
-            if ex.container == "mp4" and c.mp4 == "no":
-                warn, level = tr("warn.no_mp4", c=c.short), "Error"
-            elif ex.container == "mp4" and c.mp4 == "exp":
-                warn = tr("warn.exp_mp4", c=c.short)
-        vc = ext.video_problem(self.profile.video_path, ex) if self.profile.video_path else None
+            d = self._decision(plan, ex)
+            src = self._dub_src(d.info)
+            if d.mode == "copy":
+                text = f"{src}  →  " + tr("how.copy", ms=plan.offset_ms)
+            elif d.mode == "legacy":
+                text = f"{src}  →  " + self._how_encode(ext.BY_KEY["aac-forced"], ex.audio_bitrate)
+            else:
+                text = f"{src}  →  " + self._how_encode(d.codec, d.bitrate)
+                reason = {"speed": tr("how.because_speed"), "cuts": tr("how.because_cuts"),
+                          "unknown": tr("how.because_unknown"),
+                          "container": tr("how.because_container", c=ex.container.upper())}.get(d.why)
+                if reason and not (d.why == "container" and c is not None):
+                    text += " — " + reason
+                if d.mode == "refused":
+                    warn, level = tr("warn.no_mp4", c=d.codec.short), "Error"
+                elif ext.is_mp4(ex.container) and d.codec.mp4 == "exp":
+                    warn = tr("warn.exp_mp4", c=d.codec.short)
+        vc = ext.video_problem(self.profile.video_path, ex, self._ffprobe) if self.profile.video_path else None
         if vc and level != "Error":
             warn, level = tr("warn.video_mp4", v=vc.upper()), "Error"
-        enc = None
-        if path and "→" in text and tr("how.copy", ms=plan.offset_ms) not in text:
-            enc = c or (ext.decide(path, ex.container, True, ex.audio_bitrate)["codec"] if c is None else None)
-        if enc and info and not warn:
-            _, out_ch = ext.channel_plan(enc, info)
-            if out_ch and out_ch < (info.get("channels") or 0):
-                alt = "AAC, Opus, FLAC" if info["channels"] > 6 else "AAC, E-AC3, AC3, Opus, FLAC"
-                warn = tr("warn.downmix", c=enc.short, max=ext.layout_name(out_ch),
-                          src=ext.layout_name(info["channels"]), alt=alt)
+        if d is not None and d.mode == "encode" and d.info and not warn:
+            _, out_ch = ext.channel_plan(d.codec, d.info)
+            if out_ch and out_ch < (d.info.get("channels") or 0):
+                alt = "AAC, Opus, FLAC" if d.info["channels"] > 6 else "AAC, E-AC3, AC3, Opus, FLAC"
+                warn = tr("warn.downmix", c=d.codec.short, max=ext.layout_name(out_ch),
+                          src=ext.layout_name(d.info["channels"]), alt=alt)
         self.info_lbl.setText(text)
         self.warn_lbl.setVisible(bool(warn))
         if warn:
@@ -898,16 +898,7 @@ class MainWindow(QMainWindow):
         return s
 
     def _dub_src(self, info) -> str:
-        if not info:
-            return tr("files.dub")
-        s = info["codec"].upper()
-        if info.get("profile") and info["codec"] == "aac" and info["profile"].upper() != "LC":
-            s += f" ({info['profile']})"
-        if info.get("bitrate"):
-            s += f" {round(info['bitrate'] / 1000)}k"
-        if (info.get("channels") or 0) > 2:
-            s += " · " + ext.layout_name(info["channels"])
-        return s
+        return ext.describe_audio(info) or tr("files.dub")
 
     # ------------------------------------------------------------------ fps suggestion
     def _update_suggestion(self) -> None:
@@ -960,10 +951,8 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ undo / redo
     def _snapshot(self) -> dict:
-        return {"sync": dataclasses.asdict(self.sync_settings()),
-                "export": dataclasses.asdict(self.export_settings()),
-                "copy": self.copy_chk.isChecked(),
-                "cuts": copy.deepcopy(self.cuts)}
+        return {"sync": self.sync_settings().to_dict(),       # includes the cuts
+                "export": self.export_settings().to_dict()}   # includes copy-only
 
     def _hist_reset(self) -> None:
         self._hist_timer.stop()
@@ -1012,10 +1001,10 @@ class MainWindow(QMainWindow):
     def _restore(self, snap: dict) -> None:
         self._restoring = True
         try:
-            self.apply_settings(SyncSettings(**snap["sync"]), ExportSettings(**snap["export"]),
-                                {"copy_offset_only": snap["copy"]})
-            cuts_changed = snap["cuts"] != self.cuts
-            self.cuts = copy.deepcopy(snap["cuts"])
+            sync = SyncSettings.from_dict(snap["sync"])
+            self.apply_settings(sync, ExportSettings.from_dict(snap["export"]))
+            cuts_changed = sync.cuts != self.cuts
+            self.cuts = copy.deepcopy(sync.cuts)
             if cuts_changed:
                 self._rebuild_cut_rows()
                 self._refresh_dub_wave()
@@ -1192,20 +1181,45 @@ class MainWindow(QMainWindow):
         self.cut_drag_hint.setText(tr("cut.drag_hint", mod="⌥ Option" if IS_MAC else "Alt"))
         self.cut_drag_hint.setVisible(bool(self.cuts))
         self.cut_empty.setText(tr("cut.none"))
+        dur = self.dub_info.duration if self.dub_info else None
+        clipped = set(ext.clipped_cuts(self.cuts, plan.tempo, dur))
         for i, (pos, spin) in enumerate(self._cut_rows):
             if i < len(self.cuts):
                 pos.setText("✂ " + fmt_pos(video_pos_of_cut(self.cuts, i, plan.offset_ms, plan.tempo)))
-                spin.setPrefix(tr("cut.gap") + " ")
+                spin.setPrefix(("⚠ " if i in clipped else "") + tr("cut.gap") + " ")
+                spin.setToolTip(tr("cut.clipped") if i in clipped else "")
 
     # waveform + preview with cuts
     def _refresh_dub_wave(self) -> None:
+        """Show the dub waveform with the cuts applied. The cut waveform is built in the background;
+        while one is being built, further changes (e.g. Alt-drag) only ask for one more update."""
         hd = self._dub_hd
         if hd is None:
             return
-        if self.cuts:
-            raw, _dur = cut_peaks(hd.raw, hd.dur, self.cuts, self._plan().tempo)
-            hd = HD(raw, hd.rate)
-        self.waveform.canvas._hd["dub"] = hd
+        if not self.cuts:
+            self._wave_token += 1
+            self._show_dub_wave(hd, self._wave_token)
+            return
+        if self._wave_worker is not None and self._wave_worker.isRunning():
+            self._wave_pending = True
+            return
+        self._wave_pending = False
+        self._wave_token += 1
+        w = CutWaveWorker(hd, self.cuts, self._plan().tempo, self._wave_token)
+        w.done.connect(self._show_dub_wave)
+        w.finished.connect(self._wave_worker_finished)
+        self._wave_worker = w
+        self._start_worker(w)
+
+    def _wave_worker_finished(self) -> None:
+        self._wave_worker = None
+        if self._wave_pending:
+            self._refresh_dub_wave()
+
+    def _show_dub_wave(self, hd, token: int) -> None:
+        if token != self._wave_token:
+            return                                      # an older request
+        self.waveform.set_detail("dub", hd)
         self.waveform.set_dub_waveform(hd.api_peaks(20000), hd.dur)
         self.waveform.set_offset(self.offset_spin.value())
 
@@ -1215,6 +1229,16 @@ class MainWindow(QMainWindow):
     def _render_preview(self) -> None:
         if not (self.tools and self.profile.audio_path):
             return
+        if not needs_preview_file(self.cuts, self._plan().tempo, self.player.pitch_compensation):
+            # no cuts: the player plays the dub itself (speed via its playback rate)
+            self._preview_token += 1
+            if self._preview_audio:
+                self._preview_audio = None
+                self._preview_tempo = 1.0
+                self.player.set_tempo(self._plan().tempo)
+                self.player.swap_audio(self.profile.audio_path)
+                cleanup_previews()
+            return
         self._preview_token += 1
         out = preview_path(self._preview_token)
         w = CutPreviewWorker(self.tools.ffmpeg, self.profile.audio_path, self.cuts, self._plan().tempo, out,
@@ -1222,11 +1246,9 @@ class MainWindow(QMainWindow):
         w.done.connect(self._on_preview_ready)
         w.failed.connect(lambda err: self.statusBar().showMessage(err[:200], 8000))
         # keep every running thread referenced until it finishes: dropping a running QThread aborts the app
-        w.finished.connect(lambda: self._workers.remove(w) if w in self._workers else None)
-        self._workers.append(w)
         self._preview_worker = w
         self.statusBar().showMessage(tr("status.preview_prep"), 4000)
-        w.start()
+        self._start_worker(w)
 
     def _on_preview_ready(self, path: str, token: int, tempo: float) -> None:
         if token != self._preview_token:
@@ -1307,10 +1329,8 @@ class MainWindow(QMainWindow):
                                       self.black_lbl.setText(tr("cut.detecting", p=int(f * 100)))))
         w.done.connect(self._on_black_done)
         w.failed.connect(lambda err: (self._black_finished(), self._error(err[:400])))
-        w.finished.connect(lambda: self._workers.remove(w) if w in self._workers else None)
-        self._workers.append(w)
         self._black_worker = w
-        w.start()
+        self._start_worker(w)
 
     def _cancel_black(self) -> None:
         if self._black_worker and self._black_worker.isRunning():
@@ -1434,13 +1454,13 @@ class MainWindow(QMainWindow):
         if not info:
             return
         self._remember_dir("dub", path)
-        ext._probe_cache.pop(path, None)
+        ext.forget(path)
         if self.profile.audio_path and self.profile.audio_path != path and not self._loading:
             self.cuts = []           # cuts belong to the previous dub
             self._rebuild_cut_rows()
         self._preview_audio = None
         self.dub_info = info
-        self.dub_detail = ext.probe_audio(path)
+        self.dub_detail = ext.probe_audio(path, self._ffprobe)
         self.profile.audio_path = path
         self._preview_tempo = 1.0
         self._schedule_preview()
@@ -1458,7 +1478,7 @@ class MainWindow(QMainWindow):
         w = HDWorker(self.tools.ffmpeg, path, self.wf_rate)
         if video:
             def on_video(hd):
-                self.waveform.canvas._hd["video"] = hd
+                self.waveform.set_detail("video", hd)
                 self.waveform.set_video_waveform(hd.api_peaks(20000), hd.dur)
             w.done.connect(on_video)
         else:
@@ -1468,10 +1488,8 @@ class MainWindow(QMainWindow):
                 self._on_change(mark=False)
             w.done.connect(on_dub)
         w.failed.connect(lambda err: self.statusBar().showMessage(str(err)[:200], 8000))
-        w.finished.connect(lambda: self._workers.remove(w) if w in self._workers else None)
-        self._workers.append(w)
         self.statusBar().showMessage(tr("files.loading"), 3000)
-        w.start()
+        self._start_worker(w)
 
     def _reload_preview(self) -> None:
         try:
@@ -1512,13 +1530,8 @@ class MainWindow(QMainWindow):
             parts = [fmt_dur(d.duration)]
             det = self.dub_detail
             if det:
-                c = det["codec"].upper()
-                if det.get("profile") and det["codec"] == "aac" and det["profile"].upper() != "LC":
-                    c += f" ({det['profile']})"
-                parts.append(c)
-                if det.get("bitrate"):
-                    parts.append(f"{round(det['bitrate'] / 1000)} kb/s")
-                if det.get("channels"):
+                parts.append(ext.describe_audio(det))
+                if det.get("channels") and det["channels"] <= 2:
                     parts.append(tr("files.channels", n=det["channels"]))
             dc.detail.setText(" · ".join(parts))
             dc.button.setText(tr("files.change"))
@@ -1588,17 +1601,16 @@ class MainWindow(QMainWindow):
         if self.project_path:
             self.setWindowFilePath(self.project_path)
 
-    def _mac_block(self) -> dict:
-        return {"copy_offset_only": self.copy_chk.isChecked(), "version": 2,
-                "cuts": [dict(c) for c in self.cuts]}
-
-    def _write_project(self, path: str, extra: dict | None = None) -> None:
+    def _write_project(self, path: str, session: dict | None = None) -> None:
+        """Save the project (cuts and every setting are part of the profile). ``session``: extra
+        state kept only in the auto-saved session file (which project it was, unsaved changes)."""
         p = self.collect_profile()
         p.name = Path(path).stem
         out = ps.save_profile(p, path)
-        data = json.loads(Path(out).read_text(encoding="utf-8"))
-        data["mac"] = self._mac_block() | (extra or {})
-        Path(out).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        if session:
+            data = json.loads(Path(out).read_text(encoding="utf-8"))
+            data["session"] = session
+            Path(out).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
     def save_project(self) -> bool:
         if not self.project_path:
@@ -1646,15 +1658,21 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             self._error(tr("err.probe", file=path, err=exc))
             return False
-        mac = data.get("mac") or {}
+        session_info = data.get("session") or {}
+        legacy = data.get("mac") or {}     # files saved by the earlier Mac/Windows builds
+        if legacy:
+            if not prof.sync.cuts:
+                prof.sync = SyncSettings.from_dict(prof.sync.to_dict() | {"cuts": legacy.get("cuts", [])})
+            if "copy_offset_only" in legacy:
+                prof.export.copy_offset_only = bool(legacy["copy_offset_only"])
+            session_info = session_info or {k: legacy[k] for k in ("project_path", "dirty") if k in legacy}
         self._reset(keep_session=True)
         self.profile = prof
         vpath, apath = prof.video_path, prof.audio_path
         self.profile.video_path = ""
         self.profile.audio_path = ""
-        self.apply_settings(prof.sync, prof.export, mac)
-        self.cuts = sorted(([{"src": float(c["src"]), "gap_ms": float(c.get("gap_ms", 0))}
-                             for c in mac.get("cuts", []) if "src" in c]), key=lambda c: c["src"])
+        self.apply_settings(prof.sync, prof.export)
+        self.cuts = sorted((dict(c) for c in prof.sync.cuts), key=lambda c: c["src"])
         self._rebuild_cut_rows()
         vpath = self._locate(vpath)
         apath = self._locate(apath)
@@ -1671,10 +1689,10 @@ class MainWindow(QMainWindow):
         finally:
             self._loading = False
         if session:
-            self.project_path = mac.get("project_path") or None
+            self.project_path = session_info.get("project_path") or None
             if self.project_path and not os.path.exists(self.project_path):
                 self.project_path = None
-            dirty = bool(mac.get("dirty", False))
+            dirty = bool(session_info.get("dirty", False))
         else:
             self.project_path = path
             self._add_recent(path)
@@ -1722,8 +1740,8 @@ class MainWindow(QMainWindow):
             pass
         self._new_waveform()
         self.apply_settings(SyncSettings(), ExportSettings(audio_codec=self.codec.currentData() or "auto",
-                                                           container=self.container.currentData() or "mp4"),
-                            {"copy_offset_only": self.copy_chk.isChecked()})
+                                                           container=self.container.currentData() or "mp4",
+                                                           copy_offset_only=self.copy_chk.isChecked()))
         self.offset_spin.setValue(0)
         self._update_cards()
         self._update_pages()
@@ -1807,7 +1825,9 @@ class MainWindow(QMainWindow):
         if not path.endswith(ps.PRESET_SUFFIX):
             path += ps.PRESET_SUFFIX
         self._remember_dir("preset", path)
-        ps.save_preset(self.sync_settings(), self.export_settings(), path, Path(path).stem)
+        sync = self.sync_settings()
+        sync.cuts = []                 # cuts belong to one dub file, not to a preset
+        ps.save_preset(sync, self.export_settings(), path, Path(path).stem)
 
     def load_preset(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, tr("menu.preset_load"), self._last_dir("preset"),
@@ -1878,15 +1898,11 @@ class MainWindow(QMainWindow):
         if not self.exporter:
             self._error(tr("err.ffmpeg"))
             return
-        c = ext.BY_KEY.get(p.export.audio_codec)
-        plan = sync_engine.build_plan(p.sync)
-        info = ext.probe_audio(p.audio_path)
-        copying = (self.copy_chk.isChecked() or not c) and not plan.needs_stretch and \
-            ext.can_copy(info, p.export.container)
-        if c and not copying and p.export.container == "mp4" and c.mp4 == "no":
-            self._error(tr("warn.no_mp4", c=c.short))
+        d = self._decision(sync_engine.build_plan(p.sync), p.export)
+        if d.mode == "refused":
+            self._error(tr("warn.no_mp4", c=d.codec.short))
             return
-        vc = ext.video_problem(p.video_path, p.export)
+        vc = ext.video_problem(p.video_path, p.export, self._ffprobe)
         if vc:
             self._error(tr("warn.video_mp4", v=vc.upper()))
             return
@@ -1899,22 +1915,21 @@ class MainWindow(QMainWindow):
         if not out.lower().endswith(suffix):
             out += suffix
         self.player.stop()
-        ext.STATE["copy_offset_only"] = self.copy_chk.isChecked()
-        ext.STATE["cuts"] = [dict(c) for c in self.cuts]
         total = self.video_info.duration if self.video_info else 0.0
-        w = ExportWorker(self.exporter, p, out, total)
+        w = ExportWorker(self.exporter, p, out, total)    # works on its own copy of the profile
         w.progress.connect(self._on_progress)
         w.done.connect(self._on_export_done)
         w.failed.connect(self._on_export_failed)
-        w.finished.connect(lambda: self._workers.remove(w) if w in self._workers else None)
-        self._workers.append(w)
         self._export_worker = w
         self.progress.setValue(0)
         self.progress.setVisible(True)
         self.export_btn.setEnabled(False)
         self.a_export.setEnabled(False)
         self.statusBar().showMessage(tr("status.exporting", p=0))
-        w.start()
+        self._start_worker(w)
+
+    def _exporting(self) -> bool:
+        return self._export_worker is not None and self._export_worker.isRunning()
 
     def _on_progress(self, frac: float) -> None:
         pct = max(0, min(100, int(frac * 100)))
@@ -1933,8 +1948,9 @@ class MainWindow(QMainWindow):
         box.setIcon(QMessageBox.Icon.Information)
         box.setWindowTitle(tr("done.title"))
         box.setText(tr("done.title"))
-        note = ext.STATE.get("fallback_note")
-        vfb = ext.STATE.get("video_fallback")
+        notes = self.exporter.last_notes if self.exporter else {}
+        note = notes.get("audio_fallback")
+        vfb = notes.get("video_fallback")
         box.setInformativeText(tr("done.text", path=out) +
                                (tr("done.fallback", a=note[0], b=note[1], br=note[2]) if note else "") +
                                (tr("done.video_fallback", hw=vfb) if vfb else ""))
@@ -1951,6 +1967,8 @@ class MainWindow(QMainWindow):
     def _on_export_failed(self, err: str) -> None:
         self._export_finished()
         self.statusBar().clearMessage()
+        if self.exporter and self.exporter._cancelled:
+            return                              # stopped on purpose (window closing)
         self._error(tr("err.export", err=err))
 
     # ------------------------------------------------------------------ misc
@@ -1968,8 +1986,33 @@ class MainWindow(QMainWindow):
             if s:
                 split.restoreState(s)
 
+    def _confirm_stop_export(self) -> bool:
+        """Closing while exporting: ask, and if confirmed stop ffmpeg and delete the unfinished file."""
+        if not self._exporting():
+            return True
+        w = self._export_worker
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(tr("ask.quit_export.title"))
+        box.setText(tr("ask.quit_export.title"))
+        box.setInformativeText(tr("ask.quit_export.text", name=Path(w.output).name))
+        b_stop = box.addButton(tr("ask.quit_export.stop"), QMessageBox.ButtonRole.DestructiveRole)
+        b_wait = box.addButton(tr("ask.quit_export.wait"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b_wait)
+        box.exec()
+        if box.clickedButton() is not b_stop:
+            return False
+        self.exporter.cancel()
+        w.wait(15000)
+        try:
+            if os.path.exists(w.output):
+                os.remove(w.output)
+        except OSError as exc:
+            log.warning("Could not delete the unfinished export %s: %s", w.output, exc)
+        return True
+
     def closeEvent(self, event) -> None:
-        if not self._maybe_save():
+        if not self._confirm_stop_export() or not self._maybe_save():
             event.ignore()
             return
         self._save_session()
@@ -1980,6 +2023,6 @@ class MainWindow(QMainWindow):
         if self._black_worker:
             self._black_worker.stop()
         for w in list(self._workers):
-            w.wait(3000)
+            w.wait()                     # short jobs (waveform, preview); the export was stopped above
         cleanup_previews()
         super().closeEvent(event)

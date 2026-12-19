@@ -1,6 +1,7 @@
 """Background QThread workers so the UI never blocks on FFmpeg."""
 from __future__ import annotations
 
+import copy
 import logging
 
 import numpy as np
@@ -42,8 +43,10 @@ class ExportWorker(QThread):
     def __init__(self, exporter: Exporter, profile: SyncProfile, output: str,
                  total_duration: float) -> None:
         super().__init__()
-        self._exporter, self._profile = exporter, profile
+        # a snapshot: settings changed in the window while exporting must not affect this export
+        self._exporter, self._profile = exporter, copy.deepcopy(profile)
         self._output, self._total = output, total_duration
+        self.output = output
 
     def run(self) -> None:
         try:
