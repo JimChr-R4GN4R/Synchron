@@ -63,6 +63,9 @@ class ExportSettings:
     video_quality: str = "20"
     # When only the offset changes, copy the dub untouched (no re-encode) even if a codec is chosen.
     copy_offset_only: bool = True
+    # Language of the dub track, ISO 639-2 ("gre" = Greek, "und" = not set). Always written, so the dub
+    # never keeps a wrong language from the file it came from (e.g. "eng" from a video used as the dub).
+    dub_language: str = "gre"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

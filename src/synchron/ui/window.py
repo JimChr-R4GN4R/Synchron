@@ -43,6 +43,7 @@ VIDEO_EXT = "*.mp4 *.mkv *.mov *.avi *.m4v *.ts *.m2ts *.webm *.wmv *.mpg *.mpeg
 DUB_EXT = ("*.mp3 *.wav *.aac *.m4a *.ac3 *.eac3 *.dts *.thd *.flac *.opus *.ogg *.mka *.wv *.tta "
            "*.mp2 *.aiff *.aif *.wma " + VIDEO_EXT)
 MAX_RECENT = 8
+DUB_LANGS = ("gre", "eng", "fre", "ger", "ita", "spa", "tur", "und")   # ISO 639-2 codes
 
 
 def fps_value(text: str) -> float:
@@ -640,6 +641,13 @@ class MainWindow(QMainWindow):
         self.lbl_codec = self._t(QLabel(), "exp.codec")
         form.addRow(self.lbl_container, self.container)
         form.addRow(self.lbl_codec, self.codec)
+        self.dub_lang = QComboBox()
+        for code in DUB_LANGS:
+            self.dub_lang.addItem("", code)
+        self._t(self.dub_lang, "exp.lang.tip", "setToolTip")
+        self.dub_lang.currentIndexChanged.connect(lambda _: self._on_change())
+        self.lbl_dub_lang = self._t(QLabel(), "exp.lang")
+        form.addRow(self.lbl_dub_lang, self.dub_lang)
         s.add(form)
         self.copy_chk = self._t(QCheckBox(), "exp.copy")
         self._t(self.copy_chk, "exp.copy.tip", "setToolTip")
@@ -713,6 +721,8 @@ class MainWindow(QMainWindow):
         self.container.setItemText(0, tr("exp.mp4"))
         self.container.setItemText(1, tr("exp.mkv"))
         self.codec.setItemText(0, tr("exp.auto"))
+        for i, code in enumerate(DUB_LANGS):
+            self.dub_lang.setItemText(i, tr("dublang." + code))
         self.lang_combo.blockSignals(True)
         self.lang_combo.setCurrentIndex(self.lang_combo.findData(lang.code))
         self.lang_combo.blockSignals(False)
@@ -752,7 +762,8 @@ class MainWindow(QMainWindow):
             transcode_video=self.transcode.isChecked(),
             hwaccel=self.hwaccel.currentData(),
             video_quality=str(self.quality.value()),
-            copy_offset_only=self.copy_chk.isChecked())
+            copy_offset_only=self.copy_chk.isChecked(),
+            dub_language=self.dub_lang.currentData())
 
     def collect_profile(self) -> SyncProfile:
         p = self.profile
@@ -786,6 +797,11 @@ class MainWindow(QMainWindow):
             except (TypeError, ValueError):
                 pass
             self.copy_chk.setChecked(export.copy_offset_only)
+            i = self.dub_lang.findData(export.dub_language)
+            if i < 0 and export.dub_language:      # a code from elsewhere: keep it
+                self.dub_lang.addItem(export.dub_language, export.dub_language)
+                i = self.dub_lang.count() - 1
+            self.dub_lang.setCurrentIndex(max(0, i))
         finally:
             self._loading = False
         self._on_change(mark=False)
@@ -1741,7 +1757,8 @@ class MainWindow(QMainWindow):
         self._new_waveform()
         self.apply_settings(SyncSettings(), ExportSettings(audio_codec=self.codec.currentData() or "auto",
                                                            container=self.container.currentData() or "mp4",
-                                                           copy_offset_only=self.copy_chk.isChecked()))
+                                                           copy_offset_only=self.copy_chk.isChecked(),
+                                                           dub_language=self.dub_lang.currentData() or "gre"))
         self.offset_spin.setValue(0)
         self._update_cards()
         self._update_pages()
