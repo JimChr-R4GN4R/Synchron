@@ -129,7 +129,8 @@ class Exporter:
             cmd += ["-c:a:0", "copy"]
         else:
             cmd += ["-c:a:0", audio.encoder, *audio.args]
-        cmd += ["-metadata:s:a:0", "title=Dubbed", "-disposition:a:0", "default"]
+        cmd += ["-metadata:s:a:0", "title=Dubbed", "-metadata:s:a:0", f"language={ex.dub_language or 'und'}",
+                "-disposition:a:0", "default"]
         if originals is not None:
             for n, t in enumerate(originals, start=1):
                 cmd += [f"-c:a:{n}", *t.codec_args, f"-metadata:s:a:{n}", f"title={t.title}",

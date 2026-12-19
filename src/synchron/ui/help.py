@@ -202,6 +202,9 @@ CHANGELOG = [
          "<b>Audio codec choice</b>: “same as dub” or a specific one — AAC (Apple CoreAudio on Mac, Windows Media "
          "Foundation on Windows, FFmpeg), HE-AAC, E-AC3, AC3, DTS, TrueHD, MP3, Opus, FLAC, ALAC, PCM and more. "
          "If an encoder refuses, an alternative is used automatically."),
+        ("<b>Γλώσσα μεταγλώττισης</b> στο αρχείο (προεπιλογή: ελληνικά), ώστε Plex, Jellyfin και τηλεοράσεις "
+         "να τη διαλέγουν σωστά.",
+         "<b>Dub language</b> written in the file (default: Greek), so Plex, Jellyfin and TVs pick it correctly."),
         ("Όταν αλλάζει μόνο η μετατόπιση, ο ήχος <b>αντιγράφεται χωρίς επανακωδικοποίηση</b> (όπως το delay στο "
          "MKVToolNix).",
          "When only the offset changes, the audio is <b>copied without re-encoding</b> (like a delay in MKVToolNix)."),

@@ -161,6 +161,18 @@ T: dict[str, tuple[str, str]] = {
                      "The audio is copied untouched and just shifted (like MKVToolNix delay).\n"
                      "The chosen codec is used only when the speed changes."),
     "exp.keep": ("Κράτα και τον αρχικό ήχο ως 2ο κανάλι", "Keep the original audio as a 2nd track"),
+    "exp.lang": ("Γλώσσα μεταγλώττισης", "Dub language"),
+    "exp.lang.tip": ("Γράφεται στο κομμάτι της μεταγλώττισης, ώστε οι players (Plex, Jellyfin, τηλεοράσεις) "
+                     "να τη διαλέγουν σωστά.",
+                     "Written on the dub track, so players (Plex, Jellyfin, TVs) pick it correctly."),
+    "dublang.gre": ("Ελληνικά", "Greek"),
+    "dublang.eng": ("Αγγλικά", "English"),
+    "dublang.fre": ("Γαλλικά", "French"),
+    "dublang.ger": ("Γερμανικά", "German"),
+    "dublang.ita": ("Ιταλικά", "Italian"),
+    "dublang.spa": ("Ισπανικά", "Spanish"),
+    "dublang.tur": ("Τουρκικά", "Turkish"),
+    "dublang.und": ("Χωρίς ένδειξη", "Not set"),
     "exp.bitrate": ("Bitrate ήχου", "Audio bitrate"),
     "exp.bitrate.tip": ("Χρησιμοποιείται όταν κωδικοποιείται σε συγκεκριμένο codec.",
                         "Used when encoding to a specific codec."),
