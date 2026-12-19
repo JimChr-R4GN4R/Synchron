@@ -223,6 +223,10 @@ CHANGELOG = [
          "opus, wma, mp4, mkv…) · βήμα 0.001 στην ταχύτητα.",
          "The dub can be almost any audio or video file (mp3, aac, ac3, dts, flac, wav, opus, wma, mp4, mkv…) · "
          "0.001 speed step."),
+        ("Το <b>κλείσιμο</b> της εφαρμογής δεν περιμένει πια να τελειώσει η κυματομορφή ή η προεπισκόπηση "
+         "(με αρχείο 2 ωρών κολλούσε έως μισό λεπτό).",
+         "<b>Closing</b> the app no longer waits for the waveform or the preview to finish (with a 2-hour file "
+         "it could hang for up to half a minute)."),
     ]),
     ("1.0", [
         ("Η αρχική εφαρμογή για Windows, από τον <b>JimChr-R4GN4R</b>.",

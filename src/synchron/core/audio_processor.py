@@ -2,11 +2,10 @@
 from __future__ import annotations
 
 import logging
-import subprocess
 
 import numpy as np
 
-from synchron.core.ffmpeg_utils import FFmpegError, FFTools, atempo_chain, run, _no_window_kwargs
+from synchron.core.ffmpeg_utils import FFmpegError, FFTools, atempo_chain, run, run_capture
 
 log = logging.getLogger(__name__)
 
@@ -18,7 +17,7 @@ def decode_mono(ffmpeg: str, audio_path: str, sample_rate: int = 8000) -> np.nda
         "-ac", "1", "-ar", str(sample_rate), "-f", "s16le", "-",
     ]
     log.debug("Decoding waveform: %s", audio_path)
-    proc = subprocess.run(cmd, capture_output=True, **_no_window_kwargs())
+    proc = run_capture(cmd)            # ends early when the window closes (stop_running)
     if proc.returncode != 0 and not proc.stdout:
         raise FFmpegError(proc.stderr.decode("utf-8", "replace")[-500:] or "waveform decode failed")
     return np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
