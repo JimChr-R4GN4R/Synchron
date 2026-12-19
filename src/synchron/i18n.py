@@ -137,6 +137,12 @@ T: dict[str, tuple[str, str]] = {
     "str.pitch": ("Διατήρηση χροιάς φωνής", "Preserve voice pitch"),
     "str.hint": (">1 = πιο γρήγορα / πιο σύντομα · <1 = πιο αργά / πιο μακριά. Βήμα 0.001.",
                  ">1 = faster / shorter · <1 = slower / longer. Step 0.001."),
+    "str.pitch.hint": ("Για κάθε αλλαγή ταχύτητας (fps και χειροκίνητη). Χωρίς το τικ η φωνή γίνεται "
+                       "λίγο πιο ψιλή / πιο βαθιά μαζί με την ταχύτητα, όπως στο PAL — έτσι επιστρέφει "
+                       "η αρχική χροιά όταν διορθώνεις 25 → 23.976.",
+                       "For every speed change (fps and manual). Unticked, the voice gets slightly higher / "
+                       "deeper with the speed, as with PAL — this brings back the original pitch when "
+                       "correcting 25 → 23.976."),
 
     # summary
     "sum.tempo": ("Ταχύτητα μεταγλώττισης", "Dub speed"),

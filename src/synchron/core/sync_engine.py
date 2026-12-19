@@ -43,16 +43,29 @@ def build_plan(s: SyncSettings) -> AudioPlan:
     return plan
 
 
+def speed_filters(tempo: float, preserve_pitch: bool, sample_rate: int = 0) -> list[str]:
+    """Filters that play the audio ``tempo`` times faster.
+
+    Pitch kept: ``atempo``. Pitch not kept: the samples are played at another rate and resampled back,
+    so the voice gets higher / lower with the speed (like PAL speed-up, and the way to undo it).
+    That needs the sample rate; without it the pitch is kept.
+    """
+    if preserve_pitch or sample_rate <= 0:
+        return atempo_chain(tempo)
+    return [f"asetrate={round(sample_rate * tempo)}", f"aresample={sample_rate}"]
+
+
 def audio_filter(plan: AudioPlan, *, apply_tempo: bool, input_label: str = "1:a",
-                 output_label: str = "a") -> str:
+                 output_label: str = "a", sample_rate: int = 0) -> str:
     """Build a single ``filter_complex`` chain for the dub audio.
 
     ``apply_tempo`` is False when the audio was already pre-stretched offline
     (e.g. via Rubberband); only the offset is then applied here.
+    ``sample_rate``: the dub's sample rate, needed when the pitch is not kept.
     """
     chain: list[str] = []
     if apply_tempo and plan.needs_stretch:
-        chain.extend(atempo_chain(plan.tempo))
+        chain.extend(speed_filters(plan.tempo, plan.preserve_pitch, sample_rate))
 
     if plan.needs_offset:
         if plan.offset_ms > 0:
