@@ -8,9 +8,12 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
 
+from synchron.i18n import ui_text
+
 log = logging.getLogger(__name__)
 
-_DRIFT_THRESHOLD_MS = 60   # re-seek audio if drift exceeds this
+_DRIFT_THRESHOLD_MS = 120  # ignore smaller differences (normal position-report jitter)
+_DRIFT_PERSIST      = 3    # a drift must be seen this many checks in a row (~0.45 s) to be corrected
 _SYNC_INTERVAL_MS   = 150  # how often to check drift while playing
 
 
@@ -30,6 +33,7 @@ class PreviewPlayer(QWidget):
         self._offset_ms: float = 0.0
         self._tempo: float = 1.0         # audio playback-rate multiplier (FPS × stretch)
         self._seeking = False            # guard against re-entrant setPosition calls
+        self._drift_hits = 0             # consecutive checks that saw a drift
 
         self._video = QMediaPlayer(self)
         self._video_out = QAudioOutput(self)
@@ -41,6 +45,13 @@ class PreviewPlayer(QWidget):
         self._audio = QMediaPlayer(self)
         self._audio_out = QAudioOutput(self)
         self._audio.setAudioOutput(self._audio_out)
+        # keep the voice's pitch when the preview plays faster / slower (Qt 6.10+, where available)
+        self.pitch_compensation = False
+        if hasattr(self._audio, "setPitchCompensation"):
+            avail = self._audio.pitchCompensationAvailability()
+            if avail != QMediaPlayer.PitchCompensationAvailability.Unavailable:
+                self._audio.setPitchCompensation(True)
+                self.pitch_compensation = bool(self._audio.pitchCompensation())
 
         self._build_ui()
 
@@ -53,7 +64,7 @@ class PreviewPlayer(QWidget):
 
     # -- UI ------------------------------------------------------------------
     def _build_ui(self) -> None:
-        self._play_btn = QPushButton("Play")
+        self._play_btn = QPushButton(ui_text("Play"))
         self._play_btn.clicked.connect(self.toggle)
 
         self._seek_slider = QSlider(Qt.Orientation.Horizontal)
@@ -67,7 +78,7 @@ class PreviewPlayer(QWidget):
         self._audio_out.setVolume(0.9)
 
         self._preview_note = QLabel(
-            "Preview tempo is applied without pitch correction — export preserves pitch.")
+            ui_text("Preview tempo is applied without pitch correction — export preserves pitch."))
         self._preview_note.setStyleSheet("color: #a0a0a0; font-size: 10px;")
         self._preview_note.setVisible(False)   # shown when tempo != 1
 
@@ -108,7 +119,7 @@ class PreviewPlayer(QWidget):
             return
         self._tempo = tempo
         self._audio.setPlaybackRate(tempo)
-        self._preview_note.setVisible(abs(tempo - 1.0) > 1e-6)
+        self._preview_note.setVisible(abs(tempo - 1.0) > 1e-6 and not self.pitch_compensation)
         # Position mapping changed; resync audio to the current video position.
         self._apply_offset_now()
 
@@ -124,19 +135,32 @@ class PreviewPlayer(QWidget):
         # start audio only once video has a valid position
         QTimer.singleShot(80, self._start_audio_sync)
         self._sync_timer.start()
-        self._play_btn.setText("Pause")
+        self._play_btn.setText(ui_text("Pause"))
 
     def pause(self) -> None:
         self._sync_timer.stop()
         self._video.pause()
         self._audio.pause()
-        self._play_btn.setText("Play")
+        self._play_btn.setText(ui_text("Play"))
 
     def stop(self) -> None:
         self._sync_timer.stop()
         self._video.stop()
         self._audio.stop()
-        self._play_btn.setText("Play")
+        self._play_btn.setText(ui_text("Play"))
+
+    def swap_audio(self, path: str) -> None:
+        """Replace only the dub audio (e.g. a prepared preview file) without stopping the picture."""
+        v_playing = self._video.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        self._audio.stop()
+        self._audio.setSource(QUrl.fromLocalFile(path))
+        self._audio.setPlaybackRate(self._tempo)
+        self._drift_hits = 0
+        if v_playing:
+            # give the new source a moment to open, then start it at the right place
+            QTimer.singleShot(120, self._apply_offset_now)
+        else:
+            self._apply_offset_now()
 
     def seek_ms(self, ms: int) -> None:
         self._video.setPosition(ms)
@@ -191,18 +215,39 @@ class PreviewPlayer(QWidget):
             self._apply_offset_now()
 
     def _correct_drift(self) -> None:
-        """Periodic drift correction: only seeks if off by more than the threshold."""
-        target = self._target_audio_pos()
-        if target < 0:
-            if self._audio.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
-                self._audio.pause()
+        """Periodic drift check that never interrupts the sound.
+
+        Position reports jitter by tens of ms, so re-seeking the audio on every small difference makes
+        the sound stutter. Only a drift that persists for several checks is corrected, and it is
+        corrected by moving the VIDEO to the audio.
+        """
+        a, v = self._audio, self._video
+        playing = QMediaPlayer.PlaybackState.PlayingState
+        if v.playbackState() != playing:
             return
-        if (self._audio.playbackState() != QMediaPlayer.PlaybackState.PlayingState
-                and self._video.playbackState() == QMediaPlayer.PlaybackState.PlayingState):
-            self._audio.play()
+        target = self._target_audio_pos()          # where the dub audio should be now (ms)
+        dur = a.duration()
+        if target < 0:                             # the dub has not started yet at this point
+            if a.playbackState() == playing:
+                a.pause()
             return
-        if abs(self._audio.position() - target) > _DRIFT_THRESHOLD_MS:
-            self._apply_offset_now()
+        if dur and target >= dur:                  # past the end of the dub
+            return
+        if a.playbackState() != playing:           # reached the point where the dub starts
+            a.setPosition(int(target))
+            a.play()
+            self._drift_hits = 0
+            return
+        drift = a.position() - target
+        if abs(drift) <= _DRIFT_THRESHOLD_MS:
+            self._drift_hits = 0
+            return
+        self._drift_hits += 1
+        if self._drift_hits < _DRIFT_PERSIST:
+            return
+        self._drift_hits = 0
+        tempo = self._tempo or 1.0
+        v.setPosition(int(a.position() / tempo + self._offset_ms))
 
     def _on_video_position(self, ms: int) -> None:
         if not self._seek_slider.isSliderDown():

@@ -35,13 +35,19 @@ class SyncSettings:
     enable_time_stretch: bool = False
     stretch_factor: float = 1.0       # extra manual tempo (>1 faster, <1 slower)
     preserve_pitch: bool = True
+    # Cuts in the dub: [{"src": seconds in the dub file, "gap_ms": ms of video time}].
+    # gap_ms > 0 inserts silence there, gap_ms < 0 removes that much dub audio after the point.
+    cuts: list[dict[str, float]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "SyncSettings":
-        return cls(**{k: v for k, v in d.items() if k in cls.__slots__})
+        s = cls(**{k: v for k, v in d.items() if k in cls.__slots__ and k != "cuts"})
+        s.cuts = [{"src": float(c["src"]), "gap_ms": float(c.get("gap_ms", 0.0))}
+                  for c in d.get("cuts") or [] if isinstance(c, dict) and "src" in c]
+        return s
 
 
 @dataclass(slots=True)
@@ -55,6 +61,8 @@ class ExportSettings:
     transcode_video: bool = False
     hwaccel: str = "auto"            # auto | none | nvenc | qsv | videotoolbox | amf
     video_quality: str = "20"
+    # When only the offset changes, copy the dub untouched (no re-encode) even if a codec is chosen.
+    copy_offset_only: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

@@ -1,0 +1,2028 @@
+"""Main window of the Mac UI: collapsible sections, Greek/English, projects."""
+from __future__ import annotations
+
+import copy
+import json
+import logging
+import os
+import subprocess
+from pathlib import Path
+
+from PySide6.QtCore import QSettings, QStandardPaths, Qt, QTimer
+from PySide6.QtGui import QAction, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+                               QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QMainWindow, QMessageBox, QProgressBar, QPushButton,
+                               QScrollArea, QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QStyle,
+                               QToolBar, QVBoxLayout, QWidget)
+
+from synchron.core import codecs as ext
+from synchron.core import sync_engine
+from synchron.core.ffmpeg_utils import FFmpegError, resolve_tools
+from synchron.core.video_processor import Exporter, probe
+from synchron.gui.player_widget import PreviewPlayer
+from synchron.gui.waveform_widget import WaveformWidget
+from synchron.gui.workers import ExportWorker
+from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
+from synchron.persistence import project_store as ps
+
+from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_previews, needs_preview_file,
+                   preview_path, src_at_video, video_pos_of_cut)
+from synchron.gui.hdwave import HDWorker
+from .help import HelpDialog
+from .timeline import TimelineFilter
+from synchron.i18n import IS_MAC, IS_WIN, LANGS, lang, relabel, tr
+from .widgets import STYLE, FileCard, Section, hint
+
+log = logging.getLogger(__name__)
+
+# the same rates (and values) as the classic interface, plus the common higher ones
+FPS_VALUES = tuple(STANDARD_FPS) + (50.0, 59.94, 60.0)
+FPS_NAMES = [f"{v:g}" for v in FPS_VALUES]
+VIDEO_EXT = "*.mp4 *.mkv *.mov *.avi *.m4v *.ts *.m2ts *.webm *.wmv *.mpg *.mpeg"
+DUB_EXT = ("*.mp3 *.wav *.aac *.m4a *.ac3 *.eac3 *.dts *.thd *.flac *.opus *.ogg *.mka *.wv *.tta "
+           "*.mp2 *.aiff *.aif *.wma " + VIDEO_EXT)
+MAX_RECENT = 8
+
+
+def fps_value(text: str) -> float:
+    t = (text or "").strip().replace(",", ".")
+    try:
+        v = float(t)
+        return v if v > 0 else 25.0
+    except ValueError:
+        return 25.0
+
+
+def fps_name(v: float) -> str:
+    for n in FPS_NAMES:
+        if abs(fps_value(n) - v) < 0.01:
+            return n
+    return f"{v:.3f}".rstrip("0").rstrip(".")
+
+
+def fmt_dur(sec: float) -> str:
+    sec = max(0, int(round(sec or 0)))
+    h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def reveal(path: str) -> None:
+    if IS_MAC:
+        subprocess.Popen(["open", "-R", path])
+    elif IS_WIN:
+        subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')
+    else:
+        subprocess.Popen(["xdg-open", str(Path(path).parent)])
+
+
+def open_file(path: str) -> None:
+    if IS_WIN:
+        os.startfile(path)  # noqa: S606
+    else:
+        subprocess.Popen(["open" if IS_MAC else "xdg-open", path])
+
+
+def fmt_pos(sec: float) -> str:
+    sec = max(0.0, sec or 0.0)
+    m, s = divmod(sec, 60)
+    h, m = divmod(int(m), 60)
+    return f"{h}:{m:02d}:{s:04.1f}" if h else f"{m}:{s:04.1f}"
+
+
+def app_data_dir() -> Path:
+    base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
+    d = Path(base or Path.home()) / "Synchron"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, config):
+        super().__init__()
+        self.config = config
+        self.settings = QSettings("Synchron", "Synchron")
+        self.tools = None
+        try:
+            self.tools = resolve_tools(config.ffmpeg_path, config.ffprobe_path)
+        except FFmpegError as exc:
+            log.error("FFmpeg not found: %s", exc)
+        audio_cfg = config.section("audio") or {}
+        self.exporter = Exporter(self.tools, stretch_backend=audio_cfg.get("stretch_backend", "auto")) \
+            if self.tools else None
+        self.wf_rate = int(audio_cfg.get("waveform_sample_rate", 8000))
+
+        self.profile = SyncProfile(name="")
+        self.project_path: str | None = None
+        self.video_info = None
+        self.dub_info = None
+        self.dub_detail = None
+        self._loading = False
+        self._workers: list = []
+        self._export_worker = None
+        self._tr: list = []
+        self.cuts: list[dict] = []
+        self._cut_rows: list = []
+        self._dub_hd = None
+        self._preview_token = 0
+        self._preview_audio = None
+        self._preview_tempo = 1.0
+        self._last_tempo = 1.0
+        self._black_worker = None
+        self._preview_worker = None
+        self._wave_worker = None
+        self._wave_token = 0
+        self._wave_pending = False
+        self._hist: list[dict] = []
+        self._hist_i = -1
+        self._restoring = False
+        self._hist_timer = QTimer(self)
+        self._hist_timer.setSingleShot(True)
+        self._hist_timer.setInterval(450)
+        self._hist_timer.timeout.connect(self._hist_push)
+        self._preview_timer = QTimer(self)
+        self._preview_timer.setSingleShot(True)
+        self._preview_timer.setInterval(700)
+        self._preview_timer.timeout.connect(self._render_preview)
+
+        self.setStyleSheet(STYLE)
+        self.setAcceptDrops(True)
+        self._build_actions()
+        self._build_menus()
+        self._build_toolbar()
+        self._build_central()
+        self._build_shortcuts()
+        self.progress = QProgressBar()
+        self.progress.setMaximumWidth(220)
+        self.progress.setVisible(False)
+        self.statusBar().addPermanentWidget(self.progress)
+
+        self._autosave = QTimer(self)
+        self._autosave.setSingleShot(True)
+        self._autosave.setInterval(1500)
+        self._autosave.timeout.connect(self._save_session)
+
+        lang.changed.connect(self._on_language)
+        self._ready = True
+        self.retranslate()
+        self._restore_geometry()
+        self._update_pages()
+        self._on_change(mark=False)
+        self.setWindowModified(False)
+        self.statusBar().showMessage(tr("status.ready"))
+        self._hist_reset()
+        if not self.tools:
+            QTimer.singleShot(300, lambda: self._error(tr("err.ffmpeg")))
+
+    # ------------------------------------------------------------------ helpers
+    def _start_worker(self, w) -> None:
+        """Start a background thread, keeping it referenced until it finishes (dropping a running QThread
+        aborts the app)."""
+        w.finished.connect(lambda: self._workers.remove(w) if w in self._workers else None)
+        self._workers.append(w)
+        w.start()
+
+    @property
+    def _ffprobe(self) -> str:
+        return self.tools.ffprobe if self.tools else "ffprobe"
+
+    def _t(self, obj, key: str, method: str = "setText"):
+        self._tr.append((obj, key, method))
+        return obj
+
+    def _error(self, msg: str) -> None:
+        QMessageBox.warning(self, tr("err.title"), msg)
+
+    # ------------------------------------------------------------------ UI build
+    def _build_actions(self) -> None:
+        st = self.style()
+
+        def act(key, icon, slot, shortcut=None, tip=None):
+            a = QAction(st.standardIcon(icon) if icon is not None else None, "", self) if icon is not None \
+                else QAction("", self)
+            a.triggered.connect(slot)
+            if shortcut:
+                a.setShortcut(QKeySequence(shortcut))
+            self._t(a, key)
+            if tip:
+                self._t(a, tip, "setToolTip")
+            return a
+
+        SP = QStyle.StandardPixmap
+        self.a_new = act("act.new", SP.SP_FileIcon, self.new_project, "Ctrl+N", "act.new.tip")
+        self.a_open = act("act.open", SP.SP_DialogOpenButton, self.open_project_dialog, "Ctrl+O", "act.open.tip")
+        self.a_save = act("act.save", SP.SP_DialogSaveButton, self.save_project, "Ctrl+S", "act.save.tip")
+        self.a_save_as = act("menu.save_as", None, self.save_project_as, "Ctrl+Shift+S")
+        self.a_undo = act("act.undo", SP.SP_ArrowBack, self.undo, None, "act.undo.tip")
+        self.a_undo.setShortcuts(QKeySequence.keyBindings(QKeySequence.StandardKey.Undo))
+        self.a_redo = act("act.redo", SP.SP_ArrowForward, self.redo, None, "act.redo.tip")
+        redo_keys, seen = [], set()
+        for k in (QKeySequence.keyBindings(QKeySequence.StandardKey.Redo)
+                  + [QKeySequence("Ctrl+Shift+Z"), QKeySequence("Ctrl+Y")]):
+            if k.toString() not in seen:
+                seen.add(k.toString())
+                redo_keys.append(k)
+        self.a_redo.setShortcuts(redo_keys)
+        self.a_video = act("act.video", SP.SP_MediaPlay, self.choose_video, "Ctrl+1", "act.video.tip")
+        self.a_dub = act("act.dub", SP.SP_MediaVolume, self.choose_dub, "Ctrl+2", "act.dub.tip")
+        self.a_export = act("act.export", SP.SP_ArrowUp, self.export, "Ctrl+E", "act.export.tip")
+        self.a_help = act("act.help", SP.SP_DialogHelpButton, lambda: self.show_help(0), "Ctrl+?")
+        self.a_about = act("menu.about", None, lambda: self.show_help(2))
+        self.a_whatsnew = act("menu.whatsnew", None, lambda: self.show_help(3))
+        self.a_about.setMenuRole(QAction.MenuRole.AboutRole)
+        self.a_preset_save = act("menu.preset_save", None, self.save_preset)
+        self.a_preset_load = act("menu.preset_load", None, self.load_preset)
+        self.a_expand = act("menu.expand_all", None, lambda: self._all_sections(True))
+        self.a_collapse = act("menu.collapse_all", None, lambda: self._all_sections(False))
+
+    def _build_menus(self) -> None:
+        mb = self.menuBar()
+        self.m_file = self._t(mb.addMenu(""), "menu.file", "setTitle")
+        for a in (self.a_new, self.a_open):
+            self.m_file.addAction(a)
+        self.m_recent = self._t(self.m_file.addMenu(""), "menu.recent", "setTitle")
+        self.m_recent.aboutToShow.connect(self._fill_recent_menu)
+        self.m_file.addSeparator()
+        for a in (self.a_save, self.a_save_as):
+            self.m_file.addAction(a)
+        self.m_file.addSeparator()
+        for a in (self.a_video, self.a_dub):
+            self.m_file.addAction(a)
+        self.m_file.addSeparator()
+        for a in (self.a_preset_save, self.a_preset_load):
+            self.m_file.addAction(a)
+        self.m_file.addSeparator()
+        self.m_file.addAction(self.a_export)
+        self.m_edit = self._t(mb.addMenu(""), "menu.edit", "setTitle")
+        self.m_edit.addAction(self.a_undo)
+        self.m_edit.addAction(self.a_redo)
+        self.m_view = self._t(mb.addMenu(""), "menu.view", "setTitle")
+        self.m_view.addAction(self.a_expand)
+        self.m_view.addAction(self.a_collapse)
+        self.m_view.addSeparator()
+        self.m_lang = self._t(self.m_view.addMenu(""), "menu.language", "setTitle")
+        self._lang_actions = {}
+        for code, name in LANGS.items():
+            a = QAction(name, self)
+            a.setCheckable(True)
+            a.triggered.connect(lambda _=False, c=code: lang.set(c))
+            self.m_lang.addAction(a)
+            self._lang_actions[code] = a
+        self.m_help = self._t(mb.addMenu(""), "menu.help", "setTitle")
+        self.m_help.addAction(self.a_help)
+        self.m_help.addAction(self.a_whatsnew)
+        self.m_help.addAction(self.a_about)
+
+    def _build_toolbar(self) -> None:
+        tb = QToolBar()
+        tb.setMovable(False)
+        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        self.addToolBar(tb)
+        for a in (self.a_new, self.a_open, self.a_save):
+            tb.addAction(a)
+        tb.addSeparator()
+        tb.addAction(self.a_undo)
+        tb.addAction(self.a_redo)
+        tb.addSeparator()
+        tb.addAction(self.a_video)
+        tb.addAction(self.a_dub)
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        tb.addWidget(spacer)
+        self.lang_combo = QComboBox()
+        for code, name in LANGS.items():
+            self.lang_combo.addItem(("🇬🇷  " if code == "el" else "🇬🇧  ") + name, code)
+        self.lang_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.lang_combo.currentIndexChanged.connect(lambda _: lang.set(self.lang_combo.currentData()))
+        tb.addWidget(self.lang_combo)
+        tb.addAction(self.a_help)
+
+    def _build_central(self) -> None:
+        # Left: welcome page or editor (player + waveform)
+        self.player = PreviewPlayer()
+        editor = QSplitter(Qt.Orientation.Vertical)
+        editor.addWidget(self.player)
+        self.editor_split = editor
+        self.waveform = None
+        self._new_waveform()
+        editor.setStretchFactor(0, 3)
+        editor.setStretchFactor(1, 2)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self._build_welcome())
+        self.pages.addWidget(editor)
+
+        # Right: panel with collapsible sections
+        panel = QWidget()
+        pv = QVBoxLayout(panel)
+        pv.setContentsMargins(6, 0, 6, 6)
+        pv.setSpacing(0)
+        self.sections: list[Section] = []
+        pv.addWidget(self._build_files_section())
+        pv.addWidget(self._build_offset_section())
+        pv.addWidget(self._build_speed_section())
+        pv.addWidget(self._build_cuts_section())
+        pv.addWidget(self._build_export_section())
+        pv.addWidget(self._build_summary_section())
+        pv.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidget(panel)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.export_btn = self._t(QPushButton(), "exp.button")
+        self.export_btn.setObjectName("Primary")
+        self.export_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.export_btn.clicked.connect(self.export)
+        right = QWidget()
+        rv = QVBoxLayout(right)
+        rv.setContentsMargins(0, 0, 0, 8)
+        rv.addWidget(scroll, 1)
+        btn_row = QHBoxLayout()
+        btn_row.setContentsMargins(10, 4, 10, 0)
+        btn_row.addWidget(self.export_btn)
+        rv.addLayout(btn_row)
+        right.setMinimumWidth(380)
+
+        self.main_split = QSplitter(Qt.Orientation.Horizontal)
+        self.main_split.addWidget(self.pages)
+        self.main_split.addWidget(right)
+        self.main_split.setStretchFactor(0, 1)
+        self.main_split.setSizes([800, 440])
+        self.setCentralWidget(self.main_split)
+
+        self.player.positionChanged.connect(self._on_position)
+        self.player.set_video_muted(True)
+
+    def _new_waveform(self) -> None:
+        """(Re)create the waveform widget — the original has no way to clear the dub lane."""
+        sizes = self.editor_split.sizes()
+        old = self.waveform
+        w = WaveformWidget()
+        self._timeline = TimelineFilter(w.canvas, self.seek_to, parent=w,
+                                        cut_drag=(self._cut_drag_begin, self._cut_drag_move))
+        w.canvas.installEventFilter(self._timeline)
+        self._timeline.offset_locked = self.lock_btn.isChecked() if hasattr(self, "lock_btn") else False
+        w.canvas.setToolTip(tr("wf.tip"))
+        w.offsetChanged.connect(lambda ms: self.offset_spin.setValue(ms))
+        w.videoMuted.connect(self.player.set_video_muted)
+        w.dubMuted.connect(self.player.set_dub_muted)
+        if old is not None:
+            self.editor_split.replaceWidget(1, w)
+            old.deleteLater()
+            self.editor_split.setSizes(sizes)
+        else:
+            self.editor_split.addWidget(w)
+        self.waveform = w
+        self.player.set_video_muted(True)
+        self.player.set_dub_muted(False)
+
+    def _build_welcome(self) -> QWidget:
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(24, 24, 24, 24)
+        box = QFrame()
+        box.setObjectName("Welcome")
+        v = QVBoxLayout(box)
+        v.setContentsMargins(30, 30, 30, 30)
+        v.setSpacing(12)
+        icon = QLabel("🎬  🎙")
+        f = icon.font()
+        f.setPointSizeF(f.pointSizeF() + 26)
+        icon.setFont(f)
+        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title = self._t(QLabel(), "welcome.title")
+        title.setObjectName("WelcomeTitle")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setWordWrap(True)
+        sub = self._t(hint(), "welcome.sub")
+        sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        for key, slot in (("welcome.pick_video", self.choose_video), ("welcome.pick_dub", self.choose_dub),
+                          ("welcome.open_project", self.open_project_dialog)):
+            b = self._t(QPushButton(), key)
+            b.setMinimumHeight(34)
+            b.clicked.connect(slot)
+            row.addWidget(b)
+        row.addStretch(1)
+        self.recent_title = self._t(QLabel(), "welcome.recent")
+        rf = self.recent_title.font()
+        rf.setBold(True)
+        self.recent_title.setFont(rf)
+        self.recent_list = QListWidget()
+        self.recent_list.setMaximumHeight(170)
+        self.recent_list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.recent_list.itemActivated.connect(lambda it: self.open_project(it.data(Qt.ItemDataRole.UserRole)))
+        v.addStretch(1)
+        v.addWidget(icon)
+        v.addWidget(title)
+        v.addWidget(sub)
+        v.addSpacing(8)
+        v.addLayout(row)
+        v.addSpacing(16)
+        v.addWidget(self.recent_title)
+        v.addWidget(self.recent_list)
+        v.addStretch(1)
+        outer.addWidget(box)
+        return page
+
+    def _section(self, key: str, title_key: str, expanded=True, nested=False) -> Section:
+        s = Section(key, "", expanded=expanded, nested=nested)
+        self._t(s, title_key, "set_title")
+        if not nested:
+            self.sections.append(s)
+        return s
+
+    def _build_files_section(self) -> Section:
+        s = self._section("files", "sec.files")
+        self.video_card = FileCard("🎬")
+        self.video_card.chooseRequested.connect(self.choose_video)
+        self.dub_card = FileCard("🎙")
+        self.dub_card.chooseRequested.connect(self.choose_dub)
+        s.add(self.video_card)
+        s.add(self.dub_card)
+        s.add(self._t(hint(), "files.drop_hint"))
+        return s
+
+    def _build_offset_section(self) -> Section:
+        s = self._section("offset", "sec.offset")
+        self.offset_spin = QDoubleSpinBox()
+        self.offset_spin.setObjectName("Big")
+        self.offset_spin.setRange(-3_600_000, 3_600_000)
+        self.offset_spin.setDecimals(1)
+        self.offset_spin.setSingleStep(1)
+        self.offset_spin.setSuffix(" ms")
+        self.offset_spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.offset_spin.setKeyboardTracking(False)
+        self.offset_spin.valueChanged.connect(lambda _: self._on_change())
+        self.frames_lbl = hint()
+        self.frames_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        s.add(self.offset_spin)
+        s.add(self.frames_lbl)
+        grid = QGridLayout()
+        grid.setSpacing(4)
+        for col in range(4):
+            grid.setColumnStretch(col, 1)
+        specs = [(0, 0, "−1 s", lambda: self.nudge_ms(-1000)), (0, 1, "−100 ms", lambda: self.nudge_ms(-100)),
+                 (0, 2, None, lambda: self.nudge_frames(-1)),
+                 (1, 0, "+1 s", lambda: self.nudge_ms(1000)), (1, 1, "+100 ms", lambda: self.nudge_ms(100)),
+                 (1, 2, None, lambda: self.nudge_frames(1))]
+        self._frame_btns = []
+        for r, c, text, fn in specs:
+            b = QPushButton(text or "")
+            b.setObjectName("Nudge")
+            b.clicked.connect(fn)
+            if text is None:
+                self._t(b, "off.frame_back" if r == 0 else "off.frame_fwd")
+            grid.addWidget(b, r, c)
+        for extra, fn in (("−10 ms", lambda: self.nudge_ms(-10)), ("+10 ms", lambda: self.nudge_ms(10))):
+            b = QPushButton(extra)
+            b.setObjectName("Nudge")
+            b.clicked.connect(fn)
+            grid.addWidget(b, 0 if extra.startswith("−") else 1, 3)
+        s.add(grid)
+        reset = self._t(QPushButton(), "off.reset")
+        reset.clicked.connect(lambda: self.offset_spin.setValue(0))
+        self.lock_btn = QPushButton()
+        self.lock_btn.setCheckable(True)
+        self._t(self.lock_btn, "off.lock.tip", "setToolTip")
+        self.lock_btn.setChecked(str(self.settings.value("offset_locked", "false")).lower() == "true")
+        self.lock_btn.toggled.connect(self._on_lock)
+        row = QHBoxLayout()
+        row.addWidget(self.lock_btn)
+        row.addStretch(1)
+        row.addWidget(reset)
+        s.add(row)
+        s.add(self._t(hint(), "off.hint"))
+        pv = self._section("preview", "sec.preview", expanded=False, nested=True)
+        self.latency = QSpinBox()
+        self.latency.setRange(-500, 1000)
+        self.latency.setSingleStep(10)
+        self.latency.setSuffix(" ms")
+        try:
+            self.latency.setValue(int(self.settings.value("preview_latency_ms", 0)))
+        except (TypeError, ValueError):
+            pass
+        self.latency.valueChanged.connect(self._on_latency)
+        lf = QFormLayout()
+        self.lbl_latency = self._t(QLabel(), "pv.latency")
+        lf.addRow(self.lbl_latency, self.latency)
+        pv.add(lf)
+        pv.add(self._t(hint(), "pv.latency.hint"))
+        s.add(pv)
+        return s
+
+    def _preview_offset(self, offset_ms: float) -> float:
+        # sound heard L ms late -> start the preview audio L ms earlier (preview only, never the export)
+        return offset_ms - (self.latency.value() if hasattr(self, "latency") else 0)
+
+    def _on_latency(self, v: int) -> None:
+        self.settings.setValue("preview_latency_ms", int(v))
+        self.player.set_offset(self._preview_offset(self.offset_spin.value()))
+
+    def _fps_combo(self) -> QComboBox:
+        c = QComboBox()
+        c.setEditable(True)
+        c.addItems(FPS_NAMES)
+        c.setCurrentText("25")
+        c.currentTextChanged.connect(lambda _: self._on_change())
+        c.setMinimumWidth(90)
+        return c
+
+    def _build_speed_section(self) -> Section:
+        s = self._section("speed", "sec.speed", expanded=False)
+        self.suggest_box = QFrame()
+        self.suggest_box.setObjectName("Suggest")
+        sb = QVBoxLayout(self.suggest_box)
+        self.suggest_lbl = QLabel()
+        self.suggest_lbl.setWordWrap(True)
+        self.suggest_btn = self._t(QPushButton(), "fps.apply")
+        self.suggest_btn.clicked.connect(self._apply_suggestion)
+        sb.addWidget(self.suggest_lbl)
+        r = QHBoxLayout()
+        r.addStretch(1)
+        r.addWidget(self.suggest_btn)
+        sb.addLayout(r)
+        self.suggest_box.setVisible(False)
+        self._suggestion = None
+        s.add(self.suggest_box)
+
+        self.fps_enable = self._t(QCheckBox(), "fps.enable")
+        self.fps_enable.toggled.connect(lambda _: self._on_change())
+        s.add(self.fps_enable)
+        s.add(self._t(hint(), "fps.hint"))
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        self.audio_fps = self._fps_combo()
+        self.video_fps = self._fps_combo()
+        self.lbl_audio_fps = self._t(QLabel(), "fps.audio")
+        self.lbl_video_fps = self._t(QLabel(), "fps.video")
+        form.addRow(self.lbl_audio_fps, self.audio_fps)
+        form.addRow(self.lbl_video_fps, self.video_fps)
+        s.add(form)
+        presets = QHBoxLayout()
+        p1 = self._t(QPushButton(), "fps.preset_pal")
+        p1.clicked.connect(lambda: self._set_fps("25", None, True))
+        p2 = self._t(QPushButton(), "fps.preset_rev")
+        p2.clicked.connect(lambda: self._set_fps("23.976", None, True))
+        presets.addWidget(p1)
+        presets.addWidget(p2)
+        s.add(presets)
+
+        st = self._section("stretch", "sec.stretch", expanded=False, nested=True)
+        self.str_enable = self._t(QCheckBox(), "str.enable")
+        self.str_enable.toggled.connect(lambda _: self._on_change())
+        self.str_factor = QDoubleSpinBox()
+        self.str_factor.setRange(0.25, 4.0)
+        self.str_factor.setDecimals(4)
+        self.str_factor.setSingleStep(0.001)
+        self.str_factor.setValue(1.0)
+        self.str_factor.setKeyboardTracking(False)
+        self.str_factor.valueChanged.connect(lambda _: self._on_change())
+        self.str_pitch = self._t(QCheckBox(), "str.pitch")
+        self.str_pitch.setChecked(True)
+        self.str_pitch.toggled.connect(lambda _: self._on_change())
+        f2 = QFormLayout()
+        self.lbl_factor = self._t(QLabel(), "str.factor")
+        f2.addRow(self.lbl_factor, self.str_factor)
+        st.add(self.str_enable)
+        st.add(f2)
+        st.add(self.str_pitch)
+        st.add(self._t(hint(), "str.hint"))
+        s.add(st)
+        self.sub_stretch = st
+        return s
+
+    def _build_summary_section(self) -> Section:
+        s = self._section("summary", "sec.summary")
+        g = QGridLayout()
+        g.setVerticalSpacing(4)
+        self.sum_rows = {}
+        for i, key in enumerate(("sum.tempo", "sum.offset", "sum.drift", "sum.cuts")):
+            name = self._t(hint(), key)
+            val = QLabel()
+            val.setObjectName("SumValue")
+            val.setAlignment(Qt.AlignmentFlag.AlignRight)
+            g.addWidget(name, i, 0)
+            g.addWidget(val, i, 1)
+            self.sum_rows[key] = val
+        s.add(g)
+        return s
+
+    def _build_export_section(self) -> Section:
+        s = self._section("export", "sec.export")
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        self.container = QComboBox()
+        self.container.addItem("", "mp4")
+        self.container.addItem("", "mkv")
+        self.container.currentIndexChanged.connect(lambda _: self._on_change())
+        self.codec = QComboBox()
+        self.codec.addItem("", "auto")
+        fam = None
+        for c in ext.CODECS:
+            if c.apple and not IS_MAC:
+                continue  # Apple CoreAudio encoders exist only on macOS
+            if c.windows and not IS_WIN:
+                continue  # Windows Media Foundation encoders exist only in the Windows build
+            if c.family != fam:
+                self.codec.insertSeparator(self.codec.count())
+                fam = c.family
+            self.codec.addItem(c.label, c.key)
+        self.codec.setMaxVisibleItems(self.codec.count())
+        for cb in (self.codec, self.container):
+            cb.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            cb.setMinimumContentsLength(14)
+            cb.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.codec.currentIndexChanged.connect(lambda _: self._on_change())
+        self.codec.setMinimumWidth(150)
+        self.lbl_container = self._t(QLabel(), "exp.container")
+        self.lbl_codec = self._t(QLabel(), "exp.codec")
+        form.addRow(self.lbl_container, self.container)
+        form.addRow(self.lbl_codec, self.codec)
+        s.add(form)
+        self.copy_chk = self._t(QCheckBox(), "exp.copy")
+        self._t(self.copy_chk, "exp.copy.tip", "setToolTip")
+        self.copy_chk.setChecked(True)
+        self.copy_chk.toggled.connect(lambda _: self._on_change())
+        self.keep_chk = self._t(QCheckBox(), "exp.keep")
+        self.keep_chk.toggled.connect(lambda _: self._on_change())
+        s.add(self.copy_chk)
+        self.copy_hint = self._t(hint(), "exp.copy.hint")
+        self.copy_hint.setContentsMargins(22, 0, 0, 0)
+        s.add(self.copy_hint)
+        s.add(self.keep_chk)
+        self.info_lbl = QLabel()
+        self.info_lbl.setObjectName("Info")
+        self.info_lbl.setWordWrap(True)
+        self.warn_lbl = QLabel()
+        self.warn_lbl.setWordWrap(True)
+        self.warn_lbl.setVisible(False)
+        s.add(self.info_lbl)
+        s.add(self.warn_lbl)
+
+        adv = self._section("advanced", "sec.advanced", expanded=False, nested=True)
+        f2 = QFormLayout()
+        self.bitrate = QLineEdit("192k")
+        self.bitrate.setMaximumWidth(90)
+        self._t(self.bitrate, "exp.bitrate.tip", "setToolTip")
+        self.bitrate.editingFinished.connect(self._on_change)
+        self.transcode = self._t(QCheckBox(), "exp.transcode")
+        self._t(self.transcode, "exp.transcode.tip", "setToolTip")
+        self.transcode.toggled.connect(lambda _: self._on_change())
+        self.hwaccel = QComboBox()
+        for v in (("auto", "videotoolbox", "none") if IS_MAC else ("auto", "nvenc", "qsv", "amf", "none")):
+            self.hwaccel.addItem(v, v)
+        self.hwaccel.currentIndexChanged.connect(lambda _: self._on_change())
+        self.quality = QSpinBox()
+        self.quality.setRange(0, 51)
+        self.quality.setValue(20)
+        self._t(self.quality, "exp.quality.tip", "setToolTip")
+        self.quality.valueChanged.connect(lambda _: self._on_change())
+        self.lbl_bitrate = self._t(QLabel(), "exp.bitrate")
+        self.lbl_hw = self._t(QLabel(), "exp.hwaccel")
+        self.lbl_quality = self._t(QLabel(), "exp.quality")
+        f2.addRow(self.lbl_bitrate, self.bitrate)
+        adv.add(f2)
+        adv.add(self.transcode)
+        f3 = QFormLayout()
+        f3.addRow(self.lbl_hw, self.hwaccel)
+        f3.addRow(self.lbl_quality, self.quality)
+        adv.add(f3)
+        s.add(adv)
+        self.sub_adv = adv
+        return s
+
+    def _build_shortcuts(self) -> None:
+        def sc(key, fn):
+            QShortcut(QKeySequence(key), self, activated=fn)
+        sc("Space", self.player.toggle)
+        sc("Left", lambda: self.nudge_ms(-100))
+        sc("Right", lambda: self.nudge_ms(100))
+        sc("Ctrl+Left", lambda: self.nudge_ms(-1000))
+        sc("Ctrl+Right", lambda: self.nudge_ms(1000))
+        sc("Shift+Left", lambda: self.nudge_frames(-1))
+        sc("Shift+Right", lambda: self.nudge_frames(1))
+        sc("C", self.cut_here)
+        sc("L", self.lock_btn.toggle)
+
+    # ------------------------------------------------------------------ language
+    def retranslate(self) -> None:
+        for obj, key, method in self._tr:
+            getattr(obj, method)(tr(key))
+        self.container.setItemText(0, tr("exp.mp4"))
+        self.container.setItemText(1, tr("exp.mkv"))
+        self.codec.setItemText(0, tr("exp.auto"))
+        self.lang_combo.blockSignals(True)
+        self.lang_combo.setCurrentIndex(self.lang_combo.findData(lang.code))
+        self.lang_combo.blockSignals(False)
+        for code, a in self._lang_actions.items():
+            a.setChecked(code == lang.code)
+        self._update_cards()
+        self.waveform.canvas.setToolTip(tr("wf.tip"))
+        self.lock_btn.setText(tr("off.locked" if self.lock_btn.isChecked() else "off.lock"))
+        self._timeline.offset_locked = self.lock_btn.isChecked()
+        self._fill_recent_list()
+        self._update_title()
+        self._on_change(mark=False)
+
+    def _on_language(self, code: str) -> None:
+        relabel(self.player)
+        relabel(self.waveform)
+        self.retranslate()
+
+    # ------------------------------------------------------------------ state
+    def sync_settings(self) -> SyncSettings:
+        return SyncSettings(
+            offset_ms=float(self.offset_spin.value()),
+            video_fps=fps_value(self.video_fps.currentText()),
+            audio_fps=fps_value(self.audio_fps.currentText()),
+            enable_fps_conversion=self.fps_enable.isChecked(),
+            enable_time_stretch=self.str_enable.isChecked(),
+            stretch_factor=float(self.str_factor.value()),
+            preserve_pitch=self.str_pitch.isChecked(),
+            cuts=[dict(c) for c in self.cuts])
+
+    def export_settings(self) -> ExportSettings:
+        return ExportSettings(
+            container=self.container.currentData(),
+            audio_codec=self.codec.currentData(),
+            audio_bitrate=(self.bitrate.text().strip() or "192k"),
+            keep_original_audio=self.keep_chk.isChecked(),
+            transcode_video=self.transcode.isChecked(),
+            hwaccel=self.hwaccel.currentData(),
+            video_quality=str(self.quality.value()),
+            copy_offset_only=self.copy_chk.isChecked())
+
+    def collect_profile(self) -> SyncProfile:
+        p = self.profile
+        p.sync = self.sync_settings()
+        p.export = self.export_settings()
+        return p
+
+    def apply_settings(self, sync: SyncSettings, export: ExportSettings) -> None:
+        self._loading = True
+        try:
+            self.offset_spin.setValue(sync.offset_ms)
+            self.video_fps.setCurrentText(fps_name(sync.video_fps))
+            self.audio_fps.setCurrentText(fps_name(sync.audio_fps))
+            self.fps_enable.setChecked(sync.enable_fps_conversion)
+            self.str_enable.setChecked(sync.enable_time_stretch)
+            self.str_factor.setValue(sync.stretch_factor)
+            self.str_pitch.setChecked(sync.preserve_pitch)
+            i = self.container.findData(export.container)
+            self.container.setCurrentIndex(max(0, i))
+            key = ext.BY_KEY[export.audio_codec].key if export.audio_codec in ext.BY_KEY else export.audio_codec
+            i = self.codec.findData(key)
+            # files from the original app always say "aac" (it had no choice) -> auto
+            self.codec.setCurrentIndex(i if (i >= 0 and export.audio_codec != "aac") else 0)
+            self.bitrate.setText(export.audio_bitrate or "192k")
+            self.keep_chk.setChecked(export.keep_original_audio)
+            self.transcode.setChecked(export.transcode_video)
+            i = self.hwaccel.findData(export.hwaccel)
+            self.hwaccel.setCurrentIndex(max(0, i))
+            try:
+                self.quality.setValue(int(float(export.video_quality)))
+            except (TypeError, ValueError):
+                pass
+            self.copy_chk.setChecked(export.copy_offset_only)
+        finally:
+            self._loading = False
+        self._on_change(mark=False)
+
+    # ------------------------------------------------------------------ live update
+    def _on_change(self, mark: bool = True) -> None:
+        if not getattr(self, "_ready", False):
+            return
+        s = self.sync_settings()
+        ex = self.export_settings()
+        plan = sync_engine.build_plan(s)
+        if abs(plan.tempo - self._last_tempo) > 1e-9:
+            if self.cuts:
+                self._refresh_dub_wave()
+            self._schedule_preview()
+        self._last_tempo = plan.tempo
+        self._update_cut_rows(plan)
+        self.player.set_tempo(self._player_tempo(plan.tempo))
+        self.player.set_offset(self._preview_offset(s.offset_ms))
+        self.waveform.set_tempo(plan.tempo)
+        self.waveform.set_offset(s.offset_ms)
+        for w in (self.audio_fps, self.video_fps, self.lbl_audio_fps, self.lbl_video_fps):
+            w.setEnabled(self.fps_enable.isChecked())
+        self.str_factor.setEnabled(self.str_enable.isChecked())
+        self.str_pitch.setEnabled(self.str_enable.isChecked())
+        vfps = s.video_fps
+        frames = sync_engine.ms_to_frames(s.offset_ms, vfps)
+        self.frames_lbl.setText(tr("off.frames", f=f"{frames:+.2f}", fps=fps_name(vfps)))
+        self._update_summary(plan)
+        self._update_export_info(plan, ex)
+        self._update_suggestion()
+        self.export_btn.setEnabled(bool(self.profile.video_path and self.profile.audio_path))
+        if mark and not self._loading:
+            self.setWindowModified(True)
+            self._autosave.start()
+            if not self._restoring:
+                self._hist_timer.start()
+
+    def _update_summary(self, plan) -> None:
+        r = self.sum_rows
+        if abs(plan.tempo - 1.0) < 1e-6:
+            r["sum.tempo"].setText(tr("sum.unchanged"))
+        else:
+            r["sum.tempo"].setText(f"{plan.tempo:.5f}×  ({(plan.tempo - 1) * 100:+.2f}%)")
+        r["sum.offset"].setText(f"{plan.offset_ms:+.1f} ms")
+        dub = self.dub_info.duration if self.dub_info else 0
+        if dub and abs(plan.tempo - 1.0) > 1e-6:
+            drift = dub / plan.tempo - dub
+            r["sum.drift"].setText(f"{drift:+.2f} s")
+        else:
+            r["sum.drift"].setText(tr("sum.none"))
+        active = [c for c in self.cuts if abs(c["gap_ms"]) >= 0.5]
+        r["sum.cuts"].setText(tr("sum.cuts_val", n=len(self.cuts), t=sum(c["gap_ms"] for c in active) / 1000)
+                              if self.cuts else tr("sum.none"))
+
+    def _decision(self, plan, ex: ExportSettings):
+        """What the export will do with the dub — the same function the export itself uses."""
+        cuts_on = bool(ext.clean_cuts(self.cuts, drop_zero=True))
+        return ext.audio_decision(self.profile.audio_path, ex, plan, cuts_on, self._ffprobe)
+
+    def _update_export_info(self, plan, ex: ExportSettings) -> None:
+        c = ext.BY_KEY.get(ex.audio_codec)
+        self.bitrate.setEnabled(c is not None and not c.lossless)
+        self.lbl_bitrate.setEnabled(self.bitrate.isEnabled())
+        self.hwaccel.setEnabled(ex.transcode_video)
+        self.quality.setEnabled(ex.transcode_video)
+        warn, level = None, "Warn"
+        if not self.profile.audio_path:
+            text = tr("how.need_dub")
+            d = None
+        else:
+            d = self._decision(plan, ex)
+            src = self._dub_src(d.info)
+            if d.mode == "copy":
+                text = f"{src}  →  " + tr("how.copy", ms=plan.offset_ms)
+            elif d.mode == "legacy":
+                text = f"{src}  →  " + self._how_encode(ext.BY_KEY["aac-forced"], ex.audio_bitrate)
+            else:
+                text = f"{src}  →  " + self._how_encode(d.codec, d.bitrate)
+                reason = {"speed": tr("how.because_speed"), "cuts": tr("how.because_cuts"),
+                          "unknown": tr("how.because_unknown"),
+                          "container": tr("how.because_container", c=ex.container.upper())}.get(d.why)
+                if reason and not (d.why == "container" and c is not None):
+                    text += " — " + reason
+                if d.mode == "refused":
+                    warn, level = tr("warn.no_mp4", c=d.codec.short), "Error"
+                elif ext.is_mp4(ex.container) and d.codec.mp4 == "exp":
+                    warn = tr("warn.exp_mp4", c=d.codec.short)
+        vc = ext.video_problem(self.profile.video_path, ex, self._ffprobe) if self.profile.video_path else None
+        if vc and level != "Error":
+            warn, level = tr("warn.video_mp4", v=vc.upper()), "Error"
+        if d is not None and d.mode == "encode" and d.info and not warn:
+            _, out_ch = ext.channel_plan(d.codec, d.info)
+            if out_ch and out_ch < (d.info.get("channels") or 0):
+                alt = "AAC, Opus, FLAC" if d.info["channels"] > 6 else "AAC, E-AC3, AC3, Opus, FLAC"
+                warn = tr("warn.downmix", c=d.codec.short, max=ext.layout_name(out_ch),
+                          src=ext.layout_name(d.info["channels"]), alt=alt)
+        self.info_lbl.setText(text)
+        self.warn_lbl.setVisible(bool(warn))
+        if warn:
+            self.warn_lbl.setObjectName(level)
+            self.warn_lbl.setText("⚠ " + warn)
+            self.warn_lbl.style().unpolish(self.warn_lbl)
+            self.warn_lbl.style().polish(self.warn_lbl)
+
+    def _how_encode(self, c, br) -> str:
+        s = tr("how.encode", codec=c.short, br=(f" {br}" if br else tr("how.lossless")))
+        if c.apple and br:
+            s += tr("how.apple_br")
+        return s
+
+    def _dub_src(self, info) -> str:
+        return ext.describe_audio(info) or tr("files.dub")
+
+    # ------------------------------------------------------------------ fps suggestion
+    def _update_suggestion(self) -> None:
+        self._suggestion = None
+        if self.video_info and self.dub_info and self.video_info.duration > 60 and self.dub_info.duration > 60:
+            r = self.dub_info.duration / self.video_info.duration
+            v = fps_value(self.video_fps.currentText()) if self.fps_enable.isChecked() \
+                else (self.video_info.fps or 25.0)
+            best = None
+            for name in FPS_NAMES:
+                a = fps_value(name)
+                expect = v / a
+                if abs(expect - 1) > 0.01 and abs(r - expect) < 0.004:
+                    if best is None or abs(r - expect) < best[1]:
+                        best = (name, abs(r - expect))
+            if best:
+                a_name = best[0]
+                already = (self.fps_enable.isChecked() and self.audio_fps.currentText() == a_name)
+                if not already:
+                    self._suggestion = (a_name, fps_name(v))
+        box_visible = self._suggestion is not None
+        self.suggest_box.setVisible(box_visible)
+        if box_visible:
+            r = self.dub_info.duration / self.video_info.duration
+            self.suggest_lbl.setText("💡 " + tr("fps.suggest", pct=(r - 1) * 100, a=self._suggestion[0],
+                                                 v=self._suggestion[1]))
+
+    def _apply_suggestion(self) -> None:
+        if self._suggestion:
+            self._set_fps(self._suggestion[0], self._suggestion[1], True)
+
+    def _set_fps(self, audio: str | None, video: str | None, enable: bool) -> None:
+        if audio:
+            self.audio_fps.setCurrentText(audio)
+        if video:
+            self.video_fps.setCurrentText(video)
+        elif self.video_info:
+            self.video_fps.setCurrentText(fps_name(self.video_info.fps))
+        self.fps_enable.setChecked(enable)
+        self._on_change()
+
+    # ------------------------------------------------------------------ timeline
+    def seek_to(self, sec: float) -> None:
+        self.player.seek_ms(int(max(0.0, sec) * 1000))
+        self.waveform.set_playhead(max(0.0, sec))
+
+    def _on_position(self, sec: float) -> None:
+        self.waveform.set_playhead(sec)
+        self._timeline.follow(sec)
+
+    # ------------------------------------------------------------------ undo / redo
+    def _snapshot(self) -> dict:
+        return {"sync": self.sync_settings().to_dict(),       # includes the cuts
+                "export": self.export_settings().to_dict()}   # includes copy-only
+
+    def _hist_reset(self) -> None:
+        self._hist_timer.stop()
+        self._hist = [self._snapshot()]
+        self._hist_i = 0
+        self._hist_update_actions()
+
+    def _hist_push(self) -> None:
+        if self._restoring or self._hist_i < 0:
+            return
+        snap = self._snapshot()
+        if snap == self._hist[self._hist_i]:
+            return
+        del self._hist[self._hist_i + 1:]
+        self._hist.append(snap)
+        if len(self._hist) > 300:
+            del self._hist[0]
+        self._hist_i = len(self._hist) - 1
+        self._hist_update_actions()
+
+    def _hist_flush(self) -> None:
+        if self._hist_timer.isActive():
+            self._hist_timer.stop()
+            self._hist_push()
+
+    def _hist_update_actions(self) -> None:
+        self.a_undo.setEnabled(self._hist_i > 0)
+        self.a_redo.setEnabled(0 <= self._hist_i < len(self._hist) - 1)
+
+    def undo(self) -> None:
+        self._hist_flush()
+        if self._hist_i > 0:
+            self._hist_i -= 1
+            self._restore(self._hist[self._hist_i])
+            self.statusBar().showMessage(tr("status.undo"), 2000)
+        self._hist_update_actions()
+
+    def redo(self) -> None:
+        self._hist_flush()
+        if self._hist_i < len(self._hist) - 1:
+            self._hist_i += 1
+            self._restore(self._hist[self._hist_i])
+            self.statusBar().showMessage(tr("status.redo"), 2000)
+        self._hist_update_actions()
+
+    def _restore(self, snap: dict) -> None:
+        self._restoring = True
+        try:
+            sync = SyncSettings.from_dict(snap["sync"])
+            self.apply_settings(sync, ExportSettings.from_dict(snap["export"]))
+            cuts_changed = sync.cuts != self.cuts
+            self.cuts = copy.deepcopy(sync.cuts)
+            if cuts_changed:
+                self._rebuild_cut_rows()
+                self._refresh_dub_wave()
+                self._schedule_preview()
+            self._on_change()
+        finally:
+            self._restoring = False
+
+    # ------------------------------------------------------------------ cuts
+    def _build_cuts_section(self) -> Section:
+        s = self._section("cuts", "sec.cuts", expanded=False)
+        self.cuts_section = s
+        s.add(self._t(hint(), "cut.hint"))
+        row = QHBoxLayout()
+        self.cut_btn = self._t(QPushButton(), "cut.here")
+        self._t(self.cut_btn, "cut.here.tip", "setToolTip")
+        self.cut_btn.clicked.connect(self.cut_here)
+        self.detect_btn = self._t(QPushButton(), "cut.detect")
+        self._t(self.detect_btn, "cut.detect.tip", "setToolTip")
+        self.detect_btn.clicked.connect(self.detect_black)
+        row.addWidget(self.cut_btn)
+        row.addWidget(self.detect_btn)
+        s.add(row)
+        # black-screen results
+        self.black_box = QFrame()
+        self.black_box.setObjectName("Suggest")
+        bv = QVBoxLayout(self.black_box)
+        self.black_lbl = QLabel()
+        self.black_lbl.setWordWrap(True)
+        self.black_progress = QProgressBar()
+        self.black_progress.setRange(0, 100)
+        self.black_list = QListWidget()
+        self.black_list.setMaximumHeight(150)
+        self.black_list.itemDoubleClicked.connect(lambda it: self.seek_to(it.data(Qt.ItemDataRole.UserRole)[0]))
+        br = QHBoxLayout()
+        self.black_cancel = self._t(QPushButton(), "cut.cancel")
+        self.black_cancel.clicked.connect(self._cancel_black)
+        self.black_add = self._t(QPushButton(), "cut.add_selected")
+        self.black_add.clicked.connect(self._add_black_cuts)
+        br.addStretch(1)
+        br.addWidget(self.black_cancel)
+        br.addWidget(self.black_add)
+        bv.addWidget(self.black_lbl)
+        bv.addWidget(self.black_progress)
+        bv.addWidget(self.black_list)
+        bv.addLayout(br)
+        self.black_box.setVisible(False)
+        s.add(self.black_box)
+        # list of cuts
+        self.cut_list_widget = QWidget()
+        self.cut_list_layout = QVBoxLayout(self.cut_list_widget)
+        self.cut_list_layout.setContentsMargins(0, 0, 0, 0)
+        self.cut_list_layout.setSpacing(4)
+        s.add(self.cut_list_widget)
+        self.cut_empty = self._t(hint(), "cut.none")
+        s.add(self.cut_empty)
+        bottom = QHBoxLayout()
+        self.cut_clear = self._t(QPushButton(), "cut.clear")
+        self.cut_clear.clicked.connect(self._clear_cuts)
+        bottom.addStretch(1)
+        bottom.addWidget(self.cut_clear)
+        s.add(bottom)
+        self.cut_drag_hint = hint()
+        s.add(self.cut_drag_hint)
+        self._rebuild_cut_rows()
+        return s
+
+    def _plan(self):
+        return sync_engine.build_plan(self.sync_settings())
+
+    def _playhead(self) -> float:
+        return float(getattr(self.waveform.canvas, "_playhead", 0.0) or 0.0)
+
+    def cut_here(self) -> None:
+        if not self.profile.audio_path:
+            self.statusBar().showMessage(tr("cut.need_dub"), 4000)
+            return
+        plan = self._plan()
+        src = src_at_video(self.cuts, self._playhead(), plan.offset_ms, plan.tempo)
+        self._add_cut(src, 0.0)
+
+    def _add_cut(self, src: float, gap_ms: float, quiet: bool = False) -> bool:
+        dur = self.dub_info.duration if self.dub_info else 0
+        if src <= 0.05 or (dur and src >= dur - 0.05):
+            return False
+        if any(abs(c["src"] - src) < 0.2 for c in self.cuts):
+            if not quiet:
+                self.statusBar().showMessage(tr("cut.exists"), 4000)
+            return False
+        self.cuts.append({"src": round(src, 4), "gap_ms": round(gap_ms)})
+        self.cuts.sort(key=lambda c: c["src"])
+        self._rebuild_cut_rows()
+        self._cuts_changed()
+        return True
+
+    def _clear_cuts(self) -> None:
+        if self.cuts:
+            self.cuts = []
+            self._rebuild_cut_rows()
+            self._cuts_changed()
+
+    def _delete_cut(self, i: int) -> None:
+        if 0 <= i < len(self.cuts):
+            del self.cuts[i]
+            self._rebuild_cut_rows()
+            self._cuts_changed()
+
+    def _set_gap(self, i: int, ms: float) -> None:
+        if 0 <= i < len(self.cuts) and abs(self.cuts[i]["gap_ms"] - ms) > 1e-6:
+            self.cuts[i]["gap_ms"] = float(ms)
+            self._cuts_changed()
+
+    def _goto_cut(self, i: int) -> None:
+        plan = self._plan()
+        self.seek_to(video_pos_of_cut(self.cuts, i, plan.offset_ms, plan.tempo))
+
+    def _cuts_changed(self) -> None:
+        self._refresh_dub_wave()
+        self._schedule_preview()
+        self._on_change()
+
+    def _rebuild_cut_rows(self) -> None:
+        if not hasattr(self, "cut_list_layout"):
+            return
+        while self.cut_list_layout.count():
+            it = self.cut_list_layout.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        self._cut_rows = []
+        for i, c in enumerate(self.cuts):
+            roww = QFrame()
+            roww.setObjectName("FileCard")
+            h = QHBoxLayout(roww)
+            h.setContentsMargins(6, 4, 6, 4)
+            h.setSpacing(4)
+            pos = QPushButton()
+            pos.setToolTip(tr("cut.goto"))
+            pos.setFlat(True)
+            pos.clicked.connect(lambda _=False, i=i: self._goto_cut(i))
+            spin = QDoubleSpinBox()
+            spin.setRange(-600000, 600000)
+            spin.setDecimals(0)
+            spin.setSingleStep(10)
+            spin.setSuffix(" ms")
+            spin.setPrefix(tr("cut.gap") + " ")
+            spin.setKeyboardTracking(False)
+            spin.setValue(c["gap_ms"])
+            spin.valueChanged.connect(lambda v, i=i: self._set_gap(i, v))
+            minus = QPushButton("−100")
+            plus = QPushButton("+100")
+            for b, d in ((minus, -100), (plus, 100)):
+                b.setObjectName("Nudge")
+                b.setMaximumWidth(48)
+                b.clicked.connect(lambda _=False, sp=spin, d=d: sp.setValue(sp.value() + d))
+            dele = QPushButton("✕")
+            dele.setToolTip(tr("cut.delete"))
+            dele.setMaximumWidth(30)
+            dele.clicked.connect(lambda _=False, i=i: self._delete_cut(i))
+            h.addWidget(pos)
+            h.addWidget(spin, 1)
+            h.addWidget(minus)
+            h.addWidget(plus)
+            h.addWidget(dele)
+            self.cut_list_layout.addWidget(roww)
+            self._cut_rows.append((pos, spin))
+        self.cut_empty.setVisible(not self.cuts)
+        self.cut_clear.setVisible(bool(self.cuts))
+        if getattr(self, "_ready", False):
+            self._update_cut_rows(self._plan())
+
+    def _update_cut_rows(self, plan) -> None:
+        if not hasattr(self, "cut_drag_hint"):
+            return
+        self.cut_drag_hint.setText(tr("cut.drag_hint", mod="⌥ Option" if IS_MAC else "Alt"))
+        self.cut_drag_hint.setVisible(bool(self.cuts))
+        self.cut_empty.setText(tr("cut.none"))
+        dur = self.dub_info.duration if self.dub_info else None
+        clipped = set(ext.clipped_cuts(self.cuts, plan.tempo, dur))
+        for i, (pos, spin) in enumerate(self._cut_rows):
+            if i < len(self.cuts):
+                pos.setText("✂ " + fmt_pos(video_pos_of_cut(self.cuts, i, plan.offset_ms, plan.tempo)))
+                spin.setPrefix(("⚠ " if i in clipped else "") + tr("cut.gap") + " ")
+                spin.setToolTip(tr("cut.clipped") if i in clipped else "")
+
+    # waveform + preview with cuts
+    def _refresh_dub_wave(self) -> None:
+        """Show the dub waveform with the cuts applied. The cut waveform is built in the background;
+        while one is being built, further changes (e.g. Alt-drag) only ask for one more update."""
+        hd = self._dub_hd
+        if hd is None:
+            return
+        if not self.cuts:
+            self._wave_token += 1
+            self._show_dub_wave(hd, self._wave_token)
+            return
+        if self._wave_worker is not None and self._wave_worker.isRunning():
+            self._wave_pending = True
+            return
+        self._wave_pending = False
+        self._wave_token += 1
+        w = CutWaveWorker(hd, self.cuts, self._plan().tempo, self._wave_token)
+        w.done.connect(self._show_dub_wave)
+        w.finished.connect(self._wave_worker_finished)
+        self._wave_worker = w
+        self._start_worker(w)
+
+    def _wave_worker_finished(self) -> None:
+        self._wave_worker = None
+        if self._wave_pending:
+            self._refresh_dub_wave()
+
+    def _show_dub_wave(self, hd, token: int) -> None:
+        if token != self._wave_token:
+            return                                      # an older request
+        self.waveform.set_detail("dub", hd)
+        self.waveform.set_dub_waveform(hd.api_peaks(20000), hd.dur)
+        self.waveform.set_offset(self.offset_spin.value())
+
+    def _schedule_preview(self) -> None:
+        self._preview_timer.start()
+
+    def _render_preview(self) -> None:
+        if not (self.tools and self.profile.audio_path):
+            return
+        if not needs_preview_file(self.cuts, self._plan().tempo, self.player.pitch_compensation):
+            # no cuts: the player plays the dub itself (speed via its playback rate)
+            self._preview_token += 1
+            if self._preview_audio:
+                self._preview_audio = None
+                self._preview_tempo = 1.0
+                self.player.set_tempo(self._plan().tempo)
+                self.player.swap_audio(self.profile.audio_path)
+                cleanup_previews()
+            return
+        self._preview_token += 1
+        out = preview_path(self._preview_token)
+        w = CutPreviewWorker(self.tools.ffmpeg, self.profile.audio_path, self.cuts, self._plan().tempo, out,
+                             self._preview_token)
+        w.done.connect(self._on_preview_ready)
+        w.failed.connect(lambda err: self.statusBar().showMessage(err[:200], 8000))
+        # keep every running thread referenced until it finishes: dropping a running QThread aborts the app
+        self._preview_worker = w
+        self.statusBar().showMessage(tr("status.preview_prep"), 4000)
+        self._start_worker(w)
+
+    def _on_preview_ready(self, path: str, token: int, tempo: float) -> None:
+        if token != self._preview_token:
+            return
+        self._preview_audio = path
+        self._preview_tempo = tempo
+        same_video = bool(self.profile.video_path) and \
+            self.player._video.source().toLocalFile() == self.profile.video_path
+        if same_video:
+            # swap only the dub audio: the picture keeps playing, no stop / restart
+            self.player.set_tempo(self._player_tempo(self._plan().tempo))
+            self.player.swap_audio(path)
+        else:
+            self._reload_preview_keep()
+        cleanup_previews(keep=path)
+        self.statusBar().showMessage(tr("status.preview_ready"), 3000)
+
+    def _player_tempo(self, plan_tempo: float) -> float:
+        """Speed for the player: the preview WAV already contains the speed it was rendered with."""
+        if self._preview_audio:
+            return plan_tempo / (self._preview_tempo or 1.0)
+        return plan_tempo
+
+    def _reload_preview_keep(self) -> None:
+        pos = self._playhead()
+        try:
+            from PySide6.QtMultimedia import QMediaPlayer
+            was_playing = self.player._video.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        except Exception:
+            was_playing = False
+        self._reload_preview()
+
+        def resume():
+            if pos > 0:
+                self.seek_to(pos)
+            if was_playing:
+                self.player.play()
+        QTimer.singleShot(150, resume)
+
+    # Option/Alt + drag on the dub lane after a cut changes that cut's gap
+    def _cut_drag_begin(self, sec: float) -> bool:
+        if not self.cuts:
+            return False
+        plan = self._plan()
+        idx = None
+        for i in range(len(self.cuts)):
+            if video_pos_of_cut(self.cuts, i, plan.offset_ms, plan.tempo) <= sec:
+                idx = i
+        if idx is None:
+            return False
+        self._drag_cut = (idx, self.cuts[idx]["gap_ms"])
+        return True
+
+    def _cut_drag_move(self, delta_sec: float) -> None:
+        idx, start = getattr(self, "_drag_cut", (None, 0))
+        if idx is None or idx >= len(self._cut_rows):
+            return
+        self._cut_rows[idx][1].setValue(round(start + delta_sec * 1000))
+
+    # black screens
+    def detect_black(self) -> None:
+        if not (self.tools and self.profile.video_path and self.video_info):
+            self._error(tr("cut.need_video"))
+            return
+        if self._black_worker and self._black_worker.isRunning():
+            return
+        self.black_box.setVisible(True)
+        self.black_list.clear()
+        self.black_list.setVisible(False)
+        self.black_add.setVisible(False)
+        self.black_cancel.setVisible(True)
+        self.black_progress.setVisible(True)
+        self.black_progress.setValue(0)
+        self.black_lbl.setText(tr("cut.detecting", p=0))
+        self.detect_btn.setEnabled(False)
+        w = BlackDetectWorker(self.tools.ffmpeg, self.profile.video_path, self.video_info.duration)
+        w.progress.connect(lambda f: (self.black_progress.setValue(int(f * 100)),
+                                      self.black_lbl.setText(tr("cut.detecting", p=int(f * 100)))))
+        w.done.connect(self._on_black_done)
+        w.failed.connect(lambda err: (self._black_finished(), self._error(err[:400])))
+        self._black_worker = w
+        self._start_worker(w)
+
+    def _cancel_black(self) -> None:
+        if self._black_worker and self._black_worker.isRunning():
+            self._black_worker.stop()
+        self.black_box.setVisible(False)
+        self._black_finished()
+
+    def _black_finished(self) -> None:
+        self.detect_btn.setEnabled(True)
+        self.black_progress.setVisible(False)
+        self.black_cancel.setVisible(False)
+
+    def _on_black_done(self, found: list) -> None:
+        self._black_finished()
+        if not self.black_box.isVisible():
+            return  # cancelled
+        dur = self.video_info.duration if self.video_info else 0
+        inner = [(a, b) for a, b in found if a > 0.5 and (not dur or b < dur - 0.5)]
+        self.black_list.clear()
+        for a, b in inner:
+            it = QListWidgetItem(tr("cut.black_item", a=fmt_pos(a), b=fmt_pos(b), d=b - a))
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            it.setCheckState(Qt.CheckState.Checked)
+            it.setData(Qt.ItemDataRole.UserRole, (a, b))
+            self.black_list.addItem(it)
+        has = bool(inner)
+        self.black_lbl.setText(tr("cut.found", n=len(inner)) if has else tr("cut.found_none"))
+        self.black_list.setVisible(has)
+        self.black_add.setVisible(has)
+        self.black_cancel.setVisible(True)
+        self.black_cancel.setText(tr("ask.save.cancel") if has else "OK")
+
+    def _add_black_cuts(self) -> None:
+        if not self.profile.audio_path:
+            self._error(tr("cut.need_dub"))
+            return
+        items = [self.black_list.item(i) for i in range(self.black_list.count())]
+        blacks = sorted(it.data(Qt.ItemDataRole.UserRole) for it in items
+                        if it.checkState() == Qt.CheckState.Checked)
+        added = 0
+        for a, b in blacks:          # in video order: each new gap shifts what follows
+            plan = self._plan()
+            src = src_at_video(self.cuts, a, plan.offset_ms, plan.tempo)
+            if self._add_cut(src, (b - a) * 1000.0, quiet=True):
+                added += 1
+        self.black_box.setVisible(False)
+        self.black_cancel.setText(tr("cut.cancel"))
+        if added:
+            self.cuts_section.set_expanded(True)
+
+    def _on_lock(self, locked: bool) -> None:
+        self.settings.setValue("offset_locked", "true" if locked else "false")
+        self._timeline.offset_locked = locked
+        self.lock_btn.setText(tr("off.locked" if locked else "off.lock"))
+
+    # ------------------------------------------------------------------ nudges
+    def nudge_ms(self, ms: float) -> None:
+        self.offset_spin.setValue(self.offset_spin.value() + ms)
+
+    def nudge_frames(self, n: int) -> None:
+        self.nudge_ms(sync_engine.frames_to_ms(n, fps_value(self.video_fps.currentText())))
+
+    def _all_sections(self, open_: bool) -> None:
+        for s in self.sections:
+            s.set_expanded(open_)
+
+    # ------------------------------------------------------------------ media
+    def _last_dir(self, key: str) -> str:
+        default = Path.home() / ("Movies" if IS_MAC else "Videos")
+        return str(self.settings.value(f"dir/{key}", str(default if default.exists() else Path.home())))
+
+    def _remember_dir(self, key: str, path: str) -> None:
+        self.settings.setValue(f"dir/{key}", str(Path(path).parent))
+
+    def choose_video(self) -> None:
+        flt = f"{tr('dlg.filter_video')} ({VIDEO_EXT});;{tr('dlg.filter_all')} (*)"
+        path, _ = QFileDialog.getOpenFileName(self, tr("dlg.open_video"), self._last_dir("video"), flt)
+        if path:
+            self.set_video(path)
+
+    def choose_dub(self) -> None:
+        flt = f"{tr('dlg.filter_dub')} ({DUB_EXT});;{tr('dlg.filter_all')} (*)"
+        start = self._last_dir("dub") if self.settings.contains("dir/dub") else self._last_dir("video")
+        path, _ = QFileDialog.getOpenFileName(self, tr("dlg.open_dub"), start, flt)
+        if path:
+            self.set_dub(path)
+
+    def _probe(self, path: str):
+        if not self.tools:
+            self._error(tr("err.ffmpeg"))
+            return None
+        try:
+            return probe(self.tools, path)
+        except Exception as exc:  # FFmpegError or anything unexpected
+            self._error(tr("err.probe", file=path, err=exc))
+            return None
+
+    def set_video(self, path: str, mark: bool = True) -> None:
+        info = self._probe(path)
+        if not info:
+            return
+        self._remember_dir("video", path)
+        self.video_info = info
+        self.profile.video_path = path
+        self.video_fps.setCurrentText(fps_name(info.fps))
+        if not self.fps_enable.isChecked():
+            self.audio_fps.setCurrentText(fps_name(info.fps))
+        if info.has_audio:
+            self._load_waveform(path, video=True)
+        else:
+            self.waveform.clear_video_waveform()
+        self._reload_preview()
+        self._update_cards()
+        self._update_pages()
+        self._on_change(mark=mark)
+        if mark and not self._loading:
+            self._hist_reset()
+
+    def set_dub(self, path: str, mark: bool = True) -> None:
+        info = self._probe(path)
+        if not info:
+            return
+        self._remember_dir("dub", path)
+        ext.forget(path)
+        if self.profile.audio_path and self.profile.audio_path != path and not self._loading:
+            self.cuts = []           # cuts belong to the previous dub
+            self._rebuild_cut_rows()
+        self._preview_audio = None
+        self.dub_info = info
+        self.dub_detail = ext.probe_audio(path, self._ffprobe)
+        self.profile.audio_path = path
+        self._preview_tempo = 1.0
+        self._schedule_preview()
+        self._load_waveform(path, video=False)
+        self._reload_preview()
+        self._update_cards()
+        self._update_pages()
+        self._on_change(mark=mark)
+        if mark and not self._loading:
+            self._hist_reset()
+
+    def _load_waveform(self, path: str, video: bool) -> None:
+        if not self.tools:
+            return
+        w = HDWorker(self.tools.ffmpeg, path, self.wf_rate)
+        if video:
+            def on_video(hd):
+                self.waveform.set_detail("video", hd)
+                self.waveform.set_video_waveform(hd.api_peaks(20000), hd.dur)
+            w.done.connect(on_video)
+        else:
+            def on_dub(hd):
+                self._dub_hd = hd
+                self._refresh_dub_wave()
+                self._on_change(mark=False)
+            w.done.connect(on_dub)
+        w.failed.connect(lambda err: self.statusBar().showMessage(str(err)[:200], 8000))
+        self.statusBar().showMessage(tr("files.loading"), 3000)
+        self._start_worker(w)
+
+    def _reload_preview(self) -> None:
+        try:
+            audio = self.profile.audio_path or ""
+            if self._preview_audio and os.path.exists(self._preview_audio):
+                audio = self._preview_audio
+            else:
+                self._preview_audio = None
+            self.player.load(self.profile.video_path or "", audio)
+        except Exception as exc:
+            log.warning("Preview load failed: %s", exc)
+        plan = sync_engine.build_plan(self.sync_settings())
+        self.player.set_tempo(self._player_tempo(plan.tempo))
+        self.player.set_offset(self._preview_offset(self.offset_spin.value()))
+
+    def _update_cards(self) -> None:
+        vc, dc = self.video_card, self.dub_card
+        vc.title.setText(tr("files.video"))
+        dc.title.setText(tr("files.dub"))
+        v = self.video_info
+        if self.profile.video_path and v:
+            vc.name.setText(Path(self.profile.video_path).name)
+            parts = [fmt_dur(v.duration)]
+            if v.width:
+                parts.append(f"{v.width}×{v.height}")
+            parts.append(f"{fps_name(v.fps)} fps")
+            if not v.has_audio:
+                parts.append(tr("files.no_audio"))
+            vc.detail.setText(" · ".join(parts))
+            vc.button.setText(tr("files.change"))
+        else:
+            vc.name.setText(tr("files.none"))
+            vc.detail.setText("")
+            vc.button.setText(tr("files.choose"))
+        d = self.dub_info
+        if self.profile.audio_path and d:
+            dc.name.setText(Path(self.profile.audio_path).name)
+            parts = [fmt_dur(d.duration)]
+            det = self.dub_detail
+            if det:
+                parts.append(ext.describe_audio(det))
+                if det.get("channels") and det["channels"] <= 2:
+                    parts.append(tr("files.channels", n=det["channels"]))
+            dc.detail.setText(" · ".join(parts))
+            dc.button.setText(tr("files.change"))
+        else:
+            dc.name.setText(tr("files.none"))
+            dc.detail.setText("")
+            dc.button.setText(tr("files.choose"))
+
+    def _update_pages(self) -> None:
+        has = bool(self.profile.video_path or self.profile.audio_path)
+        self.pages.setCurrentIndex(1 if has else 0)
+        self.a_export.setEnabled(bool(self.profile.video_path and self.profile.audio_path))
+
+    # ------------------------------------------------------------------ drag & drop
+    def dragEnterEvent(self, e) -> None:
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e) -> None:
+        paths = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+        paths = [p for p in paths if os.path.isfile(p)]
+        if not paths:
+            return
+        projects = [p for p in paths if p.endswith(ps.FILE_SUFFIX)]
+        if projects:
+            self.open_project(projects[0])
+            return
+        infos = [(p, self._probe(p)) for p in paths[:2]]
+        infos = [(p, i) for p, i in infos if i]
+        if len(infos) == 2:
+            (p1, i1), (p2, i2) = infos
+            if i1.has_video and not i2.has_video:
+                self.set_video(p1); self.set_dub(p2); return
+            if i2.has_video and not i1.has_video:
+                self.set_video(p2); self.set_dub(p1); return
+            self.set_video(p1); self.set_dub(p2); return
+        for p, info in infos:
+            if not info.has_video:
+                self.set_dub(p)
+            elif not self.profile.video_path:
+                self.set_video(p)
+            else:
+                box = QMessageBox(self)
+                box.setWindowTitle(tr("ask.drop.title"))
+                box.setText(tr("ask.drop.title"))
+                box.setInformativeText(tr("ask.drop.text", name=Path(p).name))
+                b_dub = box.addButton(tr("ask.drop.dub"), QMessageBox.ButtonRole.AcceptRole)
+                b_vid = box.addButton(tr("ask.drop.video"), QMessageBox.ButtonRole.ActionRole)
+                box.addButton(tr("ask.save.cancel"), QMessageBox.ButtonRole.RejectRole)
+                box.setDefaultButton(b_dub)
+                box.exec()
+                if box.clickedButton() is b_dub:
+                    self.set_dub(p)
+                elif box.clickedButton() is b_vid:
+                    self.set_video(p)
+
+    # ------------------------------------------------------------------ projects
+    def _project_name(self) -> str:
+        if self.project_path:
+            return Path(self.project_path).stem
+        if self.profile.video_path:
+            return Path(self.profile.video_path).stem
+        return tr("untitled")
+
+    def _update_title(self) -> None:
+        self.setWindowTitle(f"{self._project_name()}[*] — Synchron")
+        if self.project_path:
+            self.setWindowFilePath(self.project_path)
+
+    def _write_project(self, path: str, session: dict | None = None) -> None:
+        """Save the project (cuts and every setting are part of the profile). ``session``: extra
+        state kept only in the auto-saved session file (which project it was, unsaved changes)."""
+        p = self.collect_profile()
+        p.name = Path(path).stem
+        out = ps.save_profile(p, path)
+        if session:
+            data = json.loads(Path(out).read_text(encoding="utf-8"))
+            data["session"] = session
+            Path(out).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    def save_project(self) -> bool:
+        if not self.project_path:
+            return self.save_project_as()
+        try:
+            self._write_project(self.project_path)
+        except Exception as exc:
+            self._error(str(exc))
+            return False
+        self.setWindowModified(False)
+        self._add_recent(self.project_path)
+        self._update_title()
+        self._save_session()
+        self.statusBar().showMessage(tr("status.saved", name=Path(self.project_path).name), 5000)
+        return True
+
+    def save_project_as(self) -> bool:
+        start = self.project_path or str(Path(self._last_dir("project")) / (self._project_name() + ps.FILE_SUFFIX))
+        path, _ = QFileDialog.getSaveFileName(self, tr("menu.save_as"), start,
+                                              f"{tr('dlg.filter_project')} (*{ps.FILE_SUFFIX})")
+        if not path:
+            return False
+        if not path.endswith(ps.FILE_SUFFIX):
+            path += ps.FILE_SUFFIX
+        self._remember_dir("project", path)
+        self.project_path = path
+        return self.save_project()
+
+    def open_project_dialog(self) -> None:
+        if not self._maybe_save():
+            return
+        path, _ = QFileDialog.getOpenFileName(self, tr("act.open.tip"), self._last_dir("project"),
+                                              f"{tr('dlg.filter_project')} (*{ps.FILE_SUFFIX});;"
+                                              f"{tr('dlg.filter_all')} (*)")
+        if path:
+            self._remember_dir("project", path)
+            self.open_project(path, ask=False)
+
+    def open_project(self, path: str, ask: bool = True, session: bool = False) -> bool:
+        if ask and not self._maybe_save():
+            return False
+        try:
+            prof = ps.load_profile(path)
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except Exception as exc:
+            self._error(tr("err.probe", file=path, err=exc))
+            return False
+        session_info = data.get("session") or {}
+        legacy = data.get("mac") or {}     # files saved by the earlier Mac/Windows builds
+        if legacy:
+            if not prof.sync.cuts:
+                prof.sync = SyncSettings.from_dict(prof.sync.to_dict() | {"cuts": legacy.get("cuts", [])})
+            if "copy_offset_only" in legacy:
+                prof.export.copy_offset_only = bool(legacy["copy_offset_only"])
+            session_info = session_info or {k: legacy[k] for k in ("project_path", "dirty") if k in legacy}
+        self._reset(keep_session=True)
+        self.profile = prof
+        vpath, apath = prof.video_path, prof.audio_path
+        self.profile.video_path = ""
+        self.profile.audio_path = ""
+        self.apply_settings(prof.sync, prof.export)
+        self.cuts = sorted((dict(c) for c in prof.sync.cuts), key=lambda c: c["src"])
+        self._rebuild_cut_rows()
+        vpath = self._locate(vpath)
+        apath = self._locate(apath)
+        self._loading = True
+        try:
+            if vpath:
+                self.set_video(vpath, mark=False)
+            if apath:
+                self.set_dub(apath, mark=False)
+            # set_video may have reset fps fields from the file; restore the saved ones
+            self.video_fps.setCurrentText(fps_name(prof.sync.video_fps))
+            self.audio_fps.setCurrentText(fps_name(prof.sync.audio_fps))
+            self.fps_enable.setChecked(prof.sync.enable_fps_conversion)
+        finally:
+            self._loading = False
+        if session:
+            self.project_path = session_info.get("project_path") or None
+            if self.project_path and not os.path.exists(self.project_path):
+                self.project_path = None
+            dirty = bool(session_info.get("dirty", False))
+        else:
+            self.project_path = path
+            self._add_recent(path)
+            dirty = False
+        self._on_change(mark=False)
+        self.setWindowModified(dirty)
+        self._update_title()
+        self._update_pages()
+        self._hist_reset()
+        if not session:
+            self.statusBar().showMessage(tr("status.loaded", name=Path(path).name), 5000)
+            self._save_session()
+        return True
+
+    def _locate(self, path: str) -> str:
+        if not path or os.path.exists(path):
+            return path or ""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(tr("ask.missing.title"))
+        box.setText(tr("ask.missing.text", path=path))
+        b_loc = box.addButton(tr("ask.missing.locate"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr("ask.missing.skip"), QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is b_loc:
+            new, _ = QFileDialog.getOpenFileName(self, tr("ask.missing.locate"), str(Path(path).parent),
+                                                 f"*{Path(path).suffix};;{tr('dlg.filter_all')} (*)")
+            return new or ""
+        return ""
+
+    def _reset(self, keep_session: bool = False) -> None:
+        self.player.stop()
+        self.profile = SyncProfile(name="")
+        self.project_path = None
+        self.video_info = self.dub_info = self.dub_detail = None
+        self.cuts = []
+        self._dub_hd = None
+        self._preview_audio = None
+        if hasattr(self, "black_box"):
+            self.black_box.setVisible(False)
+        self._rebuild_cut_rows()
+        try:
+            self.player.load("", "")
+        except Exception:
+            pass
+        self._new_waveform()
+        self.apply_settings(SyncSettings(), ExportSettings(audio_codec=self.codec.currentData() or "auto",
+                                                           container=self.container.currentData() or "mp4",
+                                                           copy_offset_only=self.copy_chk.isChecked()))
+        self.offset_spin.setValue(0)
+        self._update_cards()
+        self._update_pages()
+        self._update_title()
+        self.setWindowModified(False)
+        if not keep_session:
+            self._clear_session()
+        if hasattr(self, "_hist"):
+            self._hist_reset()
+
+    def new_project(self) -> None:
+        if not self._maybe_save():
+            return
+        self._reset()
+        self.statusBar().showMessage(tr("status.ready"))
+
+    def _maybe_save(self) -> bool:
+        """Ask to save unsaved changes. Returns False if the user cancelled."""
+        if not self.isWindowModified() or not (self.profile.video_path or self.profile.audio_path):
+            return True
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(tr("ask.save.title"))
+        box.setText(tr("ask.save.text", name=self._project_name()))
+        b_yes = box.addButton(tr("ask.save.yes"), QMessageBox.ButtonRole.AcceptRole)
+        b_no = box.addButton(tr("ask.save.no"), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(tr("ask.save.cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b_yes)
+        box.exec()
+        if box.clickedButton() is b_yes:
+            return self.save_project()
+        return box.clickedButton() is b_no
+
+    # recent projects
+    def _recent(self) -> list[str]:
+        v = self.settings.value("recent", [])
+        if isinstance(v, str):
+            v = [v]
+        return [p for p in (v or []) if p and os.path.exists(p)]
+
+    def _add_recent(self, path: str) -> None:
+        r = [p for p in self._recent() if p != path]
+        r.insert(0, path)
+        self.settings.setValue("recent", r[:MAX_RECENT])
+        self._fill_recent_list()
+
+    def _fill_recent_menu(self) -> None:
+        self.m_recent.clear()
+        r = self._recent()
+        if not r:
+            a = self.m_recent.addAction(tr("menu.recent.none"))
+            a.setEnabled(False)
+            return
+        for p in r:
+            a = self.m_recent.addAction(Path(p).stem)
+            a.setToolTip(p)
+            a.triggered.connect(lambda _=False, p=p: self.open_project(p))
+        self.m_recent.addSeparator()
+        self.m_recent.addAction(tr("menu.recent.clear"), lambda: (self.settings.setValue("recent", []),
+                                                                  self._fill_recent_list()))
+
+    def _fill_recent_list(self) -> None:
+        if not hasattr(self, "recent_list"):
+            return
+        self.recent_list.clear()
+        r = self._recent()
+        self.recent_title.setVisible(bool(r))
+        self.recent_list.setVisible(bool(r))
+        for p in r:
+            it = QListWidgetItem(f"📁  {Path(p).stem}")
+            it.setToolTip(p)
+            it.setData(Qt.ItemDataRole.UserRole, p)
+            self.recent_list.addItem(it)
+
+    # presets
+    def save_preset(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, tr("menu.preset_save"), self._last_dir("preset"),
+                                              f"{tr('dlg.filter_preset')} (*{ps.PRESET_SUFFIX})")
+        if not path:
+            return
+        if not path.endswith(ps.PRESET_SUFFIX):
+            path += ps.PRESET_SUFFIX
+        self._remember_dir("preset", path)
+        sync = self.sync_settings()
+        sync.cuts = []                 # cuts belong to one dub file, not to a preset
+        ps.save_preset(sync, self.export_settings(), path, Path(path).stem)
+
+    def load_preset(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, tr("menu.preset_load"), self._last_dir("preset"),
+                                              f"{tr('dlg.filter_preset')} (*{ps.PRESET_SUFFIX});;"
+                                              f"{tr('dlg.filter_all')} (*)")
+        if not path:
+            return
+        try:
+            sync, export, _name = ps.load_preset(path)
+        except Exception as exc:
+            self._error(str(exc))
+            return
+        self.apply_settings(sync, export)
+        self._on_change()
+
+    # session (auto-resume)
+    def _session_file(self) -> Path:
+        return app_data_dir() / ("session" + ps.FILE_SUFFIX)
+
+    def _save_session(self) -> None:
+        if not (self.profile.video_path or self.profile.audio_path):
+            return
+        try:
+            self._write_project(str(self._session_file()),
+                                {"project_path": self.project_path or "", "dirty": self.isWindowModified()})
+        except Exception as exc:
+            log.warning("Session save failed: %s", exc)
+
+    def _clear_session(self) -> None:
+        try:
+            self._session_file().unlink(missing_ok=True)
+        except Exception:
+            pass
+
+    def offer_resume(self) -> None:
+        f = self._session_file()
+        if not f.exists():
+            return
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            prof = data.get("profile", {})
+        except Exception:
+            return
+        paths = [p for p in (prof.get("video_path"), prof.get("audio_path")) if p]
+        if not any(os.path.exists(p) for p in paths):
+            return
+        detail = "\n".join("• " + Path(p).name for p in paths)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(tr("ask.resume.title"))
+        box.setText(tr("ask.resume.text", detail=detail))
+        b_yes = box.addButton(tr("ask.resume.yes"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr("ask.resume.no"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b_yes)
+        box.exec()
+        if box.clickedButton() is b_yes:
+            if self.open_project(str(f), ask=False, session=True):
+                self.statusBar().showMessage(tr("status.resumed"), 6000)
+        else:
+            self._clear_session()
+
+    # ------------------------------------------------------------------ export
+    def export(self) -> None:
+        p = self.collect_profile()
+        if not (p.video_path and p.audio_path):
+            self._error(tr("err.need_both"))
+            return
+        if not self.exporter:
+            self._error(tr("err.ffmpeg"))
+            return
+        d = self._decision(sync_engine.build_plan(p.sync), p.export)
+        if d.mode == "refused":
+            self._error(tr("warn.no_mp4", c=d.codec.short))
+            return
+        vc = ext.video_problem(p.video_path, p.export, self._ffprobe)
+        if vc:
+            self._error(tr("warn.video_mp4", v=vc.upper()))
+            return
+        suffix = "." + p.export.container
+        default = Path(p.video_path).with_name(f"{Path(p.video_path).stem} [{tr('dlg.export_suffix')}]{suffix}")
+        out, _ = QFileDialog.getSaveFileName(self, tr("dlg.export_title"), str(default),
+                                             f"{p.export.container.upper()} (*{suffix})")
+        if not out:
+            return
+        if not out.lower().endswith(suffix):
+            out += suffix
+        self.player.stop()
+        total = self.video_info.duration if self.video_info else 0.0
+        w = ExportWorker(self.exporter, p, out, total)    # works on its own copy of the profile
+        w.progress.connect(self._on_progress)
+        w.done.connect(self._on_export_done)
+        w.failed.connect(self._on_export_failed)
+        self._export_worker = w
+        self.progress.setValue(0)
+        self.progress.setVisible(True)
+        self.export_btn.setEnabled(False)
+        self.a_export.setEnabled(False)
+        self.statusBar().showMessage(tr("status.exporting", p=0))
+        self._start_worker(w)
+
+    def _exporting(self) -> bool:
+        return self._export_worker is not None and self._export_worker.isRunning()
+
+    def _on_progress(self, frac: float) -> None:
+        pct = max(0, min(100, int(frac * 100)))
+        self.progress.setValue(pct)
+        self.statusBar().showMessage(tr("status.exporting", p=pct))
+
+    def _export_finished(self) -> None:
+        self.progress.setVisible(False)
+        self.export_btn.setEnabled(True)
+        self.a_export.setEnabled(True)
+
+    def _on_export_done(self, out: str) -> None:
+        self._export_finished()
+        self.statusBar().showMessage(tr("status.exported", name=Path(out).name), 10000)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle(tr("done.title"))
+        box.setText(tr("done.title"))
+        notes = self.exporter.last_notes if self.exporter else {}
+        note = notes.get("audio_fallback")
+        vfb = notes.get("video_fallback")
+        box.setInformativeText(tr("done.text", path=out) +
+                               (tr("done.fallback", a=note[0], b=note[1], br=note[2]) if note else "") +
+                               (tr("done.video_fallback", hw=vfb) if vfb else ""))
+        b_show = box.addButton(tr("done.reveal" if IS_MAC else "done.reveal.win" if IS_WIN else "done.reveal.other"),
+                               QMessageBox.ButtonRole.ActionRole)
+        b_open = box.addButton(tr("done.play"), QMessageBox.ButtonRole.ActionRole)
+        box.addButton(tr("done.ok"), QMessageBox.ButtonRole.AcceptRole)
+        box.exec()
+        if box.clickedButton() is b_show:
+            reveal(out)
+        elif box.clickedButton() is b_open:
+            open_file(out)
+
+    def _on_export_failed(self, err: str) -> None:
+        self._export_finished()
+        self.statusBar().clearMessage()
+        if self.exporter and self.exporter._cancelled:
+            return                              # stopped on purpose (window closing)
+        self._error(tr("err.export", err=err))
+
+    # ------------------------------------------------------------------ misc
+    def show_help(self, tab: int = 0) -> None:
+        HelpDialog(self, tab).show()
+
+    def _restore_geometry(self) -> None:
+        g = self.settings.value("geometry")
+        if g:
+            self.restoreGeometry(g)
+        else:
+            self.resize(1280, 800)
+        for key, split in (("split/main", self.main_split), ("split/editor", self.editor_split)):
+            s = self.settings.value(key)
+            if s:
+                split.restoreState(s)
+
+    def _confirm_stop_export(self) -> bool:
+        """Closing while exporting: ask, and if confirmed stop ffmpeg and delete the unfinished file."""
+        if not self._exporting():
+            return True
+        w = self._export_worker
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(tr("ask.quit_export.title"))
+        box.setText(tr("ask.quit_export.title"))
+        box.setInformativeText(tr("ask.quit_export.text", name=Path(w.output).name))
+        b_stop = box.addButton(tr("ask.quit_export.stop"), QMessageBox.ButtonRole.DestructiveRole)
+        b_wait = box.addButton(tr("ask.quit_export.wait"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b_wait)
+        box.exec()
+        if box.clickedButton() is not b_stop:
+            return False
+        self.exporter.cancel()
+        w.wait(15000)
+        try:
+            if os.path.exists(w.output):
+                os.remove(w.output)
+        except OSError as exc:
+            log.warning("Could not delete the unfinished export %s: %s", w.output, exc)
+        return True
+
+    def closeEvent(self, event) -> None:
+        if not self._confirm_stop_export() or not self._maybe_save():
+            event.ignore()
+            return
+        self._save_session()
+        self.settings.setValue("geometry", self.saveGeometry())
+        self.settings.setValue("split/main", self.main_split.saveState())
+        self.settings.setValue("split/editor", self.editor_split.saveState())
+        self.player.stop()
+        if self._black_worker:
+            self._black_worker.stop()
+        for w in list(self._workers):
+            w.wait()                     # short jobs (waveform, preview); the export was stopped above
+        cleanup_previews()
+        super().closeEvent(event)

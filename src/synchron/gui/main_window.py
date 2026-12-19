@@ -212,8 +212,12 @@ class MainWindow(QMainWindow):
 
     # -- profiles ------------------------------------------------------------
     def _collect_profile(self) -> SyncProfile:
+        # keep what this window has no controls for (cuts, copy-only) so a re-save doesn't drop it
+        cuts, copy_only = self._profile.sync.cuts, self._profile.export.copy_offset_only
         self._profile.sync = self.controls.sync_settings()
         self._profile.export = self.controls.export_settings()
+        self._profile.sync.cuts = [dict(c) for c in cuts]
+        self._profile.export.copy_offset_only = copy_only
         return self._profile
 
     def _save_profile(self) -> None:

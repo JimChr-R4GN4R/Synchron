@@ -1,0 +1,365 @@
+"""Bilingual help / about dialog."""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QTabWidget, QTextBrowser, QVBoxLayout
+
+from synchron.updater import CURRENT_VERSION as VERSION
+from synchron.i18n import IS_MAC, lang, keys
+
+
+GUIDE_EL = """
+<h2>Γρήγορος οδηγός</h2>
+<ol>
+<li><b>Αρχεία.</b> Σύρε πάνω στο παράθυρο το βίντεο και τη μεταγλώττιση (ή πάτα <i>Βίντεο</i> /
+<i>Μεταγλώττιση</i>). Η μεταγλώττιση μπορεί να είναι αρχείο ήχου (MP3, AC3, AAC, FLAC, WAV…) ή
+και βίντεο (MP4, MKV…) — χρησιμοποιείται το πρώτο κανάλι ήχου του.</li>
+<li><b>Μετατόπιση.</b> Ταίριαξε τις κορυφές της κάτω κυματομορφής (μεταγλώττιση) με της πάνω
+(βίντεο): σύρε την κάτω κυματομορφή, ή χρησιμοποίησε τα κουμπιά / τα βελάκια.
+<b>Θετικό</b> = η μεταγλώττιση ξεκινά αργότερα, <b>αρνητικό</b> = νωρίτερα.</li>
+<li><b>Ταχύτητα / fps.</b> Αν στην αρχή ταιριάζει αλλά σιγά σιγά «φεύγει», η μεταγλώττιση φτιάχτηκε
+για άλλο fps (συνήθως 25 αντί για 23.976). Ενεργοποίησε τη διόρθωση και διάλεξε τα fps — ή πάτα
+<i>Εφαρμογή</i> στην πρόταση που εμφανίζεται όταν το πρόγραμμα το καταλάβει μόνο του.</li>
+<li><b>Έλεγχος.</b> Πάτα αναπαραγωγή (ή Space) και άκου σε 2–3 σημεία: αρχή, μέση, τέλος.</li>
+<li><b>Εξαγωγή.</b> Πάτα <i>Εξαγωγή…</i>, διάλεξε όνομα — έτοιμο. Το αρχικό βίντεο δεν αλλάζει.</li>
+</ol>
+
+<h3>Προεπισκόπηση</h3>
+<p>Ο ήχος της προεπισκόπησης ετοιμάζεται στο παρασκήνιο μετά από κάθε αλλαγή ταχύτητας ή κοψιμάτων
+(λίγα δευτερόλεπτα). Αν με Bluetooth / AirPods ο ήχος ακούγεται λίγο μετά την εικόνα, ρύθμισε την
+<b>Καθυστέρηση ηχείων / ακουστικών</b> (Μετατόπιση → Προεπισκόπηση) — δεν επηρεάζει την εξαγωγή.
+Για ακρίβεια καρέ, εμπιστεύσου την κυματομορφή.</p>
+
+<h3>Αναίρεση / Επανάληψη</h3>
+<p><b>⌘Z</b> αναιρεί και <b>⌘⇧Z</b> επαναλαμβάνει κάθε αλλαγή σε μετατόπιση, fps, ταχύτητα, κοψίματα και
+ρυθμίσεις εξαγωγής (και από το μενού <i>Επεξεργασία</i> ή τα βελάκια στη γραμμή εργαλείων). Γρήγορες
+διαδοχικές αλλαγές — π.χ. ένα σύρσιμο της κυματομορφής — μετράνε ως ένα βήμα.</p>
+
+<h3>Έργα — συνέχεια από εκεί που έμεινες</h3>
+<p><b>Αποθήκευση</b> (⌘S) σώζει τα πάντα σε ένα αρχείο <code>.synchronproj</code>: αρχεία, μετατόπιση,
+fps, ρυθμίσεις εξαγωγής. Το ανοίγεις με <b>Άνοιγμα</b> (⌘O) ή από τα <i>Πρόσφατα έργα</i>.<br>
+Επιπλέον το πρόγραμμα κρατάει <b>αυτόματα</b> τη δουλειά σου: την επόμενη φορά που θα το ανοίξεις
+θα σε ρωτήσει αν θέλεις να συνεχίσεις από εκεί που έμεινες.</p>
+<p><b>Πρότυπο ρυθμίσεων</b> (μενού Αρχείο): σώζει μόνο τις ρυθμίσεις, χωρίς αρχεία — ιδανικό για
+σειρές όπου όλα τα επεισόδια θέλουν την ίδια μετατόπιση/fps.</p>
+
+<h3>Εξαγωγή — ο ήχος</h3>
+<ul>
+<li><b>Ίδιος με τη μεταγλώττιση (αυτόματα)</b>: αναγνωρίζει codec, bitrate και (για AAC) προφίλ.
+Αν αλλάζει μόνο η μετατόπιση, ο ήχος <b>αντιγράφεται αυτούσιος</b>· αν αλλάζει η ταχύτητα,
+ξαναγράφεται με τον ίδιο codec και bitrate.</li>
+<li><b>Συγκεκριμένος codec</b>: AAC (Apple CoreAudio στο Mac, Windows Media Foundation στα Windows, ή FFmpeg), HE-AAC, HE-AAC v2, AAC-LD/ELD,
+E-AC3, AC3, TrueHD, DTS, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack, TTA, PCM.</li>
+<li><b>Αν αλλάζει μόνο η μετατόπιση: αντιγραφή</b> (ενεργό από προεπιλογή): όποιον codec κι αν
+διαλέξεις, όταν αλλάζεις μόνο τα ms ο ήχος δεν ξαναγράφεται — όπως το delay στο MKVToolNix.
+Με αρνητική μετατόπιση η ακρίβεια είναι ένα «κομμάτι» ήχου (20–30 ms, κάτω από ένα καρέ).</li>
+<li>Η γκρι γραμμή κάτω από τις επιλογές λέει πάντα τι ακριβώς θα γίνει. Πορτοκαλί προειδοποίηση =
+λίγα προγράμματα το παίζουν σε MP4· κόκκινη = δεν γίνεται σε MP4, διάλεξε MKV.</li>
+<li><b>MP4</b> παίζει παντού· <b>MKV</b> δέχεται οποιονδήποτε ήχο.</li>
+<li><b>Κράτα και τον αρχικό ήχο</b>: το νέο αρχείο έχει 2 κανάλια ήχου, αλλάζεις από τον player.</li>
+<li><b>Προχωρημένα</b>: bitrate, επανακωδικοποίηση βίντεο (κανονικά το βίντεο αντιγράφεται χωρίς
+απώλεια), επιτάχυνση υλικού (VideoToolbox), ποιότητα CRF.</li>
+</ul>
+
+<h3>Κοψίματα (παύσεις)</h3>
+<p>Αν το βίντεο έχει μαύρες οθόνες / παύσεις που δεν έχει η μεταγλώττιση: πάτα
+<b>🔍 Εντοπισμός μαύρων οθονών</b> και <b>Προσθήκη ως κοψίματα</b> — η μεταγλώττιση κόβεται εκεί και
+το υπόλοιπο μετακινείται όσο κρατάει η παύση. Ή κόψε χειροκίνητα στη θέση αναπαραγωγής με
+<b>✂ Κόψιμο εδώ</b> (πλήκτρο C) και γράψε το κενό. Αρνητικό κενό αφαιρεί ήχο. Με κοψίματα ο ήχος
+ξαναγράφεται (στον ίδιο codec στο «αυτόματα»).</p>
+
+<h3>Κυματομορφή = timeline</h3>
+<ul>
+<li><b>Κλικ</b> οπουδήποτε: η αναπαραγωγή πηγαίνει εκεί — πάτα Space για να παίξει από εκεί.</li>
+<li><b>Σύρσιμο στην πάνω λωρίδα</b> (βίντεο): κύλιση στον χρόνο.</li>
+<li><b>Σύρσιμο στην κάτω λωρίδα</b> (μεταγλώττιση): αλλαγή μετατόπισης — εκτός αν είναι πατημένο το
+<b>🔒 Κλείδωμα</b> (πλήκτρο L), οπότε το ποντίκι δεν αλλάζει τη μετατόπιση.</li>
+<li><b>⌥ Option + σύρσιμο</b> κάτω, μετά από ένα κόψιμο: αλλάζει το κενό του κοψίματος.</li>
+<li><b>Ροδέλα</b>: ζουμ · <b>⇧ + ροδέλα</b> ή οριζόντια κύλιση στο trackpad: αριστερά / δεξιά ·
+κουμπί <b>Επαναφορά</b>: επαναφορά ζουμ.</li>
+<li>Κατά την αναπαραγωγή η προβολή ακολουθεί αυτόματα.</li>
+<li>Τα κουμπιά 🔊 ανοίγουν/κλείνουν τον ήχο βίντεο και μεταγλώττισης στην προεπισκόπηση.</li>
+</ul>
+"""
+
+GUIDE_EN = """
+<h2>Quick guide</h2>
+<ol>
+<li><b>Files.</b> Drag the video and the dub onto the window (or press <i>Video</i> / <i>Dub</i>).
+The dub can be an audio file (MP3, AC3, AAC, FLAC, WAV…) or a video file (MP4, MKV…) — its first
+audio track is used.</li>
+<li><b>Offset.</b> Line up the peaks of the lower waveform (dub) with the upper one (video): drag the
+lower waveform, or use the buttons / arrow keys. <b>Positive</b> = the dub starts later,
+<b>negative</b> = earlier.</li>
+<li><b>Speed / fps.</b> If it matches at the start but drifts more and more, the dub was made for a
+different fps (usually 25 instead of 23.976). Turn on the correction and pick the fps — or press
+<i>Apply</i> on the suggestion that appears when the program detects it.</li>
+<li><b>Check.</b> Press play (or Space) and listen at 2–3 points: start, middle, end.</li>
+<li><b>Export.</b> Press <i>Export…</i>, choose a name — done. The original video is not changed.</li>
+</ol>
+
+<h3>Preview</h3>
+<p>The preview audio is prepared in the background after every speed or cut change (a few seconds). If
+with Bluetooth / AirPods the sound is heard slightly after the picture, set the <b>Speaker / headphone delay</b>
+(Offset → Preview) — it does not affect the export. For frame accuracy, trust the waveform.</p>
+
+<h3>Undo / Redo</h3>
+<p><b>⌘Z</b> undoes and <b>⌘⇧Z</b> redoes every change to the offset, fps, speed, cuts and export settings
+(also from the <i>Edit</i> menu or the arrows in the toolbar). Quick successive changes — e.g. one drag of
+the waveform — count as one step.</p>
+
+<h3>Projects — continue where you left off</h3>
+<p><b>Save</b> (⌘S) stores everything in a <code>.synchronproj</code> file: files, offset, fps,
+export settings. Open it with <b>Open</b> (⌘O) or from <i>Recent projects</i>.<br>
+The program also keeps your work <b>automatically</b>: next time you open it, it asks whether to
+continue where you left off.</p>
+<p><b>Settings preset</b> (File menu): stores only the settings, without files — ideal for a series
+where every episode needs the same offset/fps.</p>
+
+<h3>Export — the audio</h3>
+<ul>
+<li><b>Same as dub (auto)</b>: detects codec, bitrate and (for AAC) profile. If only the offset
+changes, the audio is <b>copied untouched</b>; if the speed changes, it is re-encoded with the same
+codec and bitrate.</li>
+<li><b>A specific codec</b>: AAC (Apple CoreAudio on Mac, Windows Media Foundation on Windows, or FFmpeg), HE-AAC, HE-AAC v2, AAC-LD/ELD, E-AC3,
+AC3, TrueHD, DTS, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack, TTA, PCM.</li>
+<li><b>If only the offset changes: copy</b> (on by default): whatever codec you choose, when only the
+ms change the audio is not re-encoded — like a delay in MKVToolNix. With a negative offset the
+precision is one audio frame (20–30 ms, below one video frame).</li>
+<li>The grey line under the options always says exactly what will happen. Orange warning = few
+players play it in MP4; red = not possible in MP4, choose MKV.</li>
+<li><b>MP4</b> plays everywhere; <b>MKV</b> takes any audio.</li>
+<li><b>Keep the original audio</b>: the new file has 2 audio tracks; switch in your player.</li>
+<li><b>Advanced</b>: bitrate, video re-encoding (normally the video is copied losslessly), hardware
+acceleration (VideoToolbox), CRF quality.</li>
+</ul>
+
+<h3>Cuts (pauses)</h3>
+<p>If the video has black screens / pauses the dub does not have: press <b>🔍 Find black screens</b> and
+<b>Add as cuts</b> — the dub is cut there and the rest moves by the length of the pause. Or cut manually at the
+playhead with <b>✂ Cut here</b> (key C) and type the gap. A negative gap removes audio. With cuts the audio is
+re-encoded (same codec with “auto”).</p>
+
+<h3>Waveform = timeline</h3>
+<ul>
+<li><b>Click</b> anywhere: the playhead goes there — press Space to play from there.</li>
+<li><b>Drag in the top lane</b> (video): scrub through time.</li>
+<li><b>Drag in the bottom lane</b> (dub): change the offset — unless <b>🔒 Lock</b> is on (key L), then the
+mouse does not change the offset.</li>
+<li><b>⌥ Option + drag</b> at the bottom, after a cut: changes the cut's gap.</li>
+<li><b>Wheel</b>: zoom · <b>⇧ + wheel</b> or sideways trackpad scroll: left / right ·
+<b>Reset</b> button: reset zoom.</li>
+<li>While playing, the view follows the playhead.</li>
+<li>The 🔊 buttons turn the video / dub audio on and off in the preview.</li>
+</ul>
+"""
+
+KEYS = [
+    ("⌘N", "Νέο έργο", "New project"),
+    ("⌘O", "Άνοιγμα έργου", "Open project"),
+    ("⌘S", "Αποθήκευση έργου", "Save project"),
+    ("⌘⇧S", "Αποθήκευση ως…", "Save as…"),
+    ("⌘1", "Επιλογή βίντεο", "Choose video"),
+    ("⌘2", "Επιλογή μεταγλώττισης", "Choose dub"),
+    ("⌘E", "Εξαγωγή", "Export"),
+    ("⌘Z", "Αναίρεση", "Undo"),
+    ("⌘⇧Z", "Επανάληψη", "Redo"),
+    ("Space", "Αναπαραγωγή / παύση", "Play / pause"),
+    ("← / →", "Μετατόπιση −/+ 100 ms", "Offset −/+ 100 ms"),
+    ("⌘← / ⌘→", "Μετατόπιση −/+ 1 δευτερόλεπτο", "Offset −/+ 1 second"),
+    ("⇧← / ⇧→", "Μετατόπιση −/+ 1 καρέ", "Offset −/+ 1 frame"),
+    ("Κλικ / Click", "Μετάβαση σε εκείνο το σημείο", "Go to that point"),
+    ("C", "Κόψιμο μεταγλώττισης στη θέση αναπαραγωγής", "Cut the dub at the playhead"),
+    ("L", "Κλείδωμα / ξεκλείδωμα μετατόπισης για το ποντίκι", "Lock / unlock the offset against the mouse"),
+    ("⌥ + σύρσιμο / drag", "Αλλαγή κενού κοψίματος", "Change a cut's gap"),
+    ("⇧ + ροδέλα / wheel", "Αριστερά / δεξιά στο timeline", "Left / right on the timeline"),
+    ("⌘?", "Βοήθεια", "Help"),
+]
+
+
+# Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
+CHANGELOG = [
+    ("next", [              # the version number is set at release time
+        ("Έκδοση για <b>Mac</b> (Apple Silicon) και <b>Windows</b> — αυτόνομα πακέτα, με Python, Qt και FFmpeg μέσα.",
+         "<b>Mac</b> (Apple Silicon) and <b>Windows</b> versions — self-contained, with Python, Qt and FFmpeg built in."),
+        ("Νέο περιβάλλον: πτυσσόμενες ενότητες, πλήρη <b>ελληνικά / αγγλικά</b>, οθόνη έναρξης με σύρσιμο αρχείων.",
+         "New interface: collapsible sections, full <b>Greek / English</b>, start screen with drag & drop."),
+        ("<b>Έργα</b>: αποθήκευση, πρόσφατα έργα και αυτόματη συνέχεια από εκεί που έμεινες.",
+         "<b>Projects</b>: save, recent projects and automatic resume where you left off."),
+        ("<b>Timeline</b>: κλικ για μετάβαση, κύλιση στον χρόνο, Shift + ροδέλα αριστερά / δεξιά, η προβολή "
+         "ακολουθεί την αναπαραγωγή — με καθαρή κυματομορφή σε κάθε ζουμ.",
+         "<b>Timeline</b>: click to go there, scrub, Shift + wheel left / right, the view follows playback — "
+         "with a sharp waveform at every zoom."),
+        ("<b>Κοψίματα</b> στη μεταγλώττιση για παύσεις, με αυτόματο εντοπισμό μαύρων οθονών και ρύθμιση του κενού "
+         "με ⌥ Option / Alt + σύρσιμο.",
+         "<b>Cuts</b> in the dub for pauses, with automatic black-screen detection and gap adjustment with "
+         "⌥ Option / Alt + drag."),
+        ("Αυτόματη πρόταση <b>fps</b> όταν η μεταγλώττιση είναι ~4% πιο σύντομη (25 → 23.976).",
+         "Automatic <b>fps</b> suggestion when the dub is ~4% shorter (25 → 23.976)."),
+        ("<b>Επιλογή codec ήχου</b>: «ίδιος με τη μεταγλώττιση» ή συγκεκριμένος — AAC (Apple CoreAudio στο Mac, "
+         "Windows Media Foundation στα Windows, FFmpeg), HE-AAC, E-AC3, AC3, DTS, TrueHD, MP3, Opus, FLAC, ALAC, "
+         "PCM κ.ά. Αν κάποιος encoder αρνηθεί, χρησιμοποιείται αυτόματα εναλλακτικός.",
+         "<b>Audio codec choice</b>: “same as dub” or a specific one — AAC (Apple CoreAudio on Mac, Windows Media "
+         "Foundation on Windows, FFmpeg), HE-AAC, E-AC3, AC3, DTS, TrueHD, MP3, Opus, FLAC, ALAC, PCM and more. "
+         "If an encoder refuses, an alternative is used automatically."),
+        ("Όταν αλλάζει μόνο η μετατόπιση, ο ήχος <b>αντιγράφεται χωρίς επανακωδικοποίηση</b> (όπως το delay στο "
+         "MKVToolNix).",
+         "When only the offset changes, the audio is <b>copied without re-encoding</b> (like a delay in MKVToolNix)."),
+        ("Ήχος <b>5.1 / 7.1</b>: κάθε κανάλι μένει στη θέση του· όταν ο codec δεν τα χωράει όλα, σωστό 5.1 ή "
+         "stereo, με προειδοποίηση πριν την εξαγωγή.",
+         "<b>5.1 / 7.1</b> audio: every channel stays in place; when a codec can't hold them all, a proper 5.1 or "
+         "stereo, with a warning before export."),
+        ("Κρατιούνται <b>όλα</b> τα κομμάτια ήχου του βίντεο και οι <b>υπότιτλοι</b> (σε MP4 ό,τι δεν χωράει "
+         "μετατρέπεται αυτόματα).",
+         "<b>Every</b> audio track of the video and the <b>subtitles</b> are kept (in MP4 whatever doesn't fit is "
+         "converted automatically)."),
+        ("Επανακωδικοποίηση βίντεο με την κάρτα γραφικών ή, αν δεν τα καταφέρει, αυτόματα με τον επεξεργαστή.",
+         "Video re-encoding on the graphics card or, if it can't, automatically on the processor."),
+        ("<b>Αναίρεση / Επανάληψη</b> και <b>κλείδωμα μετατόπισης</b> για το ποντίκι.",
+         "<b>Undo / Redo</b> and an <b>offset lock</b> against the mouse."),
+        ("<b>Προεπισκόπηση</b> χωρίς κολλήματα, με σωστή χροιά φωνής και ρύθμιση καθυστέρησης ηχείων / ακουστικών.",
+         "Stutter-free <b>preview</b> with the correct voice pitch and a speaker / headphone delay setting."),
+        ("Η μεταγλώττιση μπορεί να είναι σχεδόν οποιοδήποτε αρχείο ήχου ή βίντεο (mp3, aac, ac3, dts, flac, wav, "
+         "opus, wma, mp4, mkv…) · βήμα 0.001 στην ταχύτητα.",
+         "The dub can be almost any audio or video file (mp3, aac, ac3, dts, flac, wav, opus, wma, mp4, mkv…) · "
+         "0.001 speed step."),
+    ]),
+    ("1.0", [
+        ("Η αρχική εφαρμογή για Windows, από τον <b>JimChr-R4GN4R</b>.",
+         "The original Windows application, by <b>JimChr-R4GN4R</b>."),
+    ]),
+]
+
+
+def changelog_html() -> str:
+    el = lang.code == "el"
+    out = [f"<h2>{'Τι νέο υπάρχει' if el else 'What' + chr(39) + 's new'}</h2>"]
+    for ver, items in CHANGELOG:
+        title = (("Επόμενη έκδοση" if el else "Next version") if ver == "next" else f"Synchron {ver}")
+        out.append(f"<h3>{title}</h3><ul>")
+        out += [f"<li style='margin-bottom:4px'>{a if el else b}</li>" for a, b in items]
+        out.append("</ul>")
+    return "".join(out)
+
+
+def _platform(html: str) -> str:
+    if IS_MAC:
+        return html
+    html = keys(html)
+    for a, b in (("AAC (Apple CoreAudio στο Mac, Windows Media Foundation στα Windows, ή FFmpeg), "
+                  "HE-AAC, HE-AAC v2, AAC-LD/ELD,",
+                  "AAC (Windows Media Foundation ή FFmpeg),"),
+                 ("AAC (Apple CoreAudio on Mac, Windows Media Foundation on Windows, or FFmpeg), "
+                  "HE-AAC, HE-AAC v2, AAC-LD/ELD,",
+                  "AAC (Windows Media Foundation or FFmpeg),"),
+                 ("(VideoToolbox)", "(NVENC / QSV / AMF)"),
+                 ("macOS (Apple Silicon)", "Windows"), ("για Mac", "για Windows"), ("for Mac", "for Windows"),
+                 ("Mac version", "Windows version"), ("Έκδοση για Mac", "Έκδοση για Windows"),
+                 ("μεταφορά για macOS", "μεταφορά")):
+        html = html.replace(a, b)
+    return html
+
+
+def keys_html() -> str:
+    el = lang.code == "el"
+    rows = "".join(f"<tr><td><b>{keys(k)}</b></td><td>{a if el else b}</td></tr>" for k, a, b in KEYS)
+    head = ("Συντομεύσεις πληκτρολογίου" if el else "Keyboard shortcuts")
+    return f"<h2>{head}</h2><table cellspacing='8'>{rows}</table>"
+
+
+def about_html() -> str:
+    import sys
+    el = lang.code == "el"
+    win = sys.platform.startswith("win")
+    system = ("Windows (64-bit)" if win else "macOS (Apple Silicon)")
+
+    def row(name, what, lic):
+        return (f"<tr><td style='padding:3px 14px 3px 0'><b>{name}</b></td>"
+                f"<td style='padding:3px 14px 3px 0'>{what}</td>"
+                f"<td style='padding:3px 0; color:#888'>{lic}</td></tr>")
+
+    if el:
+        parts = [
+            row("Python 3.14", "γλώσσα του προγράμματος", "PSF"),
+            row("Qt 6 / PySide6", "παράθυρα, προεπισκόπηση βίντεο", "LGPL v3"),
+            row("FFmpeg", "ανάγνωση, κωδικοποίηση και εξαγωγή ήχου / βίντεο", "GPL"),
+            row("NumPy · soundfile", "κυματομορφή και επεξεργασία ήχου", "BSD"),
+        ]
+        return f"""
+<table width='100%' cellspacing='0' cellpadding='0'><tr><td>
+<p style='font-size:22pt; font-weight:bold; margin:0'>Synchron</p>
+<p style='font-size:13pt; color:#666; margin:2px 0 0 0'>Συγχρονισμός μεταγλώττισης με βίντεο</p>
+<p style='color:#888; margin:6px 0 0 0'>Έκδοση {VERSION} · {system}</p>
+</td></tr></table>
+
+<p style='margin-top:16px'>Βάζει έναν ξεχωριστό ήχο μεταγλώττισης πάνω σε ένα βίντεο και τον ταιριάζει με
+ακρίβεια: <b>μετατόπιση</b>, <b>διόρθωση fps και ταχύτητας</b>, <b>κοψίματα</b> για παύσεις και μαύρες
+οθόνες. Στο τέλος φτιάχνει ένα νέο αρχείο με τη μεταγλώττιση — με τον ήχο <b>αντιγραμμένο αυτούσιο</b>
+όποτε γίνεται, ή <b>κωδικοποιημένο</b> στον codec που θέλεις. Το αρχικό βίντεο δεν αλλάζει ποτέ.</p>
+
+<h3 style='margin-top:18px'>Δημιουργοί</h3>
+<ul style='margin-top:4px'>
+<li><b>JimChr-R4GN4R</b> — δημιουργός του Synchron: η εφαρμογή και η «μηχανή» συγχρονισμού και
+εξαγωγής.</li>
+<li><b>fotis16961</b> — έκδοση για Mac και Windows με νέο περιβάλλον (ελληνικά / αγγλικά, timeline, κοψίματα,
+έργα, αναίρεση, επιλογή codec, 5.1 / 7.1).</li>
+</ul>
+
+<h3 style='margin-top:18px'>Περιέχει</h3>
+<table cellspacing='0' cellpadding='0'>{"".join(parts)}</table>
+<p style='color:#888; margin-top:14px'>Τι άλλαξε σε κάθε έκδοση: καρτέλα «Τι νέο υπάρχει».</p>
+"""
+    parts = [
+        row("Python 3.14", "programming language", "PSF"),
+        row("Qt 6 / PySide6", "windows, video preview", "LGPL v3"),
+        row("FFmpeg", "reading, encoding and exporting audio / video", "GPL"),
+        row("NumPy · soundfile", "waveform and audio processing", "BSD"),
+    ]
+    return f"""
+<table width='100%' cellspacing='0' cellpadding='0'><tr><td>
+<p style='font-size:22pt; font-weight:bold; margin:0'>Synchron</p>
+<p style='font-size:13pt; color:#666; margin:2px 0 0 0'>Dub-to-video synchronization</p>
+<p style='color:#888; margin:6px 0 0 0'>Version {VERSION} · {system}</p>
+</td></tr></table>
+
+<p style='margin-top:16px'>Puts a separate dub track on a video and lines it up precisely: <b>offset</b>,
+<b>fps and speed correction</b>, <b>cuts</b> for pauses and black screens. It then creates a new file with the
+dub — with the audio <b>copied untouched</b> whenever possible, or <b>encoded</b> to the codec you want. The
+original video is never changed.</p>
+
+<h3 style='margin-top:18px'>Credits</h3>
+<ul style='margin-top:4px'>
+<li><b>JimChr-R4GN4R</b> — creator of Synchron: the application and its sync and export engine.</li>
+<li><b>fotis16961</b> — Mac and Windows version with a new interface (Greek / English, timeline, cuts, projects,
+undo, codec choice, 5.1 / 7.1).</li>
+</ul>
+
+<h3 style='margin-top:18px'>Includes</h3>
+<table cellspacing='0' cellpadding='0'>{"".join(parts)}</table>
+<p style='color:#888; margin-top:14px'>What changed in each version: the “What's new” tab.</p>
+"""
+
+
+class HelpDialog(QDialog):
+    def __init__(self, parent=None, tab: int = 0):
+        super().__init__(parent)
+        el = lang.code == "el"
+        self.setWindowTitle("Βοήθεια — Synchron" if el else "Help — Synchron")
+        self.resize(680, 640)
+        tabs = QTabWidget()
+        for title, html in ((("Οδηγός" if el else "Guide"), GUIDE_EL if el else GUIDE_EN),
+                            (("Συντομεύσεις" if el else "Shortcuts"), keys_html()),
+                            (("Σχετικά" if el else "About"), about_html()),
+                            (("Τι νέο υπάρχει" if el else "What's new"), changelog_html())):
+            b = QTextBrowser()
+            b.setOpenExternalLinks(True)
+            b.setHtml(html if title in ("Σχετικά", "About") else _platform(html))
+            tabs.addTab(b, title)
+        tabs.setCurrentIndex(tab)
+        box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        box.rejected.connect(self.reject)
+        box.button(QDialogButtonBox.StandardButton.Close).setText("Κλείσιμο" if el else "Close")
+        lay = QVBoxLayout(self)
+        lay.addWidget(tabs)
+        lay.addWidget(box)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)

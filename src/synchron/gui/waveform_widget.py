@@ -18,6 +18,9 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QPushButton, QScrollBar, QVBoxLayout, QWidget,
 )
 
+from synchron.gui import hdwave
+from synchron.i18n import ui_text
+
 _VIDEO_COLOR = QColor(120, 200, 130)   # green-ish reference
 _DUB_COLOR   = QColor(90, 170, 250)    # blue dub
 _BG          = QColor(28, 30, 36)
@@ -44,6 +47,7 @@ class WaveformCanvas(QWidget):
         self._video_dur: float = 0.0
         self._dub_peaks: np.ndarray = np.zeros(0, dtype=np.float32)
         self._dub_dur: float = 0.0
+        self._hd: dict = {}            # full-resolution data per lane ("video" / "dub"), see hdwave
 
         self._offset_ms: float = 0.0
         self._tempo: float = 1.0
@@ -70,6 +74,18 @@ class WaveformCanvas(QWidget):
     def clear_video_waveform(self) -> None:
         self._video_peaks = np.zeros(0, dtype=np.float32)
         self._video_dur = 0.0
+        self._hd.pop("video", None)
+        self.update()
+
+    def clear_dub_waveform(self) -> None:
+        self._dub_peaks = np.zeros(0, dtype=np.float32)
+        self._dub_dur = 0.0
+        self._hd.pop("dub", None)
+        self.update()
+
+    def set_detail(self, lane: str, hd) -> None:
+        """Full-resolution data (``hdwave.HD``) for "video" or "dub": sharp drawing at every zoom."""
+        self._hd[lane] = hd
         self.update()
 
     def set_offset(self, offset_ms: float) -> None:
@@ -152,14 +168,14 @@ class WaveformCanvas(QWidget):
 
         # labels
         p.setPen(QColor(150, 200, 160))
-        p.drawText(6, 14, "VIDEO (reference)" if self._video_dur else "VIDEO (no audio)")
+        p.drawText(6, 14, ui_text("VIDEO (reference)") if self._video_dur else ui_text("VIDEO (no audio)"))
         p.setPen(QColor(140, 180, 240))
-        dub_label = "DUB"
+        dub_label = ui_text("DUB")
         if abs(self._tempo - 1.0) > 1e-6:
             # End drift: how far fps/stretch moves the dub's tail vs un-conformed.
             drift = self._dub_dur * (1.0 / self._tempo - 1.0) if self._dub_dur else 0.0
-            dub_label = (f"DUB   (tempo {self._tempo:.4f}×   "
-                         f"end drift {drift:+.2f}s)")
+            dub_label = (f"{ui_text('DUB')}   ({ui_text('tempo')} {self._tempo:.4f}×   "
+                         f"{ui_text('end drift')} {drift:+.2f}s)")
         p.drawText(6, int(lane_h) + 14, dub_label)
 
         # offset marker
@@ -209,18 +225,8 @@ class WaveformCanvas(QWidget):
     def _paint_lane(self, p: QPainter, peaks: np.ndarray, dur: float, w: int,
                     mid: float, lane_h: float, color: QColor, *,
                     offset_s: float, tempo: float) -> None:
-        if not peaks.size or dur <= 0:
-            return
-        amp_scale = (lane_h / 2) * 0.9
-        n = peaks.size
-        p.setPen(QPen(color, 1))
-        for x in range(w):
-            t = self._x_to_sec(x)
-            src = (t - offset_s) * tempo
-            if src < 0 or src > dur:
-                continue
-            amp = peaks[min(int(src / dur * n), n - 1)]
-            p.drawLine(x, int(mid - amp * amp_scale), x, int(mid + amp * amp_scale))
+        # real per-pixel maximum, antialiased (no aliasing when zoomed out, no steps when zoomed in)
+        hdwave.paint_lane(self, p, peaks, dur, w, mid, lane_h, color, offset_s=offset_s, tempo=tempo)
 
     # -- interaction ---------------------------------------------------------
     def wheelEvent(self, e: QWheelEvent) -> None:  # noqa: N802
@@ -277,14 +283,14 @@ class WaveformWidget(QWidget):
         self.scroll.setRange(0, 0)
 
         # -- mute buttons (one per lane) ------------------------------------
-        self._btn_video_mute = QPushButton("🔇 Video")
+        self._btn_video_mute = QPushButton("🔇 " + ui_text("Video"))
         self._btn_video_mute.setCheckable(True)
         self._btn_video_mute.setChecked(True)           # video muted by default
-        self._btn_video_mute.setToolTip("Toggle video audio on/off")
-        self._btn_dub_mute = QPushButton("🔊 Dub")
+        self._btn_video_mute.setToolTip(ui_text("Toggle video audio on/off"))
+        self._btn_dub_mute = QPushButton("🔊 " + ui_text("Dub"))
         self._btn_dub_mute.setCheckable(True)
         self._btn_dub_mute.setChecked(False)            # dub audible by default
-        self._btn_dub_mute.setToolTip("Toggle dub audio on/off")
+        self._btn_dub_mute.setToolTip(ui_text("Toggle dub audio on/off"))
         self._update_mute_style(self._btn_video_mute, True)
         self._update_mute_style(self._btn_dub_mute, False)
         self._btn_video_mute.toggled.connect(self._on_video_mute)
@@ -295,7 +301,7 @@ class WaveformWidget(QWidget):
         self._zoom_label.setMinimumWidth(48)
         zoom_out = QPushButton("−")
         zoom_in  = QPushButton("+")
-        zoom_reset = QPushButton("Reset")
+        zoom_reset = QPushButton(ui_text("Reset"))
         for b in (zoom_out, zoom_in):
             b.setMaximumWidth(28)
         zoom_out.clicked.connect(lambda: self.canvas.set_zoom(self.canvas.zoom() / _ZOOM_STEP))
@@ -306,7 +312,7 @@ class WaveformWidget(QWidget):
         bar.addWidget(self._btn_video_mute)
         bar.addWidget(self._btn_dub_mute)
         bar.addSpacing(16)
-        bar.addWidget(QLabel("Zoom:"))
+        bar.addWidget(QLabel(ui_text("Zoom:")))
         bar.addWidget(zoom_out)
         bar.addWidget(zoom_in)
         bar.addWidget(self._zoom_label)
@@ -326,18 +332,17 @@ class WaveformWidget(QWidget):
     # -- mute helpers --------------------------------------------------------
     @staticmethod
     def _update_mute_style(btn: QPushButton, muted: bool) -> None:
-        btn.setText(f"🔇 {'Video' if 'Video' in btn.text() or 'Dub' not in btn.text() else 'Dub'}"
-                    if muted else
-                    f"🔊 {'Video' if 'Video' in btn.text() or 'Dub' not in btn.text() else 'Dub'}")
+        name = btn.text()[2:]                      # the text after the speaker icon
+        btn.setText(("🔇 " if muted else "🔊 ") + name)
         btn.setStyleSheet("color: #888;" if muted else "")
 
     def _on_video_mute(self, muted: bool) -> None:
-        self._btn_video_mute.setText("🔇 Video" if muted else "🔊 Video")
+        self._btn_video_mute.setText(("🔇 " if muted else "🔊 ") + ui_text("Video"))
         self._btn_video_mute.setStyleSheet("color: #888;" if muted else "")
         self.videoMuted.emit(muted)
 
     def _on_dub_mute(self, muted: bool) -> None:
-        self._btn_dub_mute.setText("🔇 Dub" if muted else "🔊 Dub")
+        self._btn_dub_mute.setText(("🔇 " if muted else "🔊 ") + ui_text("Dub"))
         self._btn_dub_mute.setStyleSheet("color: #888;" if muted else "")
         self.dubMuted.emit(muted)
 
@@ -354,6 +359,13 @@ class WaveformWidget(QWidget):
 
     def clear_video_waveform(self) -> None:
         self.canvas.clear_video_waveform()
+
+    def clear_dub_waveform(self) -> None:
+        self.canvas.clear_dub_waveform()
+        self._sync_scrollbar()
+
+    def set_detail(self, lane: str, hd) -> None:
+        self.canvas.set_detail(lane, hd)
 
     def set_offset(self, offset_ms: float) -> None:
         self.canvas.set_offset(offset_ms)

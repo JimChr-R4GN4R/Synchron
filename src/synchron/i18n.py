@@ -1,0 +1,381 @@
+"""Greek / English texts of the app."""
+from __future__ import annotations
+
+import sys
+
+from PySide6.QtCore import QLocale, QObject, QSettings, Signal
+
+IS_MAC = sys.platform == "darwin"
+IS_WIN = sys.platform.startswith("win")
+
+LANGS = {"el": "Ελληνικά", "en": "English"}
+
+T: dict[str, tuple[str, str]] = {
+    # app / window
+    "app.title": ("Synchron — Συγχρονισμός μεταγλώττισης", "Synchron — Video / Voice Sync"),
+    "untitled": ("Χωρίς τίτλο", "Untitled"),
+
+    # menus
+    "menu.file": ("Αρχείο", "File"),
+    "menu.edit": ("Επεξεργασία", "Edit"),
+    "act.undo": ("Αναίρεση", "Undo"),
+    "act.undo.tip": ("Αναίρεση της τελευταίας αλλαγής", "Undo the last change"),
+    "act.redo": ("Επανάληψη", "Redo"),
+    "act.redo.tip": ("Επανάληψη της αλλαγής που αναιρέθηκε", "Redo the undone change"),
+    "status.undo": ("Αναίρεση", "Undo"),
+    "status.preview_prep": ("Προετοιμασία ήχου προεπισκόπησης…", "Preparing preview audio…"),
+    "status.preview_ready": ("Ο ήχος προεπισκόπησης είναι έτοιμος.", "Preview audio is ready."),
+    "status.redo": ("Επανάληψη", "Redo"),
+    "menu.view": ("Προβολή", "View"),
+    "menu.help": ("Βοήθεια", "Help"),
+    "menu.recent": ("Πρόσφατα έργα", "Recent projects"),
+    "menu.recent.clear": ("Καθαρισμός λίστας", "Clear list"),
+    "menu.recent.none": ("(κανένα)", "(none)"),
+    "menu.language": ("Γλώσσα", "Language"),
+    "menu.expand_all": ("Άνοιγμα όλων των ενοτήτων", "Expand all sections"),
+    "menu.collapse_all": ("Κλείσιμο όλων των ενοτήτων", "Collapse all sections"),
+    "menu.preset_save": ("Αποθήκευση ρυθμίσεων ως πρότυπο…", "Save settings as preset…"),
+    "menu.preset_load": ("Φόρτωση προτύπου ρυθμίσεων…", "Load settings preset…"),
+    "menu.save_as": ("Αποθήκευση ως…", "Save as…"),
+    "menu.about": ("Σχετικά με το Synchron", "About Synchron"),
+    "menu.whatsnew": ("Τι νέο υπάρχει", "What's new"),
+
+    # actions / toolbar
+    "act.new": ("Νέο", "New"),
+    "act.new.tip": ("Νέο έργο", "New project"),
+    "act.open": ("Άνοιγμα", "Open"),
+    "act.open.tip": ("Άνοιγμα αποθηκευμένου έργου", "Open a saved project"),
+    "act.save": ("Αποθήκευση", "Save"),
+    "act.save.tip": ("Αποθήκευση έργου για να συνεχίσεις αργότερα", "Save the project to continue later"),
+    "act.video": ("Βίντεο", "Video"),
+    "act.video.tip": ("Επιλογή βίντεο", "Choose the video"),
+    "act.dub": ("Μεταγλώττιση", "Dub"),
+    "act.dub.tip": ("Επιλογή ήχου μεταγλώττισης (αρχείο ήχου ή βίντεο)", "Choose the dub audio (audio or video file)"),
+    "act.export": ("Εξαγωγή…", "Export…"),
+    "act.export.tip": ("Δημιουργία νέου αρχείου με τη μεταγλώττιση", "Create a new file with the dub"),
+    "act.help": ("Βοήθεια", "Help"),
+
+    # welcome page
+    "welcome.title": ("Ξεκίνα σέρνοντας εδώ τα αρχεία σου", "Start by dragging your files here"),
+    "welcome.sub": ("Ένα βίντεο και τον ήχο της μεταγλώττισης — ή διάλεξέ τα με τα κουμπιά.",
+                    "A video and the dub audio — or pick them with the buttons."),
+    "welcome.pick_video": ("Επιλογή βίντεο…", "Choose video…"),
+    "welcome.pick_dub": ("Επιλογή μεταγλώττισης…", "Choose dub…"),
+    "welcome.open_project": ("Άνοιγμα έργου…", "Open project…"),
+    "welcome.recent": ("Πρόσφατα έργα", "Recent projects"),
+
+    # sections
+    "sec.files": ("1 · Αρχεία", "1 · Files"),
+    "sec.offset": ("2 · Μετατόπιση (offset)", "2 · Offset"),
+    "sec.speed": ("3 · Ταχύτητα / fps", "3 · Speed / fps"),
+    "sec.cuts": ("4 · Κοψίματα (παύσεις)", "4 · Cuts (pauses)"),
+    "sec.export": ("5 · Εξαγωγή", "5 · Export"),
+    "sec.summary": ("Σύνοψη", "Summary"),
+    "sec.advanced": ("Προχωρημένα", "Advanced"),
+    "sec.stretch": ("Χειροκίνητη ρύθμιση ταχύτητας", "Manual speed adjustment"),
+
+    # files
+    "files.video": ("Βίντεο", "Video"),
+    "files.dub": ("Μεταγλώττιση", "Dub"),
+    "files.none": ("Δεν έχει επιλεγεί", "Not chosen"),
+    "files.choose": ("Επιλογή…", "Choose…"),
+    "files.change": ("Αλλαγή…", "Change…"),
+    "files.drop_hint": ("Μπορείς και να σύρεις αρχεία πάνω στο παράθυρο.", "You can also drag files onto the window."),
+    "files.channels": ("{n} κανάλια", "{n} ch"),
+    "files.no_audio": ("χωρίς ήχο", "no audio"),
+    "files.loading": ("Φόρτωση κυματομορφής…", "Loading waveform…"),
+
+    # offset
+    "off.label": ("Μετατόπιση", "Offset"),
+    "off.frames": ("= {f} καρέ στα {fps} fps", "= {f} frames @ {fps} fps"),
+    "off.hint": ("Θετικό: η μεταγλώττιση ξεκινά αργότερα · Αρνητικό: νωρίτερα.\n"
+                 "Μπορείς και να σύρεις την κάτω κυματομορφή (μεταγλώττιση) με το ποντίκι.",
+                 "Positive: the dub starts later · Negative: earlier.\n"
+                 "You can also drag the lower (dub) waveform with the mouse."),
+    "wf.tip": ("Κλικ: πήγαινε εκεί (Space για αναπαραγωγή από εκεί)\n"
+               "Σύρσιμο πάνω (βίντεο): κύλιση στον χρόνο\n"
+               "Σύρσιμο κάτω (μεταγλώττιση): αλλαγή μετατόπισης\n"
+               "Ροδέλα: ζουμ · Shift + ροδέλα ή οριζόντια κύλιση: αριστερά / δεξιά\n"
+               "Επαναφορά ζουμ: κουμπί «Επαναφορά» κάτω από την κυματομορφή",
+               "Click: go there (Space plays from there)\n"
+               "Drag top (video): scrub through time\n"
+               "Drag bottom (dub): change the offset\n"
+               "Wheel: zoom · Shift + wheel or sideways scroll: left / right\n"
+               "Reset zoom: the “Reset” button under the waveform"),
+    "off.frame_back": ("−1 καρέ", "−1 frame"),
+    "off.frame_fwd": ("+1 καρέ", "+1 frame"),
+    "off.reset": ("Μηδενισμός", "Reset"),
+    "sec.preview": ("Προεπισκόπηση", "Preview"),
+    "pv.latency": ("Καθυστέρηση ηχείων / ακουστικών", "Speaker / headphone delay"),
+    "pv.latency.hint": ("Αν στην προεπισκόπηση ο ήχος ακούγεται λίγο μετά την εικόνα (συνήθως με Bluetooth / "
+                        "AirPods: 150–250 ms), γράψε εδώ πόση είναι η καθυστέρηση. Επηρεάζει ΜΟΝΟ την "
+                        "προεπισκόπηση — όχι την εξαγωγή.",
+                        "If in the preview the sound is heard a little after the picture (usually with Bluetooth / "
+                        "AirPods: 150–250 ms), enter the delay here. It affects ONLY the preview — not the export."),
+    "off.lock": ("🔓  Κλείδωμα με ποντίκι", "🔓  Lock against mouse"),
+    "off.locked": ("🔒  Κλειδωμένο", "🔒  Locked"),
+    "off.lock.tip": ("Όταν είναι κλειδωμένο, το σύρσιμο στην κυματομορφή δεν αλλάζει τη μετατόπιση\n"
+                     "(μόνο μετακινεί τη θέση αναπαραγωγής). Κουμπιά και πλήκτρα δουλεύουν κανονικά. Πλήκτρο: L",
+                     "When locked, dragging the waveform does not change the offset\n"
+                     "(it only moves the playhead). Buttons and keys still work. Key: L"),
+
+    # speed
+    "fps.enable": ("Διόρθωση διαφοράς fps", "Correct an fps difference"),
+    "fps.hint": ("Χρειάζεται όταν ο συγχρονισμός είναι σωστός στην αρχή αλλά «φεύγει» σιγά σιγά.",
+                 "Needed when sync is right at the start but drifts more and more."),
+    "fps.audio": ("Η μεταγλώττιση φτιάχτηκε για", "Dub was made for"),
+    "fps.video": ("Το βίντεο είναι", "Video is"),
+    "fps.preset_pal": ("25 → 23.976", "25 → 23.976"),
+    "fps.preset_rev": ("23.976 → 25", "23.976 → 25"),
+    "fps.suggest": ("Η μεταγλώττιση είναι {pct:+.1f}% σε διάρκεια σε σχέση με το βίντεο — "
+                    "μάλλον φτιάχτηκε για {a} fps ενώ το βίντεο είναι {v} fps.",
+                    "The dub is {pct:+.1f}% in length compared to the video — "
+                    "it was probably made for {a} fps while the video is {v} fps."),
+    "fps.apply": ("Εφαρμογή", "Apply"),
+    "str.enable": ("Χειροκίνητη αλλαγή ταχύτητας", "Manual speed change"),
+    "str.factor": ("Συντελεστής", "Factor"),
+    "str.pitch": ("Διατήρηση χροιάς φωνής", "Preserve voice pitch"),
+    "str.hint": (">1 = πιο γρήγορα / πιο σύντομα · <1 = πιο αργά / πιο μακριά. Βήμα 0.001.",
+                 ">1 = faster / shorter · <1 = slower / longer. Step 0.001."),
+
+    # summary
+    "sum.tempo": ("Ταχύτητα μεταγλώττισης", "Dub speed"),
+    "sum.offset": ("Μετατόπιση", "Offset"),
+    "sum.drift": ("Διόρθωση στο τέλος", "Correction at the end"),
+    "sum.audio": ("Ήχος μεταγλώττισης", "Dub audio"),
+    "sum.unchanged": ("αμετάβλητη", "unchanged"),
+    "sum.none": ("—", "—"),
+
+    # export
+    "exp.container": ("Μορφή αρχείου", "File format"),
+    "exp.mp4": ("MP4 — παίζει παντού", "MP4 — plays everywhere"),
+    "exp.mkv": ("MKV — δέχεται κάθε ήχο", "MKV — takes any audio"),
+    "exp.codec": ("Ήχος", "Audio"),
+    "exp.auto": ("Ίδιος με τη μεταγλώττιση (αυτόματα)", "Same as dub (auto)"),
+    "exp.copy": ("Αντιγραφή αν αλλάζει μόνο η μετατόπιση", "Copy if only the offset changes"),
+    "exp.copy.hint": ("Ο ήχος δεν ξαναγράφεται — όπως το delay στο MKVToolNix.",
+                      "The audio is not re-encoded — like a delay in MKVToolNix."),
+    "exp.copy.tip": ("Ο ήχος αντιγράφεται αυτούσιος και απλώς μετατοπίζεται (όπως το delay στο MKVToolNix).\n"
+                     "Ο codec που επέλεξες χρησιμοποιείται μόνο όταν αλλάζει η ταχύτητα.",
+                     "The audio is copied untouched and just shifted (like MKVToolNix delay).\n"
+                     "The chosen codec is used only when the speed changes."),
+    "exp.keep": ("Κράτα και τον αρχικό ήχο ως 2ο κανάλι", "Keep the original audio as a 2nd track"),
+    "exp.bitrate": ("Bitrate ήχου", "Audio bitrate"),
+    "exp.bitrate.tip": ("Χρησιμοποιείται όταν κωδικοποιείται σε συγκεκριμένο codec.",
+                        "Used when encoding to a specific codec."),
+    "exp.transcode": ("Επανακωδικοποίηση βίντεο (αργό)", "Re-encode video (slow)"),
+    "exp.transcode.tip": ("Κανονικά το βίντεο αντιγράφεται χωρίς απώλεια. Ενεργοποίησέ το μόνο αν το χρειάζεσαι.",
+                          "Normally the video is copied losslessly. Turn on only if you need it."),
+    "exp.hwaccel": ("Επιτάχυνση υλικού", "Hardware acceleration"),
+    "exp.quality": ("Ποιότητα βίντεο (CRF)", "Video quality (CRF)"),
+    "exp.quality.tip": ("Μικρότερο = καλύτερη ποιότητα, μεγαλύτερο αρχείο. 18–23 είναι καλές τιμές.",
+                        "Lower = better quality, bigger file. 18–23 are good values."),
+    "exp.button": ("Εξαγωγή…", "Export…"),
+
+    # dub handling descriptions
+    "how.copy": ("αντιγραφή χωρίς επανακωδικοποίηση, μετατοπισμένος {ms:+.0f} ms",
+                 "copied without re-encoding, shifted {ms:+.0f} ms"),
+    "how.encode": ("κωδικοποίηση σε {codec}{br}", "encoded to {codec}{br}"),
+    "how.because_speed": ("επειδή αλλάζει η ταχύτητα", "because the speed changes"),
+    "how.because_container": ("επειδή το {c} δεν τον δέχεται ως έχει", "because {c} does not take it as is"),
+    "how.because_unknown": ("άγνωστος codec μεταγλώττισης", "unknown dub codec"),
+    "how.lossless": (" (χωρίς απώλειες)", " (lossless)"),
+    "how.apple_br": (" (η Apple διαλέγει το κοντινότερο επιτρεπτό bitrate)", " (Apple picks the nearest allowed bitrate)"),
+    "how.need_dub": ("Διάλεξε μεταγλώττιση για να δεις τι θα γίνει.", "Choose a dub to see what will happen."),
+    "warn.no_mp4": ("Ο {c} δεν μπαίνει σε MP4 — διάλεξε MKV.", "{c} cannot go in MP4 — choose MKV."),
+    "warn.video_mp4": ("Το βίντεο ({v}) δεν μπαίνει σε MP4 όπως είναι. Διάλεξε MKV ή άναψε «Επανακωδικοποίηση βίντεο (αργό)».",
+                       "The video ({v}) can't go into MP4 as it is. Choose MKV or turn on “Re-encode video (slow)”."),
+    "done.video_fallback": ("\n\nΣημείωση: η κάρτα γραφικών ({hw}) δεν μπόρεσε να κωδικοποιήσει το βίντεο, οπότε "
+                            "έγινε με τον επεξεργαστή (πιο αργά, ίδια ποιότητα).",
+                            "\n\nNote: the graphics card ({hw}) could not encode the video, so the processor "
+                            "was used instead (slower, same quality)."),
+    "warn.downmix": ("Ο {c} φτάνει ως {max} — ο ήχος {src} θα γίνει {max} (downmix). Για όλα τα κανάλια: {alt}.",
+                     "{c} goes up to {max} — the {src} audio will become {max} (downmix). To keep every channel: {alt}."),
+    "warn.exp_mp4": ("Ο {c} σε MP4 παίζει σε λίγα προγράμματα — προτείνεται MKV.",
+                     "{c} in MP4 plays in few players — MKV recommended."),
+
+
+    # cuts
+    "cut.hint": ("Αν το βίντεο έχει παύσεις / μαύρες οθόνες που δεν υπάρχουν στη μεταγλώττιση, κόψε τη "
+                 "μεταγλώττιση εκεί και βάλε κενό ίσο με την παύση — το υπόλοιπο μετακινείται στο σωστό σημείο. "
+                 "Αρνητικό κενό = αφαιρεί ήχο από τη μεταγλώττιση.",
+                 "If the video has pauses / black screens that the dub does not have, cut the dub there and insert "
+                 "a gap as long as the pause — the rest moves to the right place. A negative gap removes dub audio."),
+    "cut.here": ("✂  Κόψιμο εδώ", "✂  Cut here"),
+    "cut.here.tip": ("Κόβει τη μεταγλώττιση στη θέση αναπαραγωγής (πλήκτρο C)",
+                     "Cuts the dub at the playhead (key C)"),
+    "cut.detect": ("🔍  Εντοπισμός μαύρων οθονών", "🔍  Find black screens"),
+    "cut.detect.tip": ("Βρίσκει τις μαύρες οθόνες του βίντεο και προτείνει κοψίματα",
+                       "Finds the black screens in the video and suggests cuts"),
+    "cut.detecting": ("Αναζήτηση μαύρων οθονών… {p}%", "Looking for black screens… {p}%"),
+    "cut.cancel": ("Ακύρωση", "Cancel"),
+    "cut.found": ("Βρέθηκαν {n} μαύρες οθόνες. Τσέκαρε όσες θέλεις και πάτα «Προσθήκη».",
+                  "Found {n} black screens. Tick the ones you want and press “Add”."),
+    "cut.found_none": ("Δεν βρέθηκαν μαύρες οθόνες στη μέση του βίντεο.", "No black screens found inside the video."),
+    "cut.black_item": ("■  {a} – {b}   ({d:.1f} s)", "■  {a} – {b}   ({d:.1f} s)"),
+    "cut.add_selected": ("Προσθήκη ως κοψίματα", "Add as cuts"),
+    "cut.none": ("Δεν υπάρχουν κοψίματα.", "No cuts yet."),
+    "cut.gap": ("Κενό", "Gap"),
+    "cut.goto": ("Μετάβαση σε αυτό το σημείο", "Go to this point"),
+    "cut.delete": ("Διαγραφή κοψίματος", "Delete cut"),
+    "cut.clear": ("Διαγραφή όλων", "Delete all"),
+    "cut.drag_hint": ("Συμβουλή: {mod} + σύρσιμο στην κάτω κυματομορφή, μετά από ένα κόψιμο, αλλάζει το κενό του.",
+                      "Tip: {mod} + drag on the lower waveform after a cut changes its gap."),
+    "cut.need_video": ("Διάλεξε πρώτα βίντεο.", "Choose a video first."),
+    "cut.need_dub": ("Διάλεξε πρώτα μεταγλώττιση.", "Choose a dub first."),
+    "cut.exists": ("Υπάρχει ήδη κόψιμο σε αυτό το σημείο.", "There is already a cut at this point."),
+    "sum.cuts": ("Κοψίματα", "Cuts"),
+    "sum.cuts_val": ("{n} · σύνολο {t:+.2f} s", "{n} · total {t:+.2f} s"),
+    "how.because_cuts": ("λόγω κοψιμάτων", "because of the cuts"),
+
+    # status / messages
+    "status.ready": ("Έτοιμο. Διάλεξε βίντεο και μεταγλώττιση.", "Ready. Choose a video and a dub."),
+    "status.exporting": ("Εξαγωγή… {p}%", "Exporting… {p}%"),
+    "status.exported": ("Εξήχθη: {name}", "Exported: {name}"),
+    "status.saved": ("Το έργο αποθηκεύτηκε: {name}", "Project saved: {name}"),
+    "status.loaded": ("Άνοιξε το έργο: {name}", "Opened project: {name}"),
+    "status.resumed": ("Συνέχεια από εκεί που είχες μείνει.", "Continued where you left off."),
+    "dlg.open_video": ("Επιλογή βίντεο", "Choose video"),
+    "dlg.open_dub": ("Επιλογή μεταγλώττισης", "Choose dub"),
+    "dlg.filter_video": ("Βίντεο", "Video"),
+    "dlg.filter_dub": ("Ήχος ή βίντεο", "Audio or video"),
+    "dlg.filter_all": ("Όλα τα αρχεία", "All files"),
+    "dlg.filter_project": ("Έργο Synchron", "Synchron project"),
+    "dlg.filter_preset": ("Πρότυπο ρυθμίσεων Synchron", "Synchron settings preset"),
+    "dlg.export_title": ("Αποθήκευση νέου αρχείου", "Save the new file"),
+    "dlg.export_suffix": ("μεταγλώττιση", "dub"),
+    "err.title": ("Κάτι πήγε στραβά", "Something went wrong"),
+    "err.probe": ("Δεν μπόρεσα να διαβάσω το αρχείο:\n{file}\n\n{err}", "Could not read the file:\n{file}\n\n{err}"),
+    "err.need_both": ("Διάλεξε πρώτα βίντεο και μεταγλώττιση.", "Choose a video and a dub first."),
+    "ask.quit_export.title": ("Η εξαγωγή δεν έχει τελειώσει", "The export hasn't finished"),
+    "ask.quit_export.text": ("Αν κλείσεις τώρα, η εξαγωγή σταματά και το μισό αρχείο σβήνεται.\n\n{name}",
+                             "If you close now the export stops and the unfinished file is deleted.\n\n{name}"),
+    "ask.quit_export.stop": ("Διακοπή και κλείσιμο", "Stop and close"),
+    "ask.quit_export.wait": ("Συνέχεια εξαγωγής", "Keep exporting"),
+    "cut.clipped": ("Αφαιρεί λιγότερο από όσο ζητάς: σταματά στο επόμενο κόψιμο / στο τέλος της μεταγλώττισης.",
+                    "Removes less than asked: it stops at the next cut / the end of the dub."),
+    "err.export": ("Η εξαγωγή απέτυχε:\n\n{err}", "Export failed:\n\n{err}"),
+    "err.ffmpeg": ("Δεν βρέθηκε το FFmpeg.", "FFmpeg was not found."),
+    "done.title": ("Έτοιμο!", "Done!"),
+    "done.text": ("Το νέο αρχείο δημιουργήθηκε:\n{path}", "The new file was created:\n{path}"),
+    "done.fallback": ("\n\nΣημείωση: ο encoder «{a}» δεν δέχτηκε αυτόν τον ήχο, οπότε χρησιμοποιήθηκε αυτόματα "
+                      "ο «{b}» στα {br}.",
+                      "\n\nNote: the “{a}” encoder did not accept this audio, so “{b}” at {br} was used "
+                      "automatically."),
+    "done.reveal": ("Εμφάνιση στο Finder", "Show in Finder"),
+    "done.reveal.win": ("Εμφάνιση στην Εξερεύνηση", "Show in Explorer"),
+    "done.reveal.other": ("Άνοιγμα φακέλου", "Open folder"),
+    "done.play": ("Άνοιγμα", "Open"),
+    "done.ok": ("OK", "OK"),
+    "ask.save.title": ("Αποθήκευση αλλαγών;", "Save changes?"),
+    "ask.save.text": ("Θέλεις να αποθηκεύσεις το έργο «{name}» πριν συνεχίσεις;",
+                      "Do you want to save the project “{name}” before continuing?"),
+    "ask.save.yes": ("Αποθήκευση", "Save"),
+    "ask.save.no": ("Χωρίς αποθήκευση", "Don't save"),
+    "ask.save.cancel": ("Άκυρο", "Cancel"),
+    "ask.resume.title": ("Συνέχεια;", "Continue?"),
+    "ask.resume.text": ("Θέλεις να συνεχίσεις από εκεί που έμεινες την προηγούμενη φορά;\n\n{detail}",
+                        "Do you want to continue where you left off last time?\n\n{detail}"),
+    "ask.resume.yes": ("Συνέχεια", "Continue"),
+    "ask.resume.no": ("Νέο έργο", "New project"),
+    "ask.drop.title": ("Πού να μπει αυτό το αρχείο;", "Where should this file go?"),
+    "ask.drop.text": ("«{name}»", "“{name}”"),
+    "ask.drop.video": ("Ως βίντεο", "As video"),
+    "ask.drop.dub": ("Ως μεταγλώττιση", "As dub"),
+    "ask.missing.title": ("Δεν βρέθηκε αρχείο", "File not found"),
+    "ask.missing.text": ("Δεν βρέθηκε το αρχείο:\n{path}\n\nΘέλεις να το εντοπίσεις;",
+                         "The file was not found:\n{path}\n\nDo you want to locate it?"),
+    "ask.missing.locate": ("Εντοπισμός…", "Locate…"),
+    "ask.missing.skip": ("Παράλειψη", "Skip"),
+    "lang.restart": ("", ""),
+
+    # player / waveform (reused widgets)
+    "wf.video_ref": ("ΒΙΝΤΕΟ (αναφορά)", "VIDEO (reference)"),
+}
+
+
+class _Lang(QObject):
+    changed = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        default = "el" if QLocale.system().language() == QLocale.Language.Greek else "en"
+        self.code = str(QSettings("Synchron", "Synchron").value("language", default))
+        if self.code not in LANGS:
+            self.code = default
+
+    def set(self, code: str) -> None:
+        if code in LANGS and code != self.code:
+            self.code = code
+            QSettings("Synchron", "Synchron").setValue("language", code)
+            self.changed.emit(code)
+
+
+lang = _Lang()
+
+
+def tr(key: str, **kw) -> str:
+    pair = T.get(key)
+    if pair is None:
+        return key
+    s = pair[0] if lang.code == "el" else pair[1]
+    return s.format(**kw) if kw else s
+
+
+def keys(text: str) -> str:
+    """Show Mac key symbols on the Mac, Ctrl/Shift elsewhere."""
+    if IS_MAC:
+        return text
+    return text.replace("⌘", "Ctrl+").replace("⇧", "Shift+")
+
+
+# --- texts of the preview player and waveform widgets (synchron.gui) ---------------------------
+# Written in English in those widgets and passed through ui_text(); the classic UI stays English.
+UI_EL = {
+    "VIDEO (reference)": "ΒΙΝΤΕΟ (αναφορά)",
+    "VIDEO (no audio)": "ΒΙΝΤΕΟ (χωρίς ήχο)",
+    "DUB": "ΜΕΤΑΓΛΩΤΤΙΣΗ",
+    "tempo": "ταχύτητα",
+    "end drift": "διόρθωση στο τέλος",
+    "Zoom:": "Ζουμ:",
+    "Reset": "Επαναφορά",
+    "Toggle video audio on/off": "Ήχος βίντεο ναι/όχι στην προεπισκόπηση",
+    "Toggle dub audio on/off": "Ήχος μεταγλώττισης ναι/όχι στην προεπισκόπηση",
+    "Video": "Βίντεο",
+    "Dub": "Μεταγλ.",
+    "Play": "▶  Αναπαραγωγή",
+    "Pause": "⏸  Παύση",
+    "Preview tempo is applied without pitch correction — export preserves pitch.":
+        "Στην προεπισκόπηση η ταχύτητα αλλάζει χωρίς διόρθωση τόνου — η εξαγωγή διατηρεί τον τόνο.",
+}
+_ui_lang = {"code": None}      # None = follow ``lang``; "en" = always English (classic UI)
+
+
+def use_english_widgets() -> None:
+    """Keep the shared widgets in English (the classic UI is English-only)."""
+    _ui_lang["code"] = "en"
+
+
+def ui_text(text: str) -> str:
+    code = _ui_lang["code"] or lang.code
+    return UI_EL.get(text, text) if code == "el" else text
+
+
+def relabel(root) -> None:
+    """Re-translate the texts of already-built player / waveform widgets after a language change."""
+    from PySide6.QtWidgets import QAbstractButton, QLabel, QWidget
+    reverse = {}
+    for en, el in UI_EL.items():
+        reverse[en] = en
+        reverse[el] = en
+    for w in [root] + root.findChildren(QWidget):
+        if isinstance(w, (QAbstractButton, QLabel)):
+            t = w.text()
+            icon = t[:2] if t[:2] in ("🔇 ", "🔊 ") else ""
+            core = t[len(icon):]
+            if core in reverse:
+                w.setText(icon + ui_text(reverse[core]))
+        tip = w.toolTip()
+        if tip in reverse:
+            w.setToolTip(ui_text(reverse[tip]))
+        w.update()
