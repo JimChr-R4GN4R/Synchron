@@ -47,6 +47,11 @@ def extract_peaks(tools: FFTools, audio_path: str, *, sample_rate: int = 8000,
 
 # --- time-stretch ---------------------------------------------------------
 
+def rubberband_available() -> bool:
+    """Whether the Rubberband time-stretch (pyrubberband + soundfile) is installed."""
+    return _rubberband_available()
+
+
 def _rubberband_available() -> bool:
     try:
         import pyrubberband  # noqa: F401
@@ -63,7 +68,7 @@ def _stretch_rubberband(src: str, dst: str, tempo: float) -> None:
     data, sr = sf.read(src, always_2d=True)
     # rubberband 'rate' > 1 => faster/shorter, matching our tempo definition.
     stretched = prb.time_stretch(data, sr, tempo)
-    sf.write(dst, stretched, sr)
+    sf.write(dst, stretched, sr, subtype="FLOAT")   # 32-bit float: a 24-bit dub loses nothing
     log.info("Rubberband stretch tempo=%.6f -> %s", tempo, dst)
 
 
@@ -71,6 +76,11 @@ def _stretch_ffmpeg(tools: FFTools, src: str, dst: str, tempo: float) -> None:
     chain = ",".join(atempo_chain(tempo))
     run([tools.ffmpeg, "-y", "-v", "error", "-i", src, "-filter:a", chain, dst])
     log.info("FFmpeg atempo stretch tempo=%.6f -> %s", tempo, dst)
+
+
+def stretch_rubberband(src: str, dst: str, tempo: float) -> None:
+    """Stretch ``src`` to the WAV ``dst`` with Rubberband (pitch preserved); raises if it can't."""
+    _stretch_rubberband(src, dst, tempo)
 
 
 def time_stretch(tools: FFTools, src: str, dst: str, tempo: float,
