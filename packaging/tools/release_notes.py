@@ -32,7 +32,8 @@ print("\n".join(f"- {markdown(english)}" for _greek, english in items))
 print("""
 ## Download
 - **Mac** (Apple Silicon): `Synchron-{v}-Mac-AppleSilicon.zip` — unzip and move Synchron.app to Applications.
-  The app is not signed: the first time, right-click it → Open.
+  The app is not signed: the first time, macOS blocks it. On macOS 15 or newer: System Settings → Privacy & Security →
+  Open Anyway; on macOS 14: right-click it → Open.
 - **Windows** (64-bit): `Synchron-{v}-Windows.zip` — unzip anywhere and run `Synchron.exe`.
   Windows may warn about an unknown publisher: More info → Run anyway.
 

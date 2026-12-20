@@ -29,19 +29,61 @@ Desktop app (Windows and macOS) to synchronize a video with an external dubbing 
 - Save/load sync profiles (`.synchronproj`)
 - Export to MP4/MKV, replace audio or keep original as a 2nd track, optional HW-accelerated transcode
 
-## Requirements
+## Download (Windows / macOS)
+
+Ready-to-run packages with everything included (Python, Qt and FFmpeg): nothing else to install.
+Get the latest version from **[Releases](https://github.com/JimChr-R4GN4R/Synchron/releases/latest)**, under *Assets*.
+
+### Windows (64-bit, Windows 10 or 11)
+
+1. Download `Synchron-<version>-Windows.zip`.
+2. Unzip it anywhere, e.g. in Documents (right-click → *Extract All…*). Keep `Synchron.exe` next to the
+   `runtime` folder.
+3. Double-click `Synchron.exe`.
+4. The first time, Windows may show *"Windows protected your PC"*, because the program is not digitally
+   signed: click **More info** → **Run anyway**. This is needed only once.
+
+For a desktop shortcut, or to pin it to the taskbar / Start, right-click `Synchron.exe` itself (on Windows 11
+under *Show more options*), not the button of the open window.
+If it does not start, send the file `%LOCALAPPDATA%\Synchron\launcher.log`.
+
+### macOS (Apple Silicon: M1 or newer, macOS 14 Sonoma or newer)
+
+1. Download `Synchron-<version>-Mac-AppleSilicon.zip` and open it (Safari unzips it by itself): you get
+   `Synchron.app`.
+2. Drag `Synchron.app` into the **Applications** folder.
+3. The app is not signed by Apple, so macOS blocks it the first time. This is needed only once:
+   - **macOS 15 Sequoia or newer:** open the app once and close the warning (*Done*). Then open
+     **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to Synchron and confirm.
+   - **macOS 14 Sonoma:** right-click (or Control-click) `Synchron.app` → **Open**, then **Open** again.
+
+   If macOS says the app *"is damaged and can't be opened"*, run this in Terminal and open it again:
+   `xattr -dr com.apple.quarantine /Applications/Synchron.app`
+
+Intel Macs: there is no package; run Synchron from source (below).
+If it does not start, send the file `~/Library/Logs/Synchron-launcher.log`.
+
+### Updating
+
+Synchron checks for a new version at startup (at most once a day; it can be turned off in the **Help** menu),
+or any time from **Help → Check for updates…**. To update, download the new zip and replace the old folder
+(Windows) or the app in Applications (Mac). Your settings and projects are kept.
+
+## Run from source (Python)
+
+### Requirements
 
 - Python 3.12+
 - FFmpeg + FFprobe on `PATH` (or set paths in config)
 
-## Install
+### Install
 
 ```bash
 pip install -e .            # core
 pip install -e ".[hq]"      # + Rubberband high-quality stretch
 ```
 
-## Run
+### Run
 
 ```bash
 synchron                # via entry point
@@ -49,8 +91,7 @@ python -m synchron      # or as a module
 synchron --classic      # the original single-window interface
 ```
 
-Ready-to-run portable packages (Python, Qt and FFmpeg included, nothing to install) can be built for
-macOS (Apple Silicon) and Windows — see [BUILD.md](BUILD.md).
+To build the portable Windows / macOS packages yourself, see [BUILD.md](BUILD.md).
 
 ## Configuration
 

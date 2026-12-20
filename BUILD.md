@@ -64,8 +64,9 @@ Check a built package starts with only what it contains:
 python packaging/tools/startup_check.py <package site-packages> <package app folder>
 ```
 
-The Mac app is not signed: the first time, right-click → Open, or run
-`xattr -dr com.apple.quarantine /Applications/Synchron.app`.
+The Mac app is not signed: the first time, System Settings → Privacy & Security → Open Anyway (macOS 15+;
+right-click → Open on macOS 14), or run `xattr -dr com.apple.quarantine /Applications/Synchron.app`.
+The user-facing steps are in the README (*Download*).
 
 ## Making a release (GitHub Actions)
 
