@@ -53,6 +53,7 @@ jobs:
 
       - name: Build tools
         run: |
+          (sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ || true) | xargs -r sudo rm -f   # unused, and its server sometimes refuses runners (403)
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends zip unzip \
             gcc-mingw-w64-x86-64-win32 binutils-mingw-w64-x86-64
