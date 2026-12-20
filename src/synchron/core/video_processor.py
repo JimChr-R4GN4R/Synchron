@@ -11,6 +11,7 @@ from pathlib import Path
 
 import ffmpeg  # ffmpeg-python, used for convenient probing
 
+from synchron import APP_NAME
 from synchron.core import codecs, sync_engine
 from synchron.core.audio_processor import time_stretch
 from synchron.core.ffmpeg_utils import (
@@ -138,6 +139,12 @@ class Exporter:
             cmd += ["-c:a:1", "copy", "-metadata:s:a:1", "title=Original",
                     "-disposition:a:1", "0"]
         cmd += subtitle_args or []
+        if not codecs.is_mp4(ex.container):
+            # no ffmpeg tags in the MKV; the dub says Synchron, its DURATION counts as a statistic (as in mkvmerge)
+            cmd += ["-fflags", "+bitexact", "-metadata:s", "encoder=", "-metadata:s:a:0", f"encoder={APP_NAME}",
+                    "-metadata:s:a:0", "_STATISTICS_TAGS=DURATION"]
+            if ex.transcode_video:
+                cmd += ["-metadata:s:v:0", f"encoder={APP_NAME}"]
 
         if ex.container == "mp4":
             cmd += ["-movflags", "+faststart"]
