@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 
 def main() -> int:
-    from synchron.app import _app_icon, _start_update_check
+    from synchron.app import _app_icon
     from synchron.config import load_config
     from synchron.logging_setup import setup_logging
 
@@ -36,7 +36,5 @@ def main() -> int:
     else:
         QTimer.singleShot(250, win.offer_resume)
 
-    checker = _start_update_check(win)  # keep a reference while the app runs
-    code = app.exec()
-    del checker
-    return code
+    win.updates.check_at_startup()      # quiet, at most once a day (Help menu: check now / turn off)
+    return app.exec()

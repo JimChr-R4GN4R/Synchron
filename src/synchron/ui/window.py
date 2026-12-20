@@ -31,6 +31,7 @@ from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_p
 from synchron.gui.hdwave import HDWorker
 from .help import HelpDialog
 from .timeline import TimelineFilter
+from .updates import Updates
 from synchron.i18n import IS_MAC, IS_WIN, LANGS, lang, relabel, tr
 from .widgets import STYLE, FileCard, Section, SpeedSpin, hint
 
@@ -148,6 +149,7 @@ class MainWindow(QMainWindow):
 
         self.setStyleSheet(STYLE)
         self.setAcceptDrops(True)
+        self.updates = Updates(self, self._start_worker)   # update check: startup + Help menu
         self._build_actions()
         self._build_menus()
         self._build_toolbar()
@@ -230,6 +232,10 @@ class MainWindow(QMainWindow):
         self.a_help = act("act.help", SP.SP_DialogHelpButton, lambda: self.show_help(0), "Ctrl+?")
         self.a_about = act("menu.about", None, lambda: self.show_help(2))
         self.a_whatsnew = act("menu.whatsnew", None, lambda: self.show_help(3))
+        self.a_updates = act("menu.updates", None, lambda: self.updates.check_now())
+        self.a_updates_auto = act("menu.updates_auto", None, lambda on: self.updates.set_enabled(on))
+        self.a_updates_auto.setCheckable(True)
+        self.a_updates_auto.setChecked(self.updates.enabled)
         self.a_about.setMenuRole(QAction.MenuRole.AboutRole)
         self.a_preset_save = act("menu.preset_save", None, self.save_preset)
         self.a_preset_load = act("menu.preset_load", None, self.load_preset)
@@ -272,6 +278,10 @@ class MainWindow(QMainWindow):
         self.m_help = self._t(mb.addMenu(""), "menu.help", "setTitle")
         self.m_help.addAction(self.a_help)
         self.m_help.addAction(self.a_whatsnew)
+        self.m_help.addSeparator()
+        self.m_help.addAction(self.a_updates)
+        self.m_help.addAction(self.a_updates_auto)
+        self.m_help.addSeparator()
         self.m_help.addAction(self.a_about)
 
     def _build_toolbar(self) -> None:
