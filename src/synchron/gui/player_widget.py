@@ -60,6 +60,8 @@ class PreviewPlayer(QWidget):
 
         self._video.positionChanged.connect(self._on_video_position)
         self._video.durationChanged.connect(lambda d: self._seek_slider.setRange(0, d))
+        # the dub is only heard: never decode its picture (a cover in an .mp4 can stop the sound)
+        self._audio.tracksChanged.connect(lambda: self._audio.setActiveVideoTrack(-1))
 
         self._sync_timer = QTimer(self)
         self._sync_timer.setInterval(_SYNC_INTERVAL_MS)
