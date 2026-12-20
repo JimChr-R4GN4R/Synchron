@@ -57,6 +57,7 @@ class PreviewPlayer(QWidget):
 
         self._video.positionChanged.connect(self._on_video_position)
         self._video.durationChanged.connect(lambda d: self._seek_slider.setRange(0, d))
+        self._audio.tracksChanged.connect(self._dub_sound_only)
 
         self._sync_timer = QTimer(self)
         self._sync_timer.setInterval(_SYNC_INTERVAL_MS)
@@ -253,3 +254,10 @@ class PreviewPlayer(QWidget):
         if not self._seek_slider.isSliderDown():
             self._seek_slider.setValue(ms)
         self.positionChanged.emit(ms / 1000.0)
+
+    def _dub_sound_only(self) -> None:
+        """The dub is only heard, so its picture is switched off: a dub that is a video file is not decoded
+        for nothing, and a cover image stored as a one-frame video track (no duration) can't stop the sound."""
+        if self._audio.videoTracks() and self._audio.activeVideoTrack() != -1:
+            log.debug("Dub has a video track; playing its sound only")
+            self._audio.setActiveVideoTrack(-1)
