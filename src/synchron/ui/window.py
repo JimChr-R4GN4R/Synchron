@@ -32,7 +32,7 @@ from synchron.gui.hdwave import HDWorker
 from .help import HelpDialog
 from .timeline import TimelineFilter
 from synchron.i18n import IS_MAC, IS_WIN, LANGS, lang, relabel, tr
-from .widgets import STYLE, FileCard, Section, hint
+from .widgets import STYLE, FileCard, Section, SpeedSpin, hint
 
 log = logging.getLogger(__name__)
 
@@ -572,10 +572,11 @@ class MainWindow(QMainWindow):
         st = self._section("stretch", "sec.stretch", expanded=False, nested=True)
         self.str_enable = self._t(QCheckBox(), "str.enable")
         self.str_enable.toggled.connect(lambda _: self._on_change())
-        self.str_factor = QDoubleSpinBox()
+        self.str_factor = SpeedSpin()
         self.str_factor.setRange(0.25, 4.0)
-        self.str_factor.setDecimals(4)
+        self.str_factor.setDecimals(5)
         self.str_factor.setSingleStep(0.001)
+        self._t(self.str_factor, "str.factor.tip", "setToolTip")
         self.str_factor.setValue(1.0)
         self.str_factor.setKeyboardTracking(False)
         self.str_factor.valueChanged.connect(lambda _: self._on_change())

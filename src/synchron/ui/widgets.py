@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QToolButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QPushButton,
+                               QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 _settings = QSettings("Synchron", "Synchron")
 
@@ -136,3 +136,12 @@ QFrame#Welcome { border: 2px dashed palette(mid); border-radius: 16px; }
 QLabel#WelcomeTitle { font-size: 22px; font-weight: bold; }
 QLabel#SumValue { font-weight: bold; }
 """
+
+
+class SpeedSpin(QDoubleSpinBox):
+    """Spin box whose arrows (keys, buttons, wheel) step 10 times more with Shift held."""
+
+    def stepBy(self, steps: int) -> None:  # noqa: N802
+        if QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier:
+            steps *= 10
+        super().stepBy(steps)

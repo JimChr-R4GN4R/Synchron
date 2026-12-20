@@ -24,3 +24,15 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 synchron = ["../config/*.toml"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["tests/matrix"]   # standalone scripts with their own style
+
+[tool.ruff.lint]
+# Real errors only for now (syntax, undefined names, unused imports / variables); widen over time.
+select = ["E9", "F"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
