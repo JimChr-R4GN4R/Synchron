@@ -67,6 +67,20 @@ python packaging/tools/startup_check.py <package site-packages> <package app fol
 The Mac app is not signed: the first time, right-click → Open, or run
 `xattr -dr com.apple.quarantine /Applications/Synchron.app`.
 
+## Making a release (GitHub Actions)
+
+`.github/workflows/release.yml` builds both portable packages on GitHub, starts each one on a real Mac and a
+real Windows machine (`packaging/tools/smoke_test.py`), and on a version tag puts them in a **draft** release.
+
+1. Set `__version__` in `src/synchron/__init__.py` (e.g. `2.0.0`) and, in `src/synchron/ui/help.py`, rename the
+   `"next"` list of "What's new" to that version. Merge to `main`.
+2. Tag and push: `git tag v2.0.0 && git push origin v2.0.0` (the tag must match `__version__`).
+3. When the workflow is done, open the draft under **Releases**, check the notes (made from "What's new") and the
+   two zips, and press **Publish**. Published releases are what the app's update check sees.
+
+A test build without a release: Actions → **Release builds** → Run workflow (the zips are under the run's
+artifacts). Pull requests that change `packaging/` are built and started the same way.
+
 ## Rebuilding after code changes
 
 Just run `.\build_exe.ps1` again. PyInstaller will regenerate everything.
