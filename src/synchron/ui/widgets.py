@@ -145,3 +145,16 @@ class SpeedSpin(QDoubleSpinBox):
         if QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier:
             steps *= 10
         super().stepBy(steps)
+
+
+class CutRow(QFrame):
+    """A row of the cut list that says when the mouse is over it (to light up its flag)."""
+    hovered = Signal(bool)
+
+    def enterEvent(self, e) -> None:  # noqa: N802
+        self.hovered.emit(True)
+        super().enterEvent(e)
+
+    def leaveEvent(self, e) -> None:  # noqa: N802
+        self.hovered.emit(False)
+        super().leaveEvent(e)

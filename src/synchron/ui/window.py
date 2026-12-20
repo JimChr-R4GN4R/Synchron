@@ -33,7 +33,7 @@ from .help import HelpDialog
 from .timeline import TimelineFilter
 from .updates import Updates
 from synchron.i18n import IS_MAC, IS_WIN, LANGS, lang, relabel, tr
-from .widgets import STYLE, FileCard, Section, SpeedSpin, hint
+from .widgets import STYLE, CutRow, FileCard, Section, SpeedSpin, hint
 
 log = logging.getLogger(__name__)
 
@@ -1168,9 +1168,11 @@ class MainWindow(QMainWindow):
             if it.widget():
                 it.widget().deleteLater()
         self._cut_rows = []
+        self.waveform.canvas.set_active_cut(-1)
         for i, c in enumerate(self.cuts):
-            roww = QFrame()
+            roww = CutRow()
             roww.setObjectName("FileCard")
+            roww.hovered.connect(lambda on, i=i: self.waveform.canvas.set_active_cut(i if on else -1))
             h = QHBoxLayout(roww)
             h.setContentsMargins(6, 4, 6, 4)
             h.setSpacing(4)
@@ -1217,9 +1219,11 @@ class MainWindow(QMainWindow):
         self.cut_empty.setText(tr("cut.none"))
         dur = self.dub_info.duration if self.dub_info else None
         clipped = set(ext.clipped_cuts(self.cuts, plan.tempo, dur))
+        at = [video_pos_of_cut(self.cuts, i, plan.offset_ms, plan.tempo) for i in range(len(self.cuts))]
+        self.waveform.canvas.set_cut_flags(at)
         for i, (pos, spin) in enumerate(self._cut_rows):
             if i < len(self.cuts):
-                pos.setText("✂ " + fmt_pos(video_pos_of_cut(self.cuts, i, plan.offset_ms, plan.tempo)))
+                pos.setText("✂ " + fmt_pos(at[i]))
                 spin.setPrefix(("⚠ " if i in clipped else "") + tr("cut.gap") + " ")
                 spin.setToolTip(tr("cut.clipped") if i in clipped else "")
 
