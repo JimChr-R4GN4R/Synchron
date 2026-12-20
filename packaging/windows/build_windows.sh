@@ -59,7 +59,7 @@ cd "$ROOT/packaging/windows"
 V4="$(echo "$VERSION" | awk -F. '{printf "%d,%d,0,0", $1, $2}')"
 sed -E "s/FILEVERSION [0-9,]+/FILEVERSION $V4/; s/PRODUCTVERSION [0-9,]+/PRODUCTVERSION $V4/; s/\"[0-9]+\.[0-9]+\"/\"$VERSION\"/g" \
   launcher.rc > "$WORK/launcher.rc"
-cp "$ROOT/packaging/windows/logo.ico" "$WORK/logo.ico"   # 16-256 px, sharper than the root icon
+cp "$ROOT/logo.ico" "$WORK/logo.ico"   # the .exe icon
 ( cd "$WORK" && x86_64-w64-mingw32-windres launcher.rc -O coff -o launcher.res )
 x86_64-w64-mingw32-gcc -O2 -municode -mwindows -o "$D/Synchron.exe" launcher.c "$WORK/launcher.res" -s
 sed "s/SYNCHRON [0-9.]*/SYNCHRON $VERSION/g" README.txt > "$D/README.txt"
