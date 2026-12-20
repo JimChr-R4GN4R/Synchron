@@ -1,5 +1,7 @@
 # Synchron — Video/Voice Sync
 
+**English** · [Ελληνικά](README.el.md)
+
 [![CI](https://github.com/JimChr-R4GN4R/Synchron/actions/workflows/ci.yml/badge.svg)](https://github.com/JimChr-R4GN4R/Synchron/actions/workflows/ci.yml)
 [![Export matrix](https://github.com/JimChr-R4GN4R/Synchron/actions/workflows/matrix.yml/badge.svg)](https://github.com/JimChr-R4GN4R/Synchron/actions/workflows/matrix.yml)
 
