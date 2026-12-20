@@ -134,6 +134,7 @@ T: dict[str, tuple[str, str]] = {
     "fps.apply": ("Εφαρμογή", "Apply"),
     "str.enable": ("Χειροκίνητη αλλαγή ταχύτητας", "Manual speed change"),
     "str.factor": ("Συντελεστής", "Factor"),
+    "str.factor.tip": ("Βελάκια: ±0.001 · με Shift: ±0.01", "Arrows: ±0.001 · with Shift: ±0.01"),
     "str.pitch": ("Διατήρηση χροιάς φωνής", "Preserve voice pitch"),
     "str.hint": (">1 = πιο γρήγορα / πιο σύντομα · <1 = πιο αργά / πιο μακριά. Βήμα 0.001.",
                  ">1 = faster / shorter · <1 = slower / longer. Step 0.001."),
