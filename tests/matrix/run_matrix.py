@@ -200,6 +200,9 @@ def cases():
         "fps25to23976": (dict(offset_ms=150.0, enable_fps_conversion=True, audio_fps=25.0, video_fps=24000 / 1001), []),
         "cut+500": (dict(offset_ms=0.0), [{"src": 4.0, "gap_ms": 500.0}]),
         "cut-500": (dict(offset_ms=200.0), [{"src": 4.0, "gap_ms": -500.0}]),
+        # 'Preserve voice pitch' off: resampled, so the pitch follows the speed (timing must not change)
+        "fps25to23976_pitch": (dict(offset_ms=150.0, enable_fps_conversion=True, audio_fps=25.0,
+                                    video_fps=24000 / 1001, preserve_pitch=False), [{"src": 4.0, "gap_ms": 500.0}]),
     }
     out = []
     # A) every video, both containers, keep original or not, copy and re-encode

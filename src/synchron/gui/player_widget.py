@@ -47,11 +47,14 @@ class PreviewPlayer(QWidget):
         self._audio.setAudioOutput(self._audio_out)
         # keep the voice's pitch when the preview plays faster / slower (Qt 6.10+, where available)
         self.pitch_compensation = False
+        self._can_compensate = False
+        self._keep_pitch = True          # False: the pitch changes with the speed, like the export
         if hasattr(self._audio, "setPitchCompensation"):
             avail = self._audio.pitchCompensationAvailability()
             if avail != QMediaPlayer.PitchCompensationAvailability.Unavailable:
                 self._audio.setPitchCompensation(True)
                 self.pitch_compensation = bool(self._audio.pitchCompensation())
+                self._can_compensate = self.pitch_compensation
 
         self._build_ui()
 
@@ -112,6 +115,23 @@ class PreviewPlayer(QWidget):
         self._offset_ms = offset_ms
         self._apply_offset_now()
 
+    def set_keep_pitch(self, keep: bool) -> None:
+        """Keep the voice's pitch at other speeds (True) or let it change with the speed (False)."""
+        if keep == self._keep_pitch:
+            return
+        self._keep_pitch = keep
+        if self._can_compensate:
+            self._audio.setPitchCompensation(keep)
+            self.pitch_compensation = bool(self._audio.pitchCompensation())
+        self._update_note()
+
+    def plays_speed_right(self) -> bool:
+        """Whether the player itself can play the dub at another speed the way the export will."""
+        return self.pitch_compensation or not self._keep_pitch
+
+    def _update_note(self) -> None:
+        self._preview_note.setVisible(abs(self._tempo - 1.0) > 1e-6 and not self.plays_speed_right())
+
     def set_tempo(self, tempo: float) -> None:
         """Apply the combined FPS/stretch tempo to the audio playback rate."""
         tempo = max(0.0625, tempo)  # avoid zero/negative; backends clamp extremes anyway
@@ -119,7 +139,7 @@ class PreviewPlayer(QWidget):
             return
         self._tempo = tempo
         self._audio.setPlaybackRate(tempo)
-        self._preview_note.setVisible(abs(tempo - 1.0) > 1e-6 and not self.pitch_compensation)
+        self._update_note()
         # Position mapping changed; resync audio to the current video position.
         self._apply_offset_now()
 

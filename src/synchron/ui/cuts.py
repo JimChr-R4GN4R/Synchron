@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from dataclasses import dataclass
 
 import numpy as np
 from PySide6.QtCore import QThread, Signal
@@ -74,21 +75,38 @@ class CutWaveWorker(QThread):
 
 
 # ---------------------------------------------------------------- preview audio
-def needs_preview_file(cuts: list[dict], tempo: float, pitch_compensation: bool) -> bool:
-    """Whether the preview needs a rendered audio file. Without cuts the player plays the dub itself
-    (at the right speed with pitch compensation, when the Qt backend has it)."""
+def needs_preview_file(cuts: list[dict], tempo: float, player_handles_speed: bool) -> bool:
+    """Whether the preview needs a rendered audio file. Without cuts the player plays the dub itself when
+    it plays the speed the way the export will (pitch compensation from the Qt backend, or a pitch that is
+    meant to change with the speed)."""
     if any(abs(c["gap_ms"]) >= 0.5 for c in ext.clean_cuts(cuts)):
         return True
-    return abs(tempo - 1.0) > 1e-6 and not pitch_compensation
+    return abs(tempo - 1.0) > 1e-6 and not player_handles_speed
 
 
-def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str) -> str:
+@dataclass(frozen=True)
+class PreviewPlan:
+    """How the preview plays the dub (used by ``MainWindow._render_preview``)."""
+    render: bool        # make a preview WAV: cuts, or a speed the player can't play right by itself
+    bake_speed: bool    # the WAV holds the speed (pitch kept); False: the player plays the speed itself
+
+
+def preview_plan(cuts: list[dict], tempo: float, keep_pitch: bool, player_handles_speed: bool) -> PreviewPlan:
+    """Pitch kept: the speed goes into the preview WAV (atempo). Pitch changing with the speed: the WAV
+    has only the cuts and the player plays it faster / slower, so the pitch follows, as in the export."""
+    render = needs_preview_file(cuts, tempo, player_handles_speed)
+    return PreviewPlan(render, render and keep_pitch)
+
+
+def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str,
+                 bake_speed: bool = True) -> str:
     """Audio-only WAV for the preview with cuts AND speed already applied (pitch preserved).
 
     The player then plays plain PCM at normal rate: exact seeking and no video decoding of a dub that
-    is a video file.
+    is a video file. ``bake_speed`` False: only the cuts are applied and the player plays the file
+    faster / slower itself (when the pitch is meant to change with the speed).
     """
-    chain = ",".join(atempo_chain(tempo)) if abs(tempo - 1.0) > 1e-6 else "anull"
+    chain = ",".join(atempo_chain(tempo)) if bake_speed and abs(tempo - 1.0) > 1e-6 else "anull"
     active = [c for c in ext.clean_cuts(cuts) if abs(c["gap_ms"]) >= 0.5]
     if active:
         fc = ext.cut_filter(active, tempo) + f";[out]{chain}[p]"
@@ -104,15 +122,17 @@ class CutPreviewWorker(QThread):
     done = Signal(str, int, float)
     failed = Signal(str)
 
-    def __init__(self, ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str, token: int):
+    def __init__(self, ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str, token: int,
+                 bake_speed: bool = True):
         super().__init__()
-        self.args = (ffmpeg, src, [dict(c) for c in cuts], tempo, out)
+        self.args = (ffmpeg, src, [dict(c) for c in cuts], tempo, out, bake_speed)
         self.token = token
+        self.baked_tempo = float(tempo) if bake_speed else 1.0   # the speed inside the file; the player plays the rest
 
     def run(self) -> None:
         try:
             make_preview(*self.args)
-            self.done.emit(self.args[4], self.token, float(self.args[3]))
+            self.done.emit(self.args[4], self.token, self.baked_tempo)
         except Exception as exc:
             self.failed.emit(str(exc))
 
