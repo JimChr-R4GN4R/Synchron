@@ -179,7 +179,7 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
-    ("next", [              # the version number is set at release time
+    ("2.0.1", [
         ("Windows: η γραμμή εργασιών δείχνει το <b>εικονίδιο του Synchron</b> (όχι της Python).",
          "Windows: the taskbar shows <b>Synchron's icon</b> (not Python's)."),
     ]),
