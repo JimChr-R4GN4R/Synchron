@@ -108,7 +108,12 @@ class Exporter:
         if copy_dub:
             cmd += ["-map", "0:v:0", "-map", "1:a:0"]
         else:
-            afilter = sync_engine.audio_filter(plan, apply_tempo=apply_tempo)
+            rate = 0
+            if apply_tempo and plan.needs_stretch and not plan.preserve_pitch:
+                rate = (codecs.probe_audio(audio_input, self._tools.ffprobe) or {}).get("rate") or 0
+                if not rate:
+                    log.warning("Sample rate of the dub unknown: the speed change keeps the pitch")
+            afilter = sync_engine.audio_filter(plan, apply_tempo=apply_tempo, sample_rate=rate)
             if audio is not None and audio.reset_pts:
                 # the dub's time starts at its first sample, like the waveform and the preview
                 # (WMA, MP3 in AVI, audio delayed inside a video would otherwise add 25-500 ms)
