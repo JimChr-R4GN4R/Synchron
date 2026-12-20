@@ -44,5 +44,4 @@ def test_window_collects_and_loads_the_choice():
     assert w.export_settings().dub_language == "eng"
     w.apply_settings(SyncSettings(), ExportSettings(dub_language="jpn"))    # not in the list: kept
     assert w.export_settings().dub_language == "jpn"
-    w.setWindowModified(False)
-    w.close()
+    w.deleteLater()     # not close(): closeEvent saves the window layout / session to the user's real settings
