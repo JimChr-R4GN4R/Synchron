@@ -27,8 +27,24 @@ def _app_icon() -> QIcon:
     return QIcon()
 
 
+WINDOWS_APP_ID = "JimChr-R4GN4R.Synchron"
+
+
+def _set_windows_app_id() -> None:
+    """Windows: give Synchron its own taskbar identity. Without it the taskbar files the window under
+    pythonw.exe and shows Python's icon instead of Synchron's. Must run before the first window is shown."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(WINDOWS_APP_ID)
+    except (AttributeError, OSError):   # very old Windows: keep the default grouping
+        pass
+
+
 def main() -> int:
     """Start Synchron. ``--classic`` opens the original single-window interface."""
+    _set_windows_app_id()
     if "--classic" not in sys.argv[1:]:
         from synchron.ui.main import main as ui_main
         return ui_main()
