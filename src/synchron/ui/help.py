@@ -194,6 +194,8 @@ CHANGELOG = [
          "με ⌥ Option / Alt + σύρσιμο.",
          "<b>Cuts</b> in the dub for pauses, with automatic black-screen detection and gap adjustment with "
          "⌥ Option / Alt + drag."),
+        ("Κάθε κόψιμο έχει <b>σημαία</b> στην κυματομορφή· γίνεται πράσινη όταν το ποντίκι είναι στη λίστα.",
+         "Every cut has a <b>flag</b> on the waveform; it turns green with the mouse over it in the list."),
         ("Αυτόματη πρόταση <b>fps</b> όταν η μεταγλώττιση είναι ~4% πιο σύντομη (25 → 23.976).",
          "Automatic <b>fps</b> suggestion when the dub is ~4% shorter (25 → 23.976)."),
         ("<b>Επιλογή codec ήχου</b>: «ίδιος με τη μεταγλώττιση» ή συγκεκριμένος — AAC (Apple CoreAudio στο Mac, "

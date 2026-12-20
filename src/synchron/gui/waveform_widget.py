@@ -59,8 +59,18 @@ class WaveformCanvas(QWidget):
         self._drag_start_x: float | None = None
         self._drag_start_offset: float = 0.0
         self._hover_x: float | None = None   # crosshair position (px), None when not hovered
+        self._cut_flags: list[float] = []    # video time (s) of each cut: a flag in the dub lane
+        self._active_cut = -1                # the cut under the mouse in the cut list: its flag is green
 
     # -- data setters --------------------------------------------------------
+    def set_cut_flags(self, seconds: list[float]) -> None:
+        self._cut_flags = seconds
+        self.update()
+
+    def set_active_cut(self, index: int) -> None:
+        self._active_cut = index
+        self.update()
+
     def set_video_waveform(self, peaks: np.ndarray, duration: float) -> None:
         self._video_peaks, self._video_dur = peaks, max(duration, 0.0)
         self._clamp_view()
@@ -183,6 +193,14 @@ class WaveformCanvas(QWidget):
         p.setPen(QPen(QColor(250, 120, 90), 2))
         p.drawLine(ox, int(lane_h), ox, h)
         p.drawText(min(max(ox + 4, 0), w - 60), int(lane_h) + 28, f"{self._offset_ms:+.0f} ms")
+
+        # cut flags
+        top, bottom = int(lane_h) + 20, int(lane_h + lane_h * 0.45)
+        for i, sec in enumerate(self._cut_flags):
+            on = i == self._active_cut
+            p.setPen(QPen(QColor(80, 220, 110) if on else QColor(230, 70, 70), 4 if on else 2))
+            x = int(self._sec_to_x(sec))
+            p.drawLine(x, top, x, bottom)
 
         # playhead
         if self._playhead > 0:
