@@ -17,17 +17,18 @@ from synchron.updater import CURRENT_VERSION, DOWNLOAD_URL, UpdateChecker
 
 
 def _app_icon() -> QIcon:
-    """The app icon from logo.ico (16-256 px) AND logo.png (1024 px), so Qt picks a sharp size everywhere
-    (the Mac Dock wants 512-1024 px; one small picture alone gets blown up and looks blurry)."""
-    # PyInstaller unpacks datas next to the exe (sys._MEIPASS); from source / the packages: the project root.
-    for base in (Path(getattr(sys, "_MEIPASS", "")), Path(__file__).parent.parent.parent):
-        icon = QIcon()
-        for name in ("logo.ico", "logo.png"):
-            p = base / name
-            if p.exists():
-                icon.addFile(str(p))
-        if not icon.isNull():
-            return icon
+    """Locate logo.ico / logo.png at runtime (works both from source and PyInstaller bundle)."""
+    # PyInstaller unpacks datas next to the exe; sys._MEIPASS is the temp dir.
+    base = Path(getattr(sys, "_MEIPASS", ""))
+    for name in ("logo.ico", "logo.png"):
+        p = base / name
+        if p.exists():
+            return QIcon(str(p))
+    # Running from source tree: look relative to this file's package root.
+    for name in ("logo.ico", "logo.png"):
+        p = Path(__file__).parent.parent.parent / name
+        if p.exists():
+            return QIcon(str(p))
     return QIcon()
 
 
