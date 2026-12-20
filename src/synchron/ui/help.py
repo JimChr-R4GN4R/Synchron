@@ -184,6 +184,8 @@ CHANGELOG = [
          "<b>Mac</b> (Apple Silicon) and <b>Windows</b> versions — self-contained, with Python, Qt and FFmpeg built in."),
         ("Νέο περιβάλλον: πτυσσόμενες ενότητες, πλήρη <b>ελληνικά / αγγλικά</b>, οθόνη έναρξης με σύρσιμο αρχείων.",
          "New interface: collapsible sections, full <b>Greek / English</b>, start screen with drag & drop."),
+        ("Νέο <b>εικονίδιο</b>, καθαρό σε κάθε μέγεθος (Dock, γραμμή εργασιών, Finder / Εξερεύνηση).",
+         "New <b>icon</b>, sharp at every size (Dock, taskbar, Finder / Explorer)."),
         ("<b>Έργα</b>: αποθήκευση, πρόσφατα έργα και αυτόματη συνέχεια από εκεί που έμεινες.",
          "<b>Projects</b>: save, recent projects and automatic resume where you left off."),
         ("<b>Timeline</b>: κλικ για μετάβαση, κύλιση στον χρόνο, Shift + ροδέλα αριστερά / δεξιά, η προβολή "

@@ -18,17 +18,14 @@ from synchron.updater import CURRENT_VERSION, DOWNLOAD_URL, UpdateChecker
 
 def _app_icon() -> QIcon:
     """Locate logo.ico / logo.png at runtime (works both from source and PyInstaller bundle)."""
-    # PyInstaller unpacks datas next to the exe; sys._MEIPASS is the temp dir.
-    base = Path(getattr(sys, "_MEIPASS", ""))
-    for name in ("logo.ico", "logo.png"):
-        p = base / name
-        if p.exists():
-            return QIcon(str(p))
-    # Running from source tree: look relative to this file's package root.
-    for name in ("logo.ico", "logo.png"):
-        p = Path(__file__).parent.parent.parent / name
-        if p.exists():
-            return QIcon(str(p))
+    # PyInstaller unpacks datas next to the exe (sys._MEIPASS); from source: the project root.
+    for base in (Path(getattr(sys, "_MEIPASS", "")), Path(__file__).parent.parent.parent):
+        icon = QIcon()
+        for name in ("logo.ico", "logo.png"):    # both: small sizes from the .ico, the Dock's from the .png
+            if (base / name).exists():
+                icon.addFile(str(base / name))
+        if not icon.isNull():
+            return icon
     return QIcon()
 
 
