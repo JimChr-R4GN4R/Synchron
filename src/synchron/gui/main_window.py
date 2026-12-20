@@ -172,6 +172,7 @@ class MainWindow(QMainWindow):
         s = self.controls.sync_settings()
         plan = sync_engine.build_plan(s)
         # Order matters: set tempo first (changes position mapping), then offset.
+        self.player.set_keep_pitch(s.preserve_pitch)     # the preview's pitch follows the export's
         self.player.set_tempo(plan.tempo)
         self.player.set_offset(s.offset_ms)
         self.waveform.set_tempo(plan.tempo)

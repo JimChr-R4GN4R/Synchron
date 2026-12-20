@@ -26,8 +26,8 @@ from synchron.gui.workers import ExportWorker
 from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
 from synchron.persistence import project_store as ps
 
-from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_previews, needs_preview_file,
-                   preview_path, src_at_video, video_pos_of_cut)
+from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_previews, preview_path,
+                   preview_plan, src_at_video, video_pos_of_cut)
 from synchron.gui.hdwave import HDWorker
 from .help import HelpDialog
 from .timeline import TimelineFilter
@@ -1236,22 +1236,22 @@ class MainWindow(QMainWindow):
     def _render_preview(self) -> None:
         if not (self.tools and self.profile.audio_path):
             return
-        if not needs_preview_file(self.cuts, self._plan().tempo, self.player.plays_speed_right()):
+        plan = self._plan()
+        pv = preview_plan(self.cuts, plan.tempo, plan.preserve_pitch, self.player.plays_speed_right())
+        if not pv.render:
             # no cuts: the player plays the dub itself (speed via its playback rate)
             self._preview_token += 1
             if self._preview_audio:
                 self._preview_audio = None
                 self._preview_tempo = 1.0
-                self.player.set_tempo(self._plan().tempo)
+                self.player.set_tempo(plan.tempo)
                 self.player.swap_audio(self.profile.audio_path)
                 cleanup_previews()
             return
         self._preview_token += 1
         out = preview_path(self._preview_token)
-        plan = self._plan()
-        # pitch kept: the file has the speed in it; pitch changing: the player plays the speed itself
         w = CutPreviewWorker(self.tools.ffmpeg, self.profile.audio_path, self.cuts, plan.tempo, out,
-                             self._preview_token, bake_speed=plan.preserve_pitch)
+                             self._preview_token, bake_speed=pv.bake_speed)
         w.done.connect(self._on_preview_ready)
         w.failed.connect(lambda err: self.statusBar().showMessage(err[:200], 8000))
         # keep every running thread referenced until it finishes: dropping a running QThread aborts the app

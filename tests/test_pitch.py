@@ -8,7 +8,7 @@ from synchron.core import sync_engine
 from synchron.core.ffmpeg_utils import FFTools
 from synchron.core.video_processor import Exporter
 from synchron.models import ExportSettings, SyncProfile, SyncSettings
-from synchron.ui.cuts import needs_preview_file
+from synchron.ui.cuts import CutPreviewWorker, needs_preview_file, preview_plan
 
 PAL = dict(enable_fps_conversion=True, audio_fps=25.0, video_fps=23.976)
 
@@ -48,3 +48,26 @@ def test_export_command_uses_the_dub_sample_rate(monkeypatch):
 ])
 def test_needs_preview_file(cuts, tempo, player_ok, expected):
     assert needs_preview_file(cuts, tempo, player_ok) is expected
+
+
+CUT = [{"src": 5.0, "gap_ms": 300}]
+
+
+@pytest.mark.parametrize("cuts,tempo,keep,player_ok,render,bake", [
+    ([], 1.0, True, False, False, False),     # nothing to do: the player plays the dub
+    ([], 0.96, True, True, False, False),     # the player keeps the pitch itself (compensation)
+    ([], 0.96, True, False, True, True),      # pitch kept, the player can't: the speed goes into the file
+    ([], 0.96, False, True, False, False),    # pitch changes: the player plays the speed itself
+    (CUT, 0.96, True, True, True, True),      # cuts + pitch kept: speed in the file (atempo)
+    (CUT, 0.96, False, True, True, False),    # cuts + pitch changes: only the cuts in the file
+    (CUT, 1.0, False, True, True, False),
+])
+def test_preview_plan(cuts, tempo, keep, player_ok, render, bake):
+    pv = preview_plan(cuts, tempo, keep, player_ok)
+    assert (pv.render, pv.bake_speed) == (render, bake)
+
+
+def test_preview_worker_reports_the_speed_inside_the_file():
+    # the player plays plan tempo / this, so a file without the speed must report 1.0
+    assert CutPreviewWorker("ffmpeg", "d.wav", CUT, 0.96, "p.wav", 1, bake_speed=True).baked_tempo == 0.96
+    assert CutPreviewWorker("ffmpeg", "d.wav", CUT, 0.96, "p.wav", 1, bake_speed=False).baked_tempo == 1.0
