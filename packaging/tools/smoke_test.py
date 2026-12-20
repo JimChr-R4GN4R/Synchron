@@ -11,7 +11,8 @@ import sys
 
 app_dir, bin_dir = (os.path.abspath(p) for p in sys.argv[1:3])
 os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")   # as the launchers do
-os.environ["QT_QPA_PLATFORM"] = "offscreen"
+if sys.platform != "darwin":       # the Mac package keeps only the "cocoa" display plugin (CI Macs have a desktop)
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
 sys.path.insert(0, app_dir)
 os.chdir(app_dir)
 
