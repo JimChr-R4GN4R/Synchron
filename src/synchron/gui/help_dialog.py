@@ -7,6 +7,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from synchron import __version__
+
 _SETTINGS_HTML = """
 <h3>Manual Offset</h3>
 <p>Shifts the dub track forward or backward in time relative to the video.
@@ -88,7 +90,7 @@ _SHORTCUTS_HTML = """
 </table>
 """
 
-_ABOUT_HTML = """
+_ABOUT_HTML = f"""
 <h2>Synchron &mdash; Video / Voice Sync</h2>
 <p>Synchronize an MP4 video with an external MP3 dubbing track and export a
 new file using the dubbed audio.</p>
@@ -96,7 +98,7 @@ new file using the dubbed audio.</p>
 <h3>Created by</h3>
 <p style="font-size:14pt;"><b>JimChr-R4GN4R</b></p>
 
-<p style="color:#888; font-size:9pt;">Version 1.0.0</p>
+<p style="color:#888; font-size:9pt;">Version {__version__}</p>
 """
 
 
