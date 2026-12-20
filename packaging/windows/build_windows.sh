@@ -62,7 +62,7 @@ sed -E "s/FILEVERSION [0-9,]+/FILEVERSION $V4/; s/PRODUCTVERSION [0-9,]+/PRODUCT
 cp "$ROOT/logo.ico" "$WORK/logo.ico"   # the .exe icon
 ( cd "$WORK" && x86_64-w64-mingw32-windres launcher.rc -O coff -o launcher.res )
 x86_64-w64-mingw32-gcc -O2 -municode -mwindows -o "$D/Synchron.exe" launcher.c "$WORK/launcher.res" -s
-sed "s/SYNCHRON [0-9.]*/SYNCHRON $VERSION/g" README.txt > "$D/README.txt"
+sed -e "s/SYNCHRON /SYNCHRON $VERSION /" -e "s/FFmpeg [0-9.]* (GPL)/FFmpeg $FF_VER (GPL)/" README.txt > "$D/README.txt"
 
 # 6) Zip
 find "$RT/python" -name direct_url.json -delete   # pip records local build paths there
