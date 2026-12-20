@@ -205,6 +205,8 @@ CHANGELOG = [
         ("Όταν αλλάζει μόνο η μετατόπιση, ο ήχος <b>αντιγράφεται χωρίς επανακωδικοποίηση</b> (όπως το delay στο "
          "MKVToolNix).",
          "When only the offset changes, the audio is <b>copied without re-encoding</b> (like a delay in MKVToolNix)."),
+        ("<b>Ταχύτητα</b> με 5 δεκαδικά· τα βελάκια αλλάζουν 0.001, με Shift 0.01.",
+         "<b>Speed</b> with 5 decimals; the arrows change it by 0.001, with Shift by 0.01."),
         ("Ήχος <b>5.1 / 7.1</b>: κάθε κανάλι μένει στη θέση του· όταν ο codec δεν τα χωράει όλα, σωστό 5.1 ή "
          "stereo, με προειδοποίηση πριν την εξαγωγή.",
          "<b>5.1 / 7.1</b> audio: every channel stays in place; when a codec can't hold them all, a proper 5.1 or "
