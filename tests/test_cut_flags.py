@@ -43,5 +43,4 @@ def test_window_shows_the_flags_and_lights_the_hovered_one():
     assert canvas._active_cut == 0
     QApplication.sendEvent(row, QEvent(QEvent.Type.Leave))
     assert canvas._active_cut == -1
-    w.setWindowModified(False)
-    w.close()
+    w.deleteLater()     # not close(): closeEvent saves the window layout / session to the user's real settings
