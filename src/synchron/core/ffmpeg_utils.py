@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import shutil
 import subprocess
+import threading
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -96,12 +97,48 @@ def _no_window_kwargs() -> dict:
     return {}
 
 
+# ffmpeg/ffprobe processes started by run() / run_capture() that are still running
+_running: set[subprocess.Popen] = set()
+_stopped: set[subprocess.Popen] = set()
+_lock = threading.Lock()
+
+
+def run_capture(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
+    """Like ``subprocess.run(cmd, capture_output=True, ...)``, but the process can be ended with
+    :func:`stop_running` (raises :class:`FFmpegError` then)."""
+    opts = {**_no_window_kwargs(), **kwargs}          # a caller's own creationflags win
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **opts)
+    with _lock:
+        _running.add(proc)
+    try:
+        out, err = proc.communicate()
+    finally:
+        with _lock:
+            _running.discard(proc)
+            stopped = proc in _stopped
+            _stopped.discard(proc)
+    if stopped:
+        raise FFmpegError("stopped")
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
+def stop_running() -> None:
+    """End EVERY ffmpeg/ffprobe started by run() / run_capture() anywhere in the app (waveforms, previews,
+    probes). Only for closing the app (see ``gui.workers.stop_jobs``): their jobs then raise FFmpegError.
+    The export has its own processes and its own cancel()."""
+    with _lock:
+        procs = list(_running)
+        _stopped.update(procs)
+    for p in procs:
+        try:
+            p.kill()
+        except OSError:
+            pass
+
+
 def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
     log.debug("exec: %s", " ".join(cmd))
-    proc = subprocess.run(
-        cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-        **_no_window_kwargs(),
-    )
+    proc = run_capture(cmd, text=True, encoding="utf-8", errors="replace")
     if check and proc.returncode != 0:
         log.error("ffmpeg failed (%d): %s", proc.returncode, proc.stderr[-2000:])
         raise error_from_stderr(proc.stderr)

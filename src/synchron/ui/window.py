@@ -22,7 +22,7 @@ from synchron.core.ffmpeg_utils import FFmpegError, resolve_tools
 from synchron.core.video_processor import Exporter, probe
 from synchron.gui.player_widget import PreviewPlayer
 from synchron.gui.waveform_widget import WaveformWidget
-from synchron.gui.workers import ExportWorker
+from synchron.gui.workers import ExportWorker, stop_jobs
 from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
 from synchron.persistence import project_store as ps
 
@@ -2035,7 +2035,6 @@ class MainWindow(QMainWindow):
         self.player.stop()
         if self._black_worker:
             self._black_worker.stop()
-        for w in list(self._workers):
-            w.wait()                     # short jobs (waveform, preview); the export was stopped above
+        stop_jobs(self._workers)     # the export was stopped above
         cleanup_previews()
         super().closeEvent(event)

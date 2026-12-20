@@ -230,6 +230,10 @@ CHANGELOG = [
          "πλέον με αλλαγμένη χροιά.",
          "<b>Preserve voice pitch</b> now applies to every speed change (fps and manual): unticked, the voice "
          "changes with the speed, as with PAL. Projects saved with it unticked now export with the pitch changed."),
+        ("Το <b>κλείσιμο</b> της εφαρμογής δεν περιμένει πια να τελειώσει η κυματομορφή ή η προεπισκόπηση "
+         "(με αρχείο 2 ωρών κολλούσε έως μισό λεπτό).",
+         "<b>Closing</b> the app no longer waits for the waveform or the preview to finish (with a 2-hour file "
+         "it could hang for up to half a minute)."),
     ]),
     ("1.0", [
         ("Η αρχική εφαρμογή για Windows, από τον <b>JimChr-R4GN4R</b>.",
