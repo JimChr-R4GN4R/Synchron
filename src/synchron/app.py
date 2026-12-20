@@ -5,15 +5,13 @@ import logging
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices, QIcon
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from synchron.config import load_config
 from synchron.core.ffmpeg_utils import FFmpegError
 from synchron.gui.main_window import MainWindow
 from synchron.logging_setup import setup_logging
-from synchron.updater import CURRENT_VERSION, DOWNLOAD_URL, UpdateChecker
 
 
 def _app_icon() -> QIcon:
@@ -43,12 +41,11 @@ def main() -> int:
     return _classic_main()
 
 
-def _start_update_check(window) -> UpdateChecker:
-    """Background update check — doesn't block startup. Keep the returned object alive."""
-    checker = UpdateChecker()
-    checker.update_available.connect(lambda v: _on_update(v, window))
-    checker.start()
-    return checker
+def _start_update_check(window):
+    """Classic interface: the same quiet daily check and status-bar notice as the new interface."""
+    from synchron.ui.updates import Updates
+    window.updates = Updates(window)
+    window.updates.check_at_startup()
 
 
 def _classic_main() -> int:
@@ -76,22 +73,9 @@ def _classic_main() -> int:
 
     window.show()
 
-    _checker = _start_update_check(window)  # noqa: F841 (kept alive while the app runs)
+    _start_update_check(window)
 
     return app.exec()
-
-
-def _on_update(remote_version: str, parent) -> None:
-    reply = QMessageBox.question(
-        parent,
-        "Update available",
-        f"A new version of Synchron is available: <b>v{remote_version}</b><br>"
-        f"(you have v{CURRENT_VERSION})<br><br>"
-        f"Open the download page?",
-        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-    )
-    if reply == QMessageBox.StandardButton.Yes:
-        QDesktopServices.openUrl(QUrl(DOWNLOAD_URL))
 
 
 if __name__ == "__main__":

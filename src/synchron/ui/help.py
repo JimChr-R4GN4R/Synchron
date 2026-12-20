@@ -234,6 +234,10 @@ CHANGELOG = [
          "(με αρχείο 2 ωρών κολλούσε έως μισό λεπτό).",
          "<b>Closing</b> the app no longer waits for the waveform or the preview to finish (with a 2-hour file "
          "it could hang for up to half a minute)."),
+        ("<b>Έλεγχος για ενημερώσεις</b>: μία φορά τη μέρα στην εκκίνηση (μια διακριτική ειδοποίηση με Λήψη / "
+         "Παράλειψη) και από το μενού Βοήθεια, όπου μπορεί και να απενεργοποιηθεί.",
+         "<b>Update check</b>: once a day at startup (a small notice with Download / Skip) and from the Help menu, "
+         "where it can also be turned off."),
     ]),
     ("1.0", [
         ("Η αρχική εφαρμογή για Windows, από τον <b>JimChr-R4GN4R</b>.",
