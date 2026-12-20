@@ -225,6 +225,11 @@ CHANGELOG = [
          "opus, wma, mp4, mkv…) · βήμα 0.001 στην ταχύτητα.",
          "The dub can be almost any audio or video file (mp3, aac, ac3, dts, flac, wav, opus, wma, mp4, mkv…) · "
          "0.001 speed step."),
+        ("Η <b>Διατήρηση χροιάς φωνής</b> ισχύει πλέον για κάθε αλλαγή ταχύτητας (fps και χειροκίνητη): χωρίς "
+         "το τικ η φωνή αλλάζει μαζί με την ταχύτητα, όπως στο PAL. Έργα που αποθηκεύτηκαν χωρίς το τικ εξάγονται "
+         "πλέον με αλλαγμένη χροιά.",
+         "<b>Preserve voice pitch</b> now applies to every speed change (fps and manual): unticked, the voice "
+         "changes with the speed, as with PAL. Projects saved with it unticked now export with the pitch changed."),
         ("Το <b>κλείσιμο</b> της εφαρμογής δεν περιμένει πια να τελειώσει η κυματομορφή ή η προεπισκόπηση "
          "(με αρχείο 2 ωρών κολλούσε έως μισό λεπτό).",
          "<b>Closing</b> the app no longer waits for the waveform or the preview to finish (with a 2-hour file "

@@ -26,8 +26,8 @@ from synchron.gui.workers import ExportWorker, stop_jobs
 from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
 from synchron.persistence import project_store as ps
 
-from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_previews, needs_preview_file,
-                   preview_path, src_at_video, video_pos_of_cut)
+from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_previews, player_offset_ms,
+                   preview_path, preview_plan, src_at_video, video_pos_of_cut)
 from synchron.gui.hdwave import HDWorker
 from .help import HelpDialog
 from .timeline import TimelineFilter
@@ -128,6 +128,7 @@ class MainWindow(QMainWindow):
         self._preview_audio = None
         self._preview_tempo = 1.0
         self._last_tempo = 1.0
+        self._last_keep_pitch = True
         self._black_worker = None
         self._preview_worker = None
         self._wave_worker = None
@@ -513,8 +514,9 @@ class MainWindow(QMainWindow):
         return s
 
     def _preview_offset(self, offset_ms: float) -> float:
-        # sound heard L ms late -> start the preview audio L ms earlier (preview only, never the export)
-        return offset_ms - (self.latency.value() if hasattr(self, "latency") else 0)
+        return player_offset_ms(offset_ms, self.latency.value() if hasattr(self, "latency") else 0,
+                                (self.dub_detail or {}).get("delay") or 0.0, self._plan().tempo,
+                                bool(self._preview_audio))
 
     def _on_latency(self, v: int) -> None:
         self.settings.setValue("preview_latency_ms", int(v))
@@ -588,10 +590,12 @@ class MainWindow(QMainWindow):
         f2.addRow(self.lbl_factor, self.str_factor)
         st.add(self.str_enable)
         st.add(f2)
-        st.add(self.str_pitch)
         st.add(self._t(hint(), "str.hint"))
         s.add(st)
         self.sub_stretch = st
+        # applies to every speed change (fps correction and manual speed)
+        s.add(self.str_pitch)
+        s.add(self._t(hint(), "str.pitch.hint"))
         return s
 
     def _build_summary_section(self) -> Section:
@@ -803,6 +807,10 @@ class MainWindow(QMainWindow):
                 self._refresh_dub_wave()
             self._schedule_preview()
         self._last_tempo = plan.tempo
+        self.player.set_keep_pitch(s.preserve_pitch)
+        if s.preserve_pitch != self._last_keep_pitch:
+            self._last_keep_pitch = s.preserve_pitch
+            self._schedule_preview()
         self._update_cut_rows(plan)
         self.player.set_tempo(self._player_tempo(plan.tempo))
         self.player.set_offset(self._preview_offset(s.offset_ms))
@@ -811,7 +819,7 @@ class MainWindow(QMainWindow):
         for w in (self.audio_fps, self.video_fps, self.lbl_audio_fps, self.lbl_video_fps):
             w.setEnabled(self.fps_enable.isChecked())
         self.str_factor.setEnabled(self.str_enable.isChecked())
-        self.str_pitch.setEnabled(self.str_enable.isChecked())
+        self.str_pitch.setEnabled(self.str_enable.isChecked() or self.fps_enable.isChecked())
         vfps = s.video_fps
         frames = sync_engine.ms_to_frames(s.offset_ms, vfps)
         self.frames_lbl.setText(tr("off.frames", f=f"{frames:+.2f}", fps=fps_name(vfps)))
@@ -1230,20 +1238,23 @@ class MainWindow(QMainWindow):
     def _render_preview(self) -> None:
         if not (self.tools and self.profile.audio_path):
             return
-        if not needs_preview_file(self.cuts, self._plan().tempo, self.player.pitch_compensation):
+        plan = self._plan()
+        pv = preview_plan(self.cuts, plan.tempo, plan.preserve_pitch, self.player.plays_speed_right())
+        if not pv.render:
             # no cuts: the player plays the dub itself (speed via its playback rate)
             self._preview_token += 1
             if self._preview_audio:
                 self._preview_audio = None
                 self._preview_tempo = 1.0
-                self.player.set_tempo(self._plan().tempo)
+                self.player.set_tempo(plan.tempo)
+                self.player.set_offset(self._preview_offset(self.offset_spin.value()))
                 self.player.swap_audio(self.profile.audio_path)
                 cleanup_previews()
             return
         self._preview_token += 1
         out = preview_path(self._preview_token)
-        w = CutPreviewWorker(self.tools.ffmpeg, self.profile.audio_path, self.cuts, self._plan().tempo, out,
-                             self._preview_token)
+        w = CutPreviewWorker(self.tools.ffmpeg, self.profile.audio_path, self.cuts, plan.tempo, out,
+                             self._preview_token, bake_speed=pv.bake_speed)
         w.done.connect(self._on_preview_ready)
         w.failed.connect(lambda err: self.statusBar().showMessage(err[:200], 8000))
         # keep every running thread referenced until it finishes: dropping a running QThread aborts the app
@@ -1256,6 +1267,7 @@ class MainWindow(QMainWindow):
             return
         self._preview_audio = path
         self._preview_tempo = tempo
+        self.player.set_offset(self._preview_offset(self.offset_spin.value()))
         same_video = bool(self.profile.video_path) and \
             self.player._video.source().toLocalFile() == self.profile.video_path
         if same_video:
