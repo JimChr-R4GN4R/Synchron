@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import copy
 import logging
+import time
+from collections.abc import Iterable
 
 import numpy as np
 from PySide6.QtCore import QThread, Signal
 
 from synchron.core.audio_processor import extract_peaks
-from synchron.core.ffmpeg_utils import FFTools
+from synchron.core.ffmpeg_utils import FFTools, stop_running
 from synchron.core.video_processor import Exporter
 from synchron.models import SyncProfile
 
@@ -56,3 +58,22 @@ class ExportWorker(QThread):
         except Exception as exc:  # noqa: BLE001
             log.exception("Export failed")
             self.failed.emit(str(exc))
+
+
+def stop_jobs(workers: Iterable[QThread | None], timeout_s: float = 5.0) -> bool:
+    """End the background jobs (waveform, preview) when the app closes, instead of waiting for them:
+    decoding the waveform of a 2-hour file takes half a minute.
+
+    Kills their ffmpeg (``stop_running``) and waits for the threads, killing again for a job that started
+    its ffmpeg meanwhile. Gives up after ``timeout_s`` so the window always closes; returns whether every
+    job ended. The export is not one of these jobs: it has its own cancel().
+    """
+    deadline = time.monotonic() + timeout_s
+    stop_running()
+    for w in [w for w in workers if w is not None]:
+        while not w.wait(100):
+            if time.monotonic() >= deadline:
+                log.warning("A background job is still running after %.0f s; closing anyway", timeout_s)
+                return False
+            stop_running()
+    return True

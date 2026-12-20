@@ -7,13 +7,12 @@ import sys
 import tempfile
 import threading
 import time
-from types import SimpleNamespace
 
 import pytest
 
 from synchron.core import ffmpeg_utils as F
 from synchron.core.audio_processor import decode_mono
-from synchron.ui.window import MainWindow
+from synchron.gui.workers import stop_jobs
 
 SLEEP = [sys.executable, "-c", "import time; time.sleep(30)"]
 
@@ -97,7 +96,7 @@ def test_closing_stops_the_jobs_instead_of_waiting():
     jobs = [FakeJob(), FakeJob()]
     wait_started(2)
     start = time.time()
-    MainWindow._stop_jobs(SimpleNamespace(_workers=jobs))
+    assert stop_jobs(jobs)
     assert time.time() - start < 5
     assert all(not j.t.is_alive() for j in jobs)
     assert not F._running
@@ -114,6 +113,22 @@ def test_closing_also_stops_a_job_that_starts_its_process_late():
 
     job = LateJob()
     start = time.time()
-    MainWindow._stop_jobs(SimpleNamespace(_workers=[job]))
+    assert stop_jobs([job])
     assert late.get("started") and not job.t.is_alive()
     assert time.time() - start < 5
+
+
+def test_closing_gives_up_after_the_time_limit():
+    class Stuck:                                # a job that never ends and has no ffmpeg to kill
+        def wait(self, ms):
+            time.sleep(ms / 1000)
+            return False
+    start = time.time()
+    assert stop_jobs([Stuck(), None], timeout_s=0.5) is False
+    assert time.time() - start < 3
+
+
+def test_run_capture_takes_the_callers_creationflags():
+    # _no_window_kwargs() sets creationflags on Windows; a caller's own value must not raise TypeError
+    p = F.run_capture([sys.executable, "-c", "print('ok')"], text=True, creationflags=0)
+    assert p.stdout.strip() == "ok"

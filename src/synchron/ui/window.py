@@ -18,11 +18,11 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
 
 from synchron.core import codecs as ext
 from synchron.core import sync_engine
-from synchron.core.ffmpeg_utils import FFmpegError, resolve_tools, stop_running
+from synchron.core.ffmpeg_utils import FFmpegError, resolve_tools
 from synchron.core.video_processor import Exporter, probe
 from synchron.gui.player_widget import PreviewPlayer
 from synchron.gui.waveform_widget import WaveformWidget
-from synchron.gui.workers import ExportWorker
+from synchron.gui.workers import ExportWorker, stop_jobs
 from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
 from synchron.persistence import project_store as ps
 
@@ -2023,14 +2023,6 @@ class MainWindow(QMainWindow):
         self.player.stop()
         if self._black_worker:
             self._black_worker.stop()
-        self._stop_jobs()
+        stop_jobs(self._workers)     # the export was stopped above
         cleanup_previews()
         super().closeEvent(event)
-
-    def _stop_jobs(self) -> None:
-        """End the background jobs (waveform, preview) instead of waiting for them: decoding the waveform
-        of a 2-hour file takes half a minute. The export was stopped before this."""
-        stop_running()
-        for w in list(self._workers):
-            while not w.wait(100):
-                stop_running()           # a job that started its ffmpeg just now

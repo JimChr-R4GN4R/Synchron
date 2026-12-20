@@ -106,8 +106,8 @@ _lock = threading.Lock()
 def run_capture(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
     """Like ``subprocess.run(cmd, capture_output=True, ...)``, but the process can be ended with
     :func:`stop_running` (raises :class:`FFmpegError` then)."""
-    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            **kwargs, **_no_window_kwargs())
+    opts = {**_no_window_kwargs(), **kwargs}          # a caller's own creationflags win
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **opts)
     with _lock:
         _running.add(proc)
     try:
@@ -123,8 +123,9 @@ def run_capture(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
 
 
 def stop_running() -> None:
-    """End every ffmpeg/ffprobe started by run() / run_capture() (waveforms, previews), so that closing
-    the window doesn't wait for them. The export has its own processes and its own cancel()."""
+    """End EVERY ffmpeg/ffprobe started by run() / run_capture() anywhere in the app (waveforms, previews,
+    probes). Only for closing the app (see ``gui.workers.stop_jobs``): their jobs then raise FFmpegError.
+    The export has its own processes and its own cancel()."""
     with _lock:
         procs = list(_running)
         _stopped.update(procs)

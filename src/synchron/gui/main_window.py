@@ -19,7 +19,7 @@ from synchron.core.video_processor import Exporter, probe
 from synchron.gui.controls import ControlPanel
 from synchron.gui.player_widget import PreviewPlayer
 from synchron.gui.waveform_widget import WaveformWidget
-from synchron.gui.workers import ExportWorker, WaveformWorker
+from synchron.gui.workers import ExportWorker, WaveformWorker, stop_jobs
 from synchron.models import MediaInfo, SyncProfile
 from synchron.persistence import project_store
 
@@ -321,4 +321,5 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         self.player.stop()
+        stop_jobs([self._wf_worker, self._wf_video_worker])   # don't wait for a long waveform decode
         super().closeEvent(event)
