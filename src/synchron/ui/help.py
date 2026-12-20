@@ -219,6 +219,10 @@ CHANGELOG = [
          "Video re-encoding on the graphics card or, if it can't, automatically on the processor."),
         ("<b>Αναίρεση / Επανάληψη</b> και <b>κλείδωμα μετατόπισης</b> για το ποντίκι.",
          "<b>Undo / Redo</b> and an <b>offset lock</b> against the mouse."),
+        ("Η προεπισκόπηση παίζει μόνο τον <b>ήχο</b> της μεταγλώττισης, ακόμα κι αν το αρχείο έχει εικόνα ή "
+         "εξώφυλλο (με εξώφυλλο σε .mp4 μπορούσε να κολλάει και να γυρίζει συνέχεια στο ίδιο σημείο).",
+         "The preview plays only the <b>sound</b> of the dub, even when the file has a picture or a cover (with a "
+         "cover in an .mp4 it could get stuck and keep jumping back to the same spot)."),
         ("<b>Προεπισκόπηση</b> χωρίς κολλήματα, με σωστή χροιά φωνής και ρύθμιση καθυστέρησης ηχείων / ακουστικών.",
          "Stutter-free <b>preview</b> with the correct voice pitch and a speaker / headphone delay setting."),
         ("Η μεταγλώττιση μπορεί να είναι σχεδόν οποιοδήποτε αρχείο ήχου ή βίντεο (mp3, aac, ac3, dts, flac, wav, "
