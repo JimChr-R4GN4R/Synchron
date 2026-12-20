@@ -211,6 +211,10 @@ CHANGELOG = [
          "stereo, με προειδοποίηση πριν την εξαγωγή.",
          "<b>5.1 / 7.1</b> audio: every channel stays in place; when a codec can't hold them all, a proper 5.1 or "
          "stereo, with a warning before export."),
+        ("<b>Αλλαγή ταχύτητας</b> χωρίς Rubberband μέσα στην ίδια την εξαγωγή (χωρίς ενδιάμεσο αρχείο, "
+         "σταματά με την Ακύρωση)· με Rubberband ο ήχος 24-bit μένει 24-bit.",
+         "<b>Speed change</b> without Rubberband inside the export itself (no intermediate file, Cancel stops it); "
+         "with Rubberband 24-bit audio stays 24-bit."),
         ("Κρατιούνται <b>όλα</b> τα κομμάτια ήχου του βίντεο και οι <b>υπότιτλοι</b> (σε MP4 ό,τι δεν χωράει "
          "μετατρέπεται αυτόματα).",
          "<b>Every</b> audio track of the video and the <b>subtitles</b> are kept (in MP4 whatever doesn't fit is "

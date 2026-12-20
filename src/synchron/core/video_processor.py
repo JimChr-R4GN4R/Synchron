@@ -12,7 +12,7 @@ from pathlib import Path
 import ffmpeg  # ffmpeg-python, used for convenient probing
 
 from synchron.core import codecs, sync_engine
-from synchron.core.audio_processor import time_stretch
+from synchron.core.audio_processor import rubberband_available, stretch_rubberband
 from synchron.core.ffmpeg_utils import (
     ExportCancelled, FFmpegError, FFTools, _no_window_kwargs, error_from_stderr, pick_hwaccel,
     progress_seconds,
@@ -174,15 +174,15 @@ class Exporter:
         tmpdir: str | None = None
         plan = sync_engine.build_plan(profile.sync)
 
-        # Pre-render high-quality stretch only when pitch preservation + a real
-        # backend is desired; otherwise inline atempo handles it.
-        if plan.needs_stretch and profile.sync.preserve_pitch and self._backend != "ffmpeg":
+        # Rubberband (when installed) renders the speed change beforehand. Without it, atempo does it
+        # inside the export itself: no extra WAV (that would be 16-bit, large and could not be stopped).
+        if plan.needs_stretch and profile.sync.preserve_pitch and self._use_rubberband():
             tmpdir = tempfile.mkdtemp(prefix="synchron_")
             prepared = str(Path(tmpdir) / "stretched.wav")
             try:
-                time_stretch(self._tools, profile.audio_path, prepared, plan.tempo, self._backend)
+                stretch_rubberband(profile.audio_path, prepared, plan.tempo)
             except Exception as exc:
-                log.warning("Pre-stretch failed (%s); using inline atempo.", exc)
+                log.warning("Rubberband stretch failed (%s); using inline atempo.", exc)
                 prepared = None
         try:
             self._check_cancelled()
@@ -193,6 +193,9 @@ class Exporter:
                 shutil.rmtree(tmpdir, ignore_errors=True)
         log.info("Export complete: %s", output)
         return output
+
+    def _use_rubberband(self) -> bool:
+        return self._backend == "rubberband" or (self._backend == "auto" and rubberband_available())
 
     # -- execution -----------------------------------------------------------
     def _run(self, cmd: list[str]) -> None:

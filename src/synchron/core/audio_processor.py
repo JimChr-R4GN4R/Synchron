@@ -5,7 +5,7 @@ import logging
 
 import numpy as np
 
-from synchron.core.ffmpeg_utils import FFmpegError, FFTools, atempo_chain, run, run_capture
+from synchron.core.ffmpeg_utils import FFmpegError, FFTools, run_capture
 
 log = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ def extract_peaks(tools: FFTools, audio_path: str, *, sample_rate: int = 8000,
 
 # --- time-stretch ---------------------------------------------------------
 
-def _rubberband_available() -> bool:
+def rubberband_available() -> bool:
     try:
         import pyrubberband  # noqa: F401
         import soundfile  # noqa: F401
@@ -55,37 +55,12 @@ def _rubberband_available() -> bool:
         return False
 
 
-def _stretch_rubberband(src: str, dst: str, tempo: float) -> None:
+def stretch_rubberband(src: str, dst: str, tempo: float) -> None:
     import pyrubberband as prb
     import soundfile as sf
 
     data, sr = sf.read(src, always_2d=True)
     # rubberband 'rate' > 1 => faster/shorter, matching our tempo definition.
     stretched = prb.time_stretch(data, sr, tempo)
-    sf.write(dst, stretched, sr)
+    sf.write(dst, stretched, sr, subtype="FLOAT")   # 32-bit float: a 24-bit dub loses nothing
     log.info("Rubberband stretch tempo=%.6f -> %s", tempo, dst)
-
-
-def _stretch_ffmpeg(tools: FFTools, src: str, dst: str, tempo: float) -> None:
-    chain = ",".join(atempo_chain(tempo))
-    run([tools.ffmpeg, "-y", "-v", "error", "-i", src, "-filter:a", chain, dst])
-    log.info("FFmpeg atempo stretch tempo=%.6f -> %s", tempo, dst)
-
-
-def time_stretch(tools: FFTools, src: str, dst: str, tempo: float,
-                 backend: str = "auto") -> None:
-    """Stretch/compress ``src`` to ``dst`` by ``tempo`` (pitch preserved).
-
-    backend: "auto" (rubberband if installed else ffmpeg) | "rubberband" | "ffmpeg".
-    """
-    if abs(tempo - 1.0) < 1e-6:
-        raise ValueError("tempo == 1.0; no stretch required")
-
-    use_rb = backend == "rubberband" or (backend == "auto" and _rubberband_available())
-    if use_rb:
-        try:
-            _stretch_rubberband(src, dst, tempo)
-            return
-        except Exception as exc:
-            log.warning("Rubberband failed (%s); falling back to ffmpeg atempo.", exc)
-    _stretch_ffmpeg(tools, src, dst, tempo)
