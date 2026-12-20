@@ -26,8 +26,8 @@ from synchron.gui.workers import ExportWorker
 from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
 from synchron.persistence import project_store as ps
 
-from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_previews, preview_path,
-                   preview_plan, src_at_video, video_pos_of_cut)
+from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_previews, player_offset_ms,
+                   preview_path, preview_plan, src_at_video, video_pos_of_cut)
 from synchron.gui.hdwave import HDWorker
 from .help import HelpDialog
 from .timeline import TimelineFilter
@@ -514,8 +514,9 @@ class MainWindow(QMainWindow):
         return s
 
     def _preview_offset(self, offset_ms: float) -> float:
-        # sound heard L ms late -> start the preview audio L ms earlier (preview only, never the export)
-        return offset_ms - (self.latency.value() if hasattr(self, "latency") else 0)
+        return player_offset_ms(offset_ms, self.latency.value() if hasattr(self, "latency") else 0,
+                                (self.dub_detail or {}).get("delay") or 0.0, self._plan().tempo,
+                                bool(self._preview_audio))
 
     def _on_latency(self, v: int) -> None:
         self.settings.setValue("preview_latency_ms", int(v))
@@ -1246,6 +1247,7 @@ class MainWindow(QMainWindow):
                 self._preview_audio = None
                 self._preview_tempo = 1.0
                 self.player.set_tempo(plan.tempo)
+                self.player.set_offset(self._preview_offset(self.offset_spin.value()))
                 self.player.swap_audio(self.profile.audio_path)
                 cleanup_previews()
             return
@@ -1265,6 +1267,7 @@ class MainWindow(QMainWindow):
             return
         self._preview_audio = path
         self._preview_tempo = tempo
+        self.player.set_offset(self._preview_offset(self.offset_spin.value()))
         same_video = bool(self.profile.video_path) and \
             self.player._video.source().toLocalFile() == self.profile.video_path
         if same_video:

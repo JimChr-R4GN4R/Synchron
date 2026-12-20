@@ -14,6 +14,7 @@ import numpy as np
 from PySide6.QtCore import QThread, Signal
 
 from synchron.core import codecs as ext
+from synchron.core.sync_engine import FIRST_SAMPLE
 from synchron.core.ffmpeg_utils import _no_window_kwargs, atempo_chain, progress_seconds, run
 from synchron.gui.hdwave import HD
 
@@ -84,6 +85,20 @@ def needs_preview_file(cuts: list[dict], tempo: float, player_handles_speed: boo
     return abs(tempo - 1.0) > 1e-6 and not player_handles_speed
 
 
+def player_offset_ms(offset_ms: float, latency_ms: float, delay_s: float, tempo: float,
+                     from_preview_file: bool) -> float:
+    """Offset for the preview player.
+
+    Sound heard ``latency_ms`` late: start the dub that much earlier (preview only, never the export).
+    A dub whose sound starts ``delay_s`` later inside its file (e.g. a video) is played that much late by
+    the player, while the export starts it at its first sample; a preview file already starts there.
+    """
+    off = offset_ms - latency_ms
+    if delay_s and not from_preview_file:
+        off -= delay_s * 1000.0 / (tempo or 1.0)
+    return off
+
+
 @dataclass(frozen=True)
 class PreviewPlan:
     """How the preview plays the dub (used by ``MainWindow._render_preview``)."""
@@ -108,10 +123,13 @@ def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str
     """
     chain = ",".join(atempo_chain(tempo)) if bake_speed and abs(tempo - 1.0) > 1e-6 else "anull"
     active = [c for c in ext.clean_cuts(cuts) if abs(c["gap_ms"]) >= 0.5]
+    # the dub's time starts at its first sample, as in the export and the waveform (a dub whose sound
+    # starts later inside its file, e.g. a video, would otherwise put the cuts that much too early)
+    first = f"[0:a]{FIRST_SAMPLE}[d];"
     if active:
-        fc = ext.cut_filter(active, tempo) + f";[out]{chain}[p]"
+        fc = first + ext.cut_filter(active, tempo, "d") + f";[out]{chain}[p]"
     else:
-        fc = f"[0:a]{chain}[p]"
+        fc = first + f"[d]{chain}[p]"
     run([ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex", fc, "-map", "[p]",
          "-vn", "-sn", "-dn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", out])
     return out

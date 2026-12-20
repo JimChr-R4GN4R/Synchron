@@ -117,7 +117,7 @@ class Exporter:
             if audio is not None and audio.reset_pts:
                 # the dub's time starts at its first sample, like the waveform and the preview
                 # (WMA, MP3 in AVI, audio delayed inside a video would otherwise add 25-500 ms)
-                afilter = afilter.replace("[1:a]", "[1:a]asetpts=N/SR/TB,", 1)
+                afilter = afilter.replace("[1:a]", f"[1:a]{sync_engine.FIRST_SAMPLE},", 1)
             cmd += ["-filter_complex", afilter]
             # Stream mapping: dubbed track first (default), optional original second.
             cmd += ["-map", "0:v:0", "-map", "[a]"]
