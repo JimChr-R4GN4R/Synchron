@@ -81,7 +81,7 @@ $F -f lavfi -i "$TS:r=25" -f lavfi -i "$ORIG" -c:v libx265 -preset ultrafast -x2
 cp $V/mp4_h264_aac.mp4 $V/m4v_h264.m4v
 printf '1\n00:00:01,000 --> 00:00:03,000\nhello\n' > /tmp/sub.srt
 $F -f lavfi -i "$TS:r=25" -f lavfi -i "aevalsrc=exprs='$TONE|$TONE|$TONE|$TONE|$TONE|$TONE':c=5.1:s=48000:d=8" -f lavfi -i "$ORIG" -i /tmp/sub.srt \
-   -map 0 -map 1 -map 2 -map 3 -c:v libx264 -preset ultrafast -c:a:0 ac3 -c:a:1 aac -c:s subrip -shortest $V/mkv_2audio_subs.mkv
+   -map 0 -map 1 -map 2 -map 3 -c:v libx264 -preset ultrafast -c:a:0 ac3 -c:a:1 aac -c:s subrip -t 8 $V/mkv_2audio_subs.mkv
 $F -f lavfi -i "$TS:r=25" -f lavfi -i "$ORIG" -c:v libx264 -preset ultrafast -c:a pcm_s16le -shortest $V/mov_h264_pcm.mov
 $F -f lavfi -i "$TS:r=25" -f lavfi -i "$ORIG" -c:v mpeg4 -c:a libmp3lame -shortest $V/avi_mpeg4_mp3.avi
 $F -f lavfi -i "$TS:r=25" -f lavfi -i "$ORIG" -c:v libx264 -preset ultrafast -c:a mp2 -shortest $V/ts_h264_mp2.ts
