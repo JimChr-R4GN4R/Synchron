@@ -250,3 +250,4 @@ if __name__ == "__main__":
     json.dump(res, open(os.path.join(OUT, "results.json"), "w"), indent=1, default=str)
     from collections import Counter
     print(Counter(r["status"] for r in res))
+    sys.exit(1 if any(r["status"] == "FAIL" for r in res) else 0)   # a failing case fails CI
