@@ -96,3 +96,4 @@ for f in sorted(os.listdir(os.path.join(MEDIA, "videos"))):
 w.setWindowModified(False); w.close(); pump(0.3)
 bad = [r for r in rows if r[2]]
 print(f"\n{len(rows)} checks, {len(bad)} with problems")
+sys.exit(1 if bad else 0)   # a failing check fails CI

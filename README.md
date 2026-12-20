@@ -1,5 +1,8 @@
 # Synchron — Video/Voice Sync
 
+[![CI](https://github.com/JimChr-R4GN4R/Synchron/actions/workflows/ci.yml/badge.svg)](https://github.com/JimChr-R4GN4R/Synchron/actions/workflows/ci.yml)
+[![Export matrix](https://github.com/JimChr-R4GN4R/Synchron/actions/workflows/matrix.yml/badge.svg)](https://github.com/JimChr-R4GN4R/Synchron/actions/workflows/matrix.yml)
+
 Desktop app (Windows and macOS) to synchronize a video with an external dubbing track and export a new file using the dubbed audio.
 
 ## Features
