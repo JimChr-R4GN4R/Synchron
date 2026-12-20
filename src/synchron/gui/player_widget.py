@@ -34,6 +34,8 @@ class PreviewPlayer(QWidget):
         self._tempo: float = 1.0         # audio playback-rate multiplier (FPS × stretch)
         self._seeking = False            # guard against re-entrant setPosition calls
         self._drift_hits = 0             # consecutive checks that saw a drift
+        self._stall_hits = 0             # consecutive checks where the dub's position didn't move
+        self._last_audio_pos: int | None = None
 
         self._video = QMediaPlayer(self)
         self._video_out = QAudioOutput(self)
@@ -130,6 +132,8 @@ class PreviewPlayer(QWidget):
             self.play()
 
     def play(self) -> None:
+        self._last_audio_pos = None
+        self._stall_hits = 0
         self._apply_offset_now()
         self._video.play()
         # start audio only once video has a valid position
@@ -238,10 +242,25 @@ class PreviewPlayer(QWidget):
             a.play()
             self._drift_hits = 0
             return
-        drift = a.position() - target
+        pos = a.position()
+        stalled = pos == self._last_audio_pos      # "playing", yet not a single ms further since last check
+        self._last_audio_pos = pos
+        drift = pos - target
         if abs(drift) <= _DRIFT_THRESHOLD_MS:
-            self._drift_hits = 0
+            self._drift_hits = self._stall_hits = 0
             return
+        if stalled:
+            # moving the video back to a sound that has stopped would repeat the same spot forever:
+            # start the sound again where it should be instead
+            self._drift_hits = 0
+            self._stall_hits += 1
+            if self._stall_hits >= _DRIFT_PERSIST:
+                self._stall_hits = 0
+                self._last_audio_pos = None
+                log.info("Dub sound stopped at %d ms; restarting it at %d ms", pos, target)
+                self._apply_offset_now()
+            return
+        self._stall_hits = 0
         self._drift_hits += 1
         if self._drift_hits < _DRIFT_PERSIST:
             return

@@ -219,6 +219,10 @@ CHANGELOG = [
          "<b>Undo / Redo</b> and an <b>offset lock</b> against the mouse."),
         ("<b>Προεπισκόπηση</b> χωρίς κολλήματα, με σωστή χροιά φωνής και ρύθμιση καθυστέρησης ηχείων / ακουστικών.",
          "Stutter-free <b>preview</b> with the correct voice pitch and a speaker / headphone delay setting."),
+        ("Αν ο ήχος της μεταγλώττισης σταματήσει στην προεπισκόπηση, ξαναξεκινά στη σωστή θέση, αντί να "
+         "γυρίζει η εικόνα συνέχεια πίσω στο σημείο του Play.",
+         "If the dub's sound stops during the preview, it starts again at the right place, instead of the picture "
+         "jumping back to where Play was pressed over and over."),
         ("Η μεταγλώττιση μπορεί να είναι σχεδόν οποιοδήποτε αρχείο ήχου ή βίντεο (mp3, aac, ac3, dts, flac, wav, "
          "opus, wma, mp4, mkv…) · βήμα 0.001 στην ταχύτητα.",
          "The dub can be almost any audio or video file (mp3, aac, ac3, dts, flac, wav, opus, wma, mp4, mkv…) · "
