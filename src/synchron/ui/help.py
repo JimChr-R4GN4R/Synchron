@@ -219,6 +219,10 @@ CHANGELOG = [
          "μετατρέπεται αυτόματα).",
          "<b>Every</b> audio track of the video and the <b>subtitles</b> are kept (in MP4 whatever doesn't fit is "
          "converted automatically)."),
+        ("<b>Καθαρό MKV</b>: χωρίς τα tags του FFmpeg· το μόνο tag είναι στη μεταγλώττιση και λέει ότι "
+         "φτιάχτηκε με το Synchron.",
+         "<b>Clean MKV</b>: without FFmpeg's tags; the only tag is on the dub and says it was made with "
+         "Synchron."),
         ("Επανακωδικοποίηση βίντεο με την κάρτα γραφικών ή, αν δεν τα καταφέρει, αυτόματα με τον επεξεργαστή.",
          "Video re-encoding on the graphics card or, if it can't, automatically on the processor."),
         ("<b>Αναίρεση / Επανάληψη</b> και <b>κλείδωμα μετατόπισης</b> για το ποντίκι.",
