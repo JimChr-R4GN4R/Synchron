@@ -138,6 +138,8 @@ class Exporter:
             cmd += ["-c:a:1", "copy", "-metadata:s:a:1", "title=Original",
                     "-disposition:a:1", "0"]
         cmd += subtitle_args or []
+        if not codecs.is_mp4(ex.container):
+            cmd += _clean_mkv_args(ex.transcode_video)
 
         if ex.container == "mp4":
             cmd += ["-movflags", "+faststart"]
@@ -238,3 +240,28 @@ def _shift_args(offset_ms: float) -> list[str]:
     if abs(s) < 0.0005:
         return []
     return ["-itsoffset", f"{s:.3f}"] if s > 0 else ["-ss", f"{-s:.3f}"]
+
+
+def program_name() -> str:
+    """'Synchron 1.0': the name written in the files Synchron makes."""
+    from synchron import __version__
+    return "Synchron " + ".".join(__version__.split(".")[:2])
+
+
+def _clean_mkv_args(transcode_video: bool) -> list[str]:
+    """An MKV without ffmpeg's signature tags (as clean as one made by mkvmerge).
+
+    ``+bitexact``: no global ENCODER=Lavf… tag. ENCODER tags copied from the source tracks are dropped, and
+    the streams ffmpeg encodes (which would get ENCODER=Lavc…) say Synchron instead. The DURATION tag that the muxer writes for every track is marked as a
+    statistic, the way mkvmerge marks it, so MKVToolNix doesn't list it as a tag (the copied tracks
+    keep their own statistics). So the only tag left is the one on the dub: "made with Synchron".
+    """
+    me = program_name()
+    args = ["-fflags", "+bitexact",
+            "-metadata:s", "encoder=",
+            "-metadata:s:a:0", f"encoder={me}",
+            "-metadata:s:a:0", "_STATISTICS_TAGS=DURATION",
+            "-metadata:s:a:0", f"_STATISTICS_WRITING_APP={me}"]
+    if transcode_video:
+        args += ["-metadata:s:v:0", f"encoder={me}"]
+    return args
