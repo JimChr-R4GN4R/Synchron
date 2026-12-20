@@ -179,6 +179,10 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("next", [              # the version number is set at release time
+        ("Windows: η γραμμή εργασιών δείχνει το <b>εικονίδιο του Synchron</b> (όχι της Python).",
+         "Windows: the taskbar shows <b>Synchron's icon</b> (not Python's)."),
+    ]),
     ("2.0", [
         ("Έκδοση για <b>Mac</b> (Apple Silicon) και <b>Windows</b> — αυτόνομα πακέτα, με Python, Qt και FFmpeg μέσα.",
          "<b>Mac</b> (Apple Silicon) and <b>Windows</b> versions — self-contained, with Python, Qt and FFmpeg built in."),
