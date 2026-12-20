@@ -8,6 +8,10 @@ from synchron.models import AudioPlan, SyncSettings
 
 log = logging.getLogger(__name__)
 
+# The dub's time starts at its first sample (export and preview alike): a dub whose sound starts later
+# inside its file (WMA, MP3 in AVI, a video used as the dub) would otherwise be 25-500 ms late.
+FIRST_SAMPLE = "asetpts=N/SR/TB"
+
 
 def frames_to_ms(frames: float, fps: float) -> float:
     if fps <= 0:

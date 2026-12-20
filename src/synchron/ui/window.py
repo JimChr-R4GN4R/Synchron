@@ -27,7 +27,7 @@ from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSetti
 from synchron.persistence import project_store as ps
 
 from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_previews, needs_preview_file,
-                   preview_path, src_at_video, video_pos_of_cut)
+                   player_offset_ms, preview_path, src_at_video, video_pos_of_cut)
 from synchron.gui.hdwave import HDWorker
 from .help import HelpDialog
 from .timeline import TimelineFilter
@@ -513,14 +513,9 @@ class MainWindow(QMainWindow):
         return s
 
     def _preview_offset(self, offset_ms: float) -> float:
-        # sound heard L ms late -> start the preview audio L ms earlier (preview only, never the export)
-        off = offset_ms - (self.latency.value() if hasattr(self, "latency") else 0)
-        # A dub whose sound starts later inside its file (e.g. a video) is played that much late by the
-        # player, while the export starts it at its first sample. A preview file starts there already.
-        delay = (self.dub_detail or {}).get("delay") or 0.0
-        if delay and not self._preview_audio:
-            off -= delay * 1000.0 / (self._plan().tempo or 1.0)
-        return off
+        return player_offset_ms(offset_ms, self.latency.value() if hasattr(self, "latency") else 0,
+                                (self.dub_detail or {}).get("delay") or 0.0, self._plan().tempo,
+                                bool(self._preview_audio))
 
     def _on_latency(self, v: int) -> None:
         self.settings.setValue("preview_latency_ms", int(v))
