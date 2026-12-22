@@ -171,6 +171,7 @@ T: dict[str, tuple[str, str]] = {
     "exp.container": ("Μορφή αρχείου", "File format"),
     "exp.mp4": ("MP4 — παίζει παντού", "MP4 — plays everywhere"),
     "exp.mkv": ("MKV — δέχεται κάθε ήχο", "MKV — takes any audio"),
+    "exp.mka": ("MKA — μόνο ο ήχος της μεταγλώττισης", "MKA — the dub audio only"),
     "exp.codec": ("Ήχος", "Audio"),
     "exp.auto": ("Ίδιος με τη μεταγλώττιση (αυτόματα)", "Same as dub (auto)"),
     "exp.copy": ("Αντιγραφή αν αλλάζει μόνο η μετατόπιση", "Copy if only the offset changes"),
@@ -260,6 +261,7 @@ T: dict[str, tuple[str, str]] = {
     "sum.cuts": ("Κοψίματα", "Cuts"),
     "sum.cuts_val": ("{n} · σύνολο {t:+.2f} s", "{n} · total {t:+.2f} s"),
     "how.because_cuts": ("λόγω κοψιμάτων", "because of the cuts"),
+    "how.because_offset": ("επειδή σκέτος ο ήχος δεν κρατά μετατόπιση", "because audio alone can't hold an offset"),
 
     # status / messages
     "status.ready": ("Έτοιμο. Διάλεξε βίντεο και μεταγλώττιση.", "Ready. Choose a video and a dub."),

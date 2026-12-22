@@ -632,6 +632,7 @@ class MainWindow(QMainWindow):
         self.container = QComboBox()
         self.container.addItem("", "mp4")
         self.container.addItem("", "mkv")
+        self.container.addItem("", "mka")
         self.container.currentIndexChanged.connect(lambda _: self._on_change())
         self.codec = QComboBox()
         self.codec.addItem("", "auto")
@@ -735,6 +736,7 @@ class MainWindow(QMainWindow):
             getattr(obj, method)(tr(key))
         self.container.setItemText(0, tr("exp.mp4"))
         self.container.setItemText(1, tr("exp.mkv"))
+        self.container.setItemText(2, tr("exp.mka"))
         self.codec.setItemText(0, tr("exp.auto"))
         for i, code in enumerate(DUB_LANGS):
             self.dub_lang.setItemText(i, tr("dublang." + code))
@@ -884,8 +886,11 @@ class MainWindow(QMainWindow):
         c = ext.BY_KEY.get(ex.audio_codec)
         self.bitrate.setEnabled(c is not None and not c.lossless)
         self.lbl_bitrate.setEnabled(self.bitrate.isEnabled())
-        self.hwaccel.setEnabled(ex.transcode_video)
-        self.quality.setEnabled(ex.transcode_video)
+        video = not ext.is_audio_only(ex.container)       # MKA: only the dub, no video or original tracks
+        self.keep_chk.setEnabled(video)
+        self.transcode.setEnabled(video)
+        self.hwaccel.setEnabled(video and ex.transcode_video)
+        self.quality.setEnabled(video and ex.transcode_video)
         warn, level = None, "Warn"
         if not self.profile.audio_path:
             text = tr("how.need_dub")
@@ -900,6 +905,7 @@ class MainWindow(QMainWindow):
             else:
                 text = f"{src}  →  " + self._how_encode(d.codec, d.bitrate)
                 reason = {"speed": tr("how.because_speed"), "cuts": tr("how.because_cuts"),
+                          "offset": tr("how.because_offset"),
                           "unknown": tr("how.because_unknown"),
                           "container": tr("how.because_container", c=ex.container.upper())}.get(d.why)
                 if reason and not (d.why == "container" and c is not None):

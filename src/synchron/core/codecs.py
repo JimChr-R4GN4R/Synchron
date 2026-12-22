@@ -119,6 +119,11 @@ def is_mp4(container: str | None) -> bool:
     return (container or "mp4").lower() == "mp4"
 
 
+def is_audio_only(container: str | None) -> bool:
+    """MKA: only the dub, as it ends up in the video (no video, original tracks or subtitles)."""
+    return (container or "").lower() == "mka"
+
+
 def kbps(value) -> int | None:
     """Bitrate in kbit/s from "192k", "192", 192000 (bps) or 192 (kbps); None if unreadable."""
     if value is None:
@@ -295,7 +300,8 @@ class Decision:
 
     mode: "copy" | "encode" | "refused" (codec can't go in this container) | "legacy" (a codec name
     from the classic interface's presets, e.g. "aac": encoded the way the classic interface does).
-    why:  "offset" (copy: only the offset changes) | "chosen" | "speed" | "cuts" | "container"
+    why:  "offset" (copy: only the offset changes; encode: an audio-only file can't hold the offset) |
+          "chosen" | "speed" | "cuts" | "container"
           (the dub's codec can't stay as it is) | "unknown" (the dub could not be read).
     """
     mode: str
@@ -311,10 +317,12 @@ def audio_decision(path: str, ex, plan, cuts_on: bool, ffprobe: str, override: s
     choice = override or ex.audio_codec
     if choice != "auto" and choice not in BY_KEY:
         return Decision("legacy", info=info)
-    must = plan.needs_stretch or cuts_on
+    shift = is_audio_only(ex.container) and plan.needs_offset     # without the video there's nothing to shift against
+    must = plan.needs_stretch or cuts_on or shift
     if (choice == "auto" or getattr(ex, "copy_offset_only", True)) and not must and can_copy(info, ex.container):
         return Decision("copy", why="offset", info=info)
-    why = "speed" if plan.needs_stretch else "cuts" if cuts_on else "container" if info else "unknown"
+    why = ("speed" if plan.needs_stretch else "cuts" if cuts_on else "offset" if shift
+           else "container" if info else "unknown")
     if choice in BY_KEY:
         c = BY_KEY[choice]
         if is_mp4(ex.container) and c.mp4 == "no":
