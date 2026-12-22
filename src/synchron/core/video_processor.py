@@ -137,7 +137,7 @@ class Exporter:
         else:
             cmd += self._video_args(ex)
         if audio is None:
-            cmd += ["-c:a:0", ex.audio_codec, "-b:a:0", ex.audio_bitrate]
+            cmd += ["-c:a:0", ex.audio_codec, "-b:a:0", ex.audio_bitrate or "192k"]
         elif copy_dub:
             cmd += ["-c:a:0", "copy"]
         else:

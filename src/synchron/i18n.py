@@ -206,8 +206,11 @@ T: dict[str, tuple[str, str]] = {
     "dublang.tur": ("Τουρκικά", "Turkish"),
     "dublang.und": ("Χωρίς ένδειξη", "Not set"),
     "exp.bitrate": ("Bitrate ήχου", "Audio bitrate"),
-    "exp.bitrate.tip": ("Χρησιμοποιείται όταν κωδικοποιείται σε συγκεκριμένο codec.",
-                        "Used when encoding to a specific codec."),
+    "exp.bitrate.tip": ("Κενό: η ίδια ποιότητα με τη μεταγλώττιση, υπολογισμένη για τον codec (π.χ. AAC 256k → "
+                        "AC3 448k). Γράψε τιμή (π.χ. 384k) για σταθερό bitrate.",
+                        "Empty: the same quality as the dub, worked out for the codec (e.g. AAC 256k → AC3 448k). "
+                        "Type a value (e.g. 384k) for a fixed bitrate."),
+    "exp.bitrate.auto": ("ίδια ποιότητα", "same quality"),
     "exp.transcode": ("Επανακωδικοποίηση βίντεο (αργό)", "Re-encode video (slow)"),
     "exp.transcode.tip": ("Κανονικά το βίντεο αντιγράφεται χωρίς απώλεια. Ενεργοποίησέ το μόνο αν το χρειάζεσαι.",
                           "Normally the video is copied losslessly. Turn on only if you need it."),

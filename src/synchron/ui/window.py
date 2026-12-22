@@ -712,8 +712,8 @@ class MainWindow(QMainWindow):
 
         adv = self._section("advanced", "sec.advanced", expanded=False, nested=True)
         f2 = QFormLayout()
-        self.bitrate = QLineEdit("192k")
-        self.bitrate.setMaximumWidth(90)
+        self.bitrate = QLineEdit()
+        self._t(self.bitrate, "exp.bitrate.auto", "setPlaceholderText")
         self._t(self.bitrate, "exp.bitrate.tip", "setToolTip")
         self.bitrate.editingFinished.connect(self._on_change)
         self.transcode = self._t(Switch(), "exp.transcode")
@@ -821,7 +821,7 @@ class MainWindow(QMainWindow):
         return ExportSettings(
             container=self.container.currentData(),
             audio_codec=self.codec.currentData(),
-            audio_bitrate=(self.bitrate.text().strip() or "192k"),
+            audio_bitrate=self.bitrate.text().strip(),
             keep_original_audio=self.keep_chk.isChecked(),
             transcode_video=self.transcode.isChecked(),
             hwaccel=self.hwaccel.currentData(),
@@ -851,7 +851,7 @@ class MainWindow(QMainWindow):
             i = self.codec.findData(key)
             # files from the original app always say "aac" (it had no choice) -> auto
             self.codec.setCurrentIndex(i if (i >= 0 and export.audio_codec != "aac") else 0)
-            self.bitrate.setText(export.audio_bitrate or "192k")
+            self.bitrate.setText(export.audio_bitrate)
             self.keep_chk.setChecked(export.keep_original_audio)
             self.transcode.setChecked(export.transcode_video)
             i = self.hwaccel.findData(export.hwaccel)
@@ -958,7 +958,7 @@ class MainWindow(QMainWindow):
             if d.mode == "copy":
                 text = f"{src}  →  " + tr("how.copy", ms=plan.offset_ms)
             elif d.mode == "legacy":
-                text = f"{src}  →  " + self._how_encode(ext.BY_KEY["aac-forced"], ex.audio_bitrate)
+                text = f"{src}  →  " + self._how_encode(ext.BY_KEY["aac-forced"], ex.audio_bitrate or "192k")
             else:
                 text = f"{src}  →  " + self._how_encode(d.codec, d.bitrate)
                 reason = {"speed": tr("how.because_speed"), "cuts": tr("how.because_cuts"),

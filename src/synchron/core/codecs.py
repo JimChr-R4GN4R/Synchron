@@ -110,7 +110,6 @@ MP4_COPY = {"aac", "mp3", "mp2", "ac3", "eac3", "dts", "opus", "flac", "alac"}
 MP4_VIDEO_OK = {"h264", "hevc", "mpeg4", "mpeg2video", "mpeg1video", "av1", "vp9", "mjpeg", "vc1"}
 TEXT_SUBS = {"subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"}
 FALLBACK = "eac3"
-HE_TO_LC_MIN_KBPS = 128      # HE-AAC bitrates are far too low for AAC-LC
 
 
 # --- small helpers -----------------------------------------------------------------------------
@@ -281,6 +280,34 @@ def _dub_codec(name: str, profile: str = "") -> str | None:
     return None
 
 
+# kbit/s each encoder needs for the same quality as AAC from Apple CoreAudio
+# (AAC 256k ~ FFmpeg AAC 320k ~ E-AC3 320k ~ AC3 448k ~ Opus 192k)
+COST = {"aac-at": 1.0, "aac-forced": 1.25, "aac-mf": 1.25, "aac-he": 0.5, "aac-hev2": 0.35, "aac-ld": 1.5,
+        "aac-eld": 1.25, "eac3": 1.25, "ac3": 1.75, "ac3-fixed": 1.75, "dts": 2.0, "mp3": 1.25, "mp2": 1.75,
+        "mp2-fixed": 1.75, "opus": 0.75, "opus-native": 1.0, "vorbis": 0.9}
+STEPS = (64, 80, 96, 112, 128, 160, 192, 224, 256, 288, 320, 384, 448, 512, 576, 640, 768, 960, 1024, 1536)
+
+
+def same_quality(info: dict | None, c: Codec, channels: int = 0) -> str | None:
+    """Bitrate for ``c`` with the quality of the audio in ``info`` (probe_audio), mixed to ``channels``
+    (0: as many as ``c`` takes). None for a lossless ``c``. Lossless / unknown audio: a generous one."""
+    if c.lossless:
+        return None
+    info = info or {}
+    n = info.get("channels") or 2
+    ch = channels or channel_plan(c, info)[1] or n
+    profile = info.get("profile") or ""
+    src = None if "MA" in profile else COST.get(_dub_codec(info.get("codec") or "", profile))   # DTS-HD MA: lossless
+    aac = kbps(info["bitrate"]) * ch / n / src if src and info.get("bitrate") else 96 * ch
+    steps = c.rates or STEPS
+    return fit_bitrate(c, min((r for r in steps if r >= round(aac * COST[c.key])), default=max(steps)))   # rounded up
+
+
+def dub_bitrate(c: Codec, ex, info: dict | None) -> str | None:
+    """The bitrate typed in the export settings, else the same quality as the dub."""
+    return fit_bitrate(c, ex.audio_bitrate) if ex.audio_bitrate else same_quality(info, c)
+
+
 def fit_bitrate(c: Codec, wanted, fallback: str = "192k") -> str | None:
     """Bitrate string the encoder will accept (None for lossless)."""
     if c.lossless:
@@ -327,27 +354,19 @@ def audio_decision(path: str, ex, plan, cuts_on: bool, ffprobe: str, override: s
         c = BY_KEY[choice]
         if is_mp4(ex.container) and c.mp4 == "no":
             return Decision("refused", c, why="container", info=info)
-        return Decision("encode", c, fit_bitrate(c, ex.audio_bitrate), why if must else "chosen", info)
-    # auto: the same codec as the dub where possible
+        return Decision("encode", c, dub_bitrate(c, ex, info), why if must else "chosen", info)
+    # auto: the same codec as the dub where possible, with the same quality
     if not info:
         c = BY_KEY[FALLBACK]
-        return Decision("encode", c, fit_bitrate(c, ex.audio_bitrate), "unknown", None)
+        return Decision("encode", c, dub_bitrate(c, ex, None), "unknown", None)
     key = _dub_codec(info["codec"], info.get("profile", ""))
     c = BY_KEY.get(key) if key else None
-    he_to_lc = False
     if c is not None and c.apple and sys.platform != "darwin":   # no CoreAudio outside macOS
-        if c.key == "alac-at":
-            c = BY_KEY["alac"]
-        else:
-            he_to_lc = c.key in ("aac-he", "aac-hev2", "aac-ld", "aac-eld")
-            c = BY_KEY["aac-forced"]
+        c = BY_KEY["alac" if c.key == "alac-at" else "aac-forced"]
     if c and not (is_mp4(ex.container) and c.mp4 != "ok"):
-        br = fit_bitrate(c, info["bitrate"] or ex.audio_bitrate)
-        if he_to_lc:
-            br = at_least(br, HE_TO_LC_MIN_KBPS)
-        return Decision("encode", c, br, why, info)
+        return Decision("encode", c, same_quality(info, c), why, info)
     c = BY_KEY[FALLBACK]
-    return Decision("encode", c, fit_bitrate(c, ex.audio_bitrate), "container", info)
+    return Decision("encode", c, dub_bitrate(c, ex, info), "container", info)
 
 
 # --- multichannel (5.1 / 7.1) ------------------------------------------------------------------
@@ -613,9 +632,7 @@ def _export_audio(exporter, profile, output, progress_cb=None, total_duration=0.
         if c is None or not (c.apple or c.windows) or not encoder_failed(_details(exc), (c.encoder,)):
             raise
         fallback = BY_KEY["alac" if c.key == "alac-at" else "aac-forced"]
-        br = d.bitrate or "192k"
-        if fallback.key == "aac-forced":
-            br = at_least(br, HE_TO_LC_MIN_KBPS)
+        br = dub_bitrate(fallback, profile.export, d.info)
         log.warning("%s refused to open (%s); retrying with %s %s", c.short, str(exc)[-300:], fallback.short, br)
         exporter._job = {"override": fallback.key, "orig_dub": None}
         try:
