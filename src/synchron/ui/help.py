@@ -199,6 +199,8 @@ CHANGELOG = [
          "The video's and the dub's waveform show <b>“Loading…”</b> while the file is being read."),
         ("Κενό <b>bitrate</b> στην εξαγωγή = ίδια ποιότητα με τη μεταγλώττιση σε κάθε codec (π.χ. AAC 256k → AC3 448k).",
          "An empty export <b>bitrate</b> = the same quality as the dub in any codec (e.g. AAC 256k → AC3 448k)."),
+        ("Εργαλεία → <b>Μαζική μετατροπή ήχου</b>: πολλά αρχεία σε άλλον codec, με την εικόνα ή μόνο ο ήχος.",
+         "Tools → <b>Batch audio conversion</b>: many files to another codec, with the picture or audio only."),
         ("Στο Mac το εικονίδιο στο Dock και στην εναλλαγή εφαρμογών έχει πλέον το ίδιο μέγεθος με των άλλων "
          "εφαρμογών.",
          "On the Mac the icon in the Dock and the app switcher is now the same size as other apps' icons."),

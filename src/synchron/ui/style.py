@@ -130,11 +130,13 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 QProgressBar { background: @edge; border: none; border-radius: 3px; min-height: 6px; max-height: 6px; color: transparent; }
 QProgressBar::chunk { background: @accent; border-radius: 3px; }
 
-QListWidget, QTextBrowser, QTextEdit { background: @card; border: 1px solid @line; border-radius: 10px;
+QListWidget, QTreeWidget, QTextBrowser, QTextEdit { background: @card; border: 1px solid @line; border-radius: 10px;
     padding: 4px; selection-background-color: @soft; selection-color: @text; outline: none; }
-QListWidget::item { padding: 5px 7px; border-radius: 6px; }
+QListWidget::item, QTreeWidget::item { padding: 5px 7px; border-radius: 6px; }
 QListWidget::item:hover { background: @hover; }
-QListWidget::item:selected { background: @soft; color: @text; }
+QListWidget::item:selected, QTreeWidget::item:selected { background: @soft; color: @text; }
+QHeaderView { background: @card; border: none; }
+QHeaderView::section { background: @card; color: @muted; border: none; padding: 5px 7px; }
 QTabWidget::pane { border: none; }
 QTabBar::tab { background: transparent; color: @muted; padding: 8px 14px; border-bottom: 2px solid transparent; }
 QTabBar::tab:hover { color: @text; }

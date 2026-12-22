@@ -25,6 +25,7 @@ from synchron.gui.workers import ExportWorker, stop_jobs
 from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
 from synchron.persistence import project_store as ps
 
+from .convert_dialog import ConvertDialog
 from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_previews, player_offset_ms,
                    preview_path, preview_plan, src_at_video, video_pos_of_cut)
 from synchron.gui.hdwave import HDWorker
@@ -131,6 +132,7 @@ class MainWindow(QMainWindow):
         self._last_tempo = 1.0
         self._last_keep_pitch = True
         self._black_worker = None
+        self._convert: ConvertDialog | None = None
         self._preview_worker = None
         self._wave_worker = None
         self._wave_token = 0
@@ -243,6 +245,7 @@ class MainWindow(QMainWindow):
         self.a_preset_load = act("menu.preset_load", None, self.load_preset)
         self.a_expand = act("menu.expand_all", None, lambda: self._all_sections(True))
         self.a_collapse = act("menu.collapse_all", None, lambda: self._all_sections(False))
+        self.a_convert = act("act.convert", None, self.open_convert)
 
     def _set_icons(self) -> None:
         for a, name in self._icons:
@@ -299,6 +302,8 @@ class MainWindow(QMainWindow):
             a.triggered.connect(lambda _=False, c=choice: self.theme.set(c))
             self.m_theme.addAction(a)
             self._theme_actions[choice] = a
+        self.m_tools = self._t(mb.addMenu(""), "menu.tools", "setTitle")
+        self.m_tools.addAction(self.a_convert)
         self.m_help = self._t(mb.addMenu(""), "menu.help", "setTitle")
         self.m_help.addAction(self.a_help)
         self.m_help.addAction(self.a_whatsnew)
@@ -1882,6 +1887,15 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_hist"):
             self._hist_reset()
 
+    def open_convert(self) -> None:
+        if not self.tools:
+            self._error(tr("err.ffmpeg"))
+            return
+        if not (self._convert and self._convert.isVisible()):
+            self._convert = ConvertDialog(self, self.tools, DUB_LANGS, DUB_EXT)
+        self._convert.show()
+        self._convert.raise_()
+
     def new_project(self) -> None:
         if not self._maybe_save():
             return
@@ -2152,6 +2166,8 @@ class MainWindow(QMainWindow):
         self.player.stop()
         if self._black_worker:
             self._black_worker.stop()
+        if self._convert:
+            self._convert.reject()
         stop_jobs(self._workers)     # the export was stopped above
         cleanup_previews()
         super().closeEvent(event)

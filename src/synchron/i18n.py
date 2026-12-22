@@ -29,6 +29,7 @@ T: dict[str, tuple[str, str]] = {
     "status.redo": ("Επανάληψη", "Redo"),
     "menu.view": ("Προβολή", "View"),
     "menu.help": ("Βοήθεια", "Help"),
+    "menu.tools": ("Εργαλεία", "Tools"),
     "menu.recent": ("Πρόσφατα έργα", "Recent projects"),
     "menu.recent.clear": ("Καθαρισμός λίστας", "Clear list"),
     "menu.recent.none": ("(κανένα)", "(none)"),
@@ -340,6 +341,38 @@ T: dict[str, tuple[str, str]] = {
 
     # player / waveform (reused widgets)
     "wf.video_ref": ("ΒΙΝΤΕΟ (αναφορά)", "VIDEO (reference)"),
+    # Tools → Batch audio conversion
+    "act.convert": ("Μαζική μετατροπή ήχου…", "Batch audio conversion…"),
+    "conv.title": ("Μαζική μετατροπή ήχου", "Batch audio conversion"),
+    "conv.col.file": ("Αρχείο", "File"),
+    "conv.col.audio": ("Ήχος", "Audio"),
+    "conv.col.plan": ("Τι θα γίνει", "What happens"),
+    "conv.col.status": ("Κατάσταση", "Status"),
+    "conv.add": ("Προσθήκη αρχείων…", "Add files…"),
+    "conv.add_dir": ("Προσθήκη φακέλου…", "Add folder…"),
+    "conv.remove": ("Αφαίρεση", "Remove"),
+    "conv.output": ("Έξοδος", "Output"),
+    "conv.with_picture": ("Με την εικόνα", "With the picture"),
+    "conv.audio_only": ("Μόνο ήχος (MKA)", "Audio only (MKA)"),
+    "conv.bitrate.auto": ("ίδια ποιότητα με το αρχικό (υπολογίζεται)", "same quality as the source (computed)"),
+    "conv.lang": ("Μετατροπή κομματιών", "Convert tracks"),
+    "conv.lang.all": ("Όλα τα κομμάτια", "All tracks"),
+    "conv.lang.hint": ("Μετατρέπονται μόνο τα κομμάτια αυτής της γλώσσας· με την εικόνα, τα υπόλοιπα μένουν στο "
+                       "αρχείο όπως είναι. Η στήλη «Τι θα γίνει» δείχνει κάθε κομμάτι.",
+                       "Only the tracks in this language are converted; with the picture, the others stay in the "
+                       "file as they are. The «What happens» column shows every track."),
+    "conv.keep": ("Κράτα και το αρχικό κάθε κομματιού που μετατρέπεται", "Also keep the original of each converted track"),
+    "conv.keeps": (" + το αρχικό", " + the original"),
+    "conv.ch": ("Κανάλια", "Channels"),
+    "conv.ch.hint": ("Κομμάτια με λιγότερα κανάλια κρατούν τα δικά τους.", "Tracks with fewer channels keep their own."),
+    "conv.stays": ("μένει ως έχει", "stays as it is"),
+    "conv.left_out": ("δεν μπαίνει", "left out"),
+    "conv.out": ("Αποθήκευση", "Save to"),
+    "conv.out.next_to": ("Δίπλα στο αρχικό αρχείο", "Next to the source file"),
+    "conv.start": ("Μετατροπή", "Convert"),
+    "conv.copy": ("ήδη {c}: αντιγραφή", "already {c}: copied"),
+    "conv.no_track": ("κανένα κομμάτι σε αυτή τη γλώσσα: παραλείπεται", "no track in this language: skipped"),
+    "conv.summary": ("Έγιναν: {ok} · Απέτυχαν: {failed}", "Done: {ok} · Failed: {failed}"),
 }
 
 
