@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
                                QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMainWindow, QMessageBox, QProgressBar, QPushButton,
                                QScrollArea, QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QStyle,
-                               QToolBar, QVBoxLayout, QWidget)
+                               QToolBar, QToolButton, QVBoxLayout, QWidget)
 
 from synchron.core import codecs as ext
 from synchron.core import sync_engine
@@ -30,10 +30,11 @@ from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_p
                    preview_path, preview_plan, src_at_video, video_pos_of_cut)
 from synchron.gui.hdwave import HDWorker
 from .help import HelpDialog
+from .theme import SCHEMES, Theme, tinted
 from .timeline import TimelineFilter
 from .updates import Updates
 from synchron.i18n import IS_MAC, IS_WIN, LANGS, lang, relabel, tr
-from .widgets import STYLE, CutRow, FileCard, Section, SpeedSpin, hint
+from .widgets import CutRow, FileCard, Section, SpeedSpin, hint, style
 
 log = logging.getLogger(__name__)
 
@@ -148,7 +149,8 @@ class MainWindow(QMainWindow):
         self._preview_timer.setInterval(700)
         self._preview_timer.timeout.connect(self._render_preview)
 
-        self.setStyleSheet(STYLE)
+        self.theme = Theme(self.settings, self)
+        self.setStyleSheet(style(self.theme.dark))
         self.setAcceptDrops(True)
         self.updates = Updates(self, self._start_worker)   # update check: startup + Help menu
         self._build_actions()
@@ -167,6 +169,7 @@ class MainWindow(QMainWindow):
         self._autosave.timeout.connect(self._save_session)
 
         lang.changed.connect(self._on_language)
+        self.theme.changed.connect(self._on_theme)
         self._ready = True
         self.retranslate()
         self._restore_geometry()
@@ -199,11 +202,12 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ UI build
     def _build_actions(self) -> None:
-        st = self.style()
+        self._icons: list = []          # (action, standard icon): drawn again when the theme changes
 
         def act(key, icon, slot, shortcut=None, tip=None):
-            a = QAction(st.standardIcon(icon) if icon is not None else None, "", self) if icon is not None \
-                else QAction("", self)
+            a = QAction("", self)
+            if icon is not None:
+                self._icons.append((a, icon))
             a.triggered.connect(slot)
             if shortcut:
                 a.setShortcut(QKeySequence(shortcut))
@@ -242,6 +246,14 @@ class MainWindow(QMainWindow):
         self.a_preset_load = act("menu.preset_load", None, self.load_preset)
         self.a_expand = act("menu.expand_all", None, lambda: self._all_sections(True))
         self.a_collapse = act("menu.collapse_all", None, lambda: self._all_sections(False))
+        self._set_icons()
+
+    def _set_icons(self) -> None:
+        for a, sp in self._icons:
+            icon = self.style().standardIcon(sp)
+            if a in (self.a_video, self.a_dub):         # always black in Qt: invisible on a dark window
+                icon = tinted(icon, self.palette().windowText().color())
+            a.setIcon(icon)
 
     def _build_menus(self) -> None:
         mb = self.menuBar()
@@ -276,6 +288,14 @@ class MainWindow(QMainWindow):
             a.triggered.connect(lambda _=False, c=code: lang.set(c))
             self.m_lang.addAction(a)
             self._lang_actions[code] = a
+        self.m_theme = self._t(self.m_view.addMenu(""), "menu.theme", "setTitle")
+        self._theme_actions = {}
+        for choice in SCHEMES:
+            a = self._t(QAction("", self), "menu.theme." + choice)
+            a.setCheckable(True)
+            a.triggered.connect(lambda _=False, c=choice: self.theme.set(c))
+            self.m_theme.addAction(a)
+            self._theme_actions[choice] = a
         self.m_help = self._t(mb.addMenu(""), "menu.help", "setTitle")
         self.m_help.addAction(self.a_help)
         self.m_help.addAction(self.a_whatsnew)
@@ -301,6 +321,14 @@ class MainWindow(QMainWindow):
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         tb.addWidget(spacer)
+        self.theme_btn = QToolButton()
+        self.theme_btn.setAutoRaise(True)
+        f = self.theme_btn.font()
+        f.setPointSizeF(f.pointSizeF() + 5)
+        self.theme_btn.setFont(f)
+        self.theme_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.theme_btn.clicked.connect(self.theme.toggle)
+        tb.addWidget(self.theme_btn)
         self.lang_combo = QComboBox()
         for code, name in LANGS.items():
             self.lang_combo.addItem(("🇬🇷  " if code == "el" else "🇬🇧  ") + name, code)
@@ -745,6 +773,7 @@ class MainWindow(QMainWindow):
         self.lang_combo.blockSignals(False)
         for code, a in self._lang_actions.items():
             a.setChecked(code == lang.code)
+        self._update_theme_controls()
         self._update_cards()
         self.waveform.canvas.setToolTip(tr("wf.tip"))
         self.lock_btn.setText(tr("off.locked" if self.lock_btn.isChecked() else "off.lock"))
@@ -757,6 +786,21 @@ class MainWindow(QMainWindow):
         relabel(self.player)
         relabel(self.waveform)
         self.retranslate()
+
+    # ------------------------------------------------------------------ theme
+    def _on_theme(self) -> None:
+        self.setStyleSheet("")          # widgets styled under the old theme keep its colours otherwise
+        self.setStyleSheet(style(self.theme.dark))
+        self._set_icons()
+        self._update_theme_controls()
+
+    def _update_theme_controls(self) -> None:
+        self.theme_btn.setText("☀️" if self.theme.dark else "🌙")       # what a click switches to
+        tip = tr("theme.to_light" if self.theme.dark else "theme.to_dark")
+        self.theme_btn.setToolTip(tip)
+        self.theme_btn.setAccessibleName(tip)
+        for choice, a in self._theme_actions.items():
+            a.setChecked(choice == self.theme.choice)
 
     # ------------------------------------------------------------------ state
     def sync_settings(self) -> SyncSettings:

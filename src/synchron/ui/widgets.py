@@ -113,6 +113,18 @@ def hint(text: str = "") -> QLabel:
     return lab
 
 
+# Texts whose colour must change to stay readable on a dark window: (light, dark)
+TEXT_COLORS = {"@info": ("#6e6e73", "#a1a1a6"), "@warn": ("#b9770e", "#f0a63a"), "@error": ("#c0392b", "#ff7b6e")}
+
+
+def style(dark: bool) -> str:
+    """The window's stylesheet for a light or dark window (the rest follows the system palette)."""
+    out = STYLE
+    for name, colors in TEXT_COLORS.items():
+        out = out.replace(name, colors[dark])
+    return out
+
+
 STYLE = """
 QFrame#Section { border-bottom: 1px solid palette(mid); }
 QToolButton#SectionHeader { border: none; padding: 9px 4px; text-align: left; }
@@ -120,10 +132,10 @@ QToolButton#SectionHeader:hover { background: palette(midlight); border-radius: 
 QToolButton#SubSectionHeader { border: none; padding: 4px 2px; text-align: left; color: palette(text); }
 QFrame#FileCard { border: 1px solid palette(mid); border-radius: 8px; background: palette(base); }
 QLabel#Hint { color: #8a8a8e; font-size: 11px; }
-QLabel#Info { color: #6e6e73; font-size: 11px; padding: 6px; border-radius: 6px;
+QLabel#Info { color: @info; font-size: 11px; padding: 6px; border-radius: 6px;
               background: rgba(127,127,127,0.10); }
-QLabel#Warn { color: #b9770e; font-size: 11px; }
-QLabel#Error { color: #c0392b; font-size: 11px; }
+QLabel#Warn { color: @warn; font-size: 11px; }
+QLabel#Error { color: @error; font-size: 11px; }
 QFrame#Suggest { background: rgba(10,132,255,0.10); border: 1px solid rgba(10,132,255,0.35);
                  border-radius: 8px; }
 QPushButton#Primary { background: #0a84ff; color: white; font-weight: bold; font-size: 14px;
