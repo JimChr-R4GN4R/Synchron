@@ -6,7 +6,8 @@ import logging
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QStyleOptionSlider,
+                               QVBoxLayout, QWidget)
 
 from synchron.i18n import ui_text
 
@@ -15,6 +16,27 @@ log = logging.getLogger(__name__)
 _DRIFT_THRESHOLD_MS = 120  # ignore smaller differences (normal position-report jitter)
 _DRIFT_PERSIST      = 3    # a drift must be seen this many checks in a row (~0.45 s) to be corrected
 _SYNC_INTERVAL_MS   = 150  # how often to check drift while playing
+
+
+class SeekSlider(QSlider):
+    """Horizontal time bar: a click anywhere jumps there (QSlider only moves one page towards the click)."""
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802
+        opt = QStyleOptionSlider()
+        self.initStyleOption(opt)
+
+        def rect(part):
+            return self.style().subControlRect(QStyle.ComplexControl.CC_Slider, opt, part, self)
+
+        handle = rect(QStyle.SubControl.SC_SliderHandle)
+        if e.button() == Qt.MouseButton.LeftButton and not handle.contains(e.position().toPoint()):
+            groove = rect(QStyle.SubControl.SC_SliderGroove)
+            x = round(e.position().x()) - groove.x() - handle.width() // 2      # the handle's centre goes there
+            value = QStyle.sliderValueFromPosition(self.minimum(), self.maximum(), x,
+                                                   groove.width() - handle.width(), opt.upsideDown)
+            self.setValue(value)
+            self.sliderMoved.emit(value)
+        super().mousePressEvent(e)      # the handle is now under the mouse: holding it drags as usual
 
 
 class PreviewPlayer(QWidget):
@@ -73,7 +95,7 @@ class PreviewPlayer(QWidget):
         self._play_btn = QPushButton(ui_text("Play"))
         self._play_btn.clicked.connect(self.toggle)
 
-        self._seek_slider = QSlider(Qt.Orientation.Horizontal)
+        self._seek_slider = SeekSlider(Qt.Orientation.Horizontal)
         self._seek_slider.sliderMoved.connect(self.seek_ms)
 
         self._vol = QSlider(Qt.Orientation.Horizontal)
