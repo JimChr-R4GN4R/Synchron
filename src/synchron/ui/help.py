@@ -184,6 +184,11 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("next", [
+        ("<b>Άδεια χρήσης</b>: το Synchron είναι ελεύθερο για μη εμπορική χρήση, με αναφορά στους δημιουργούς "
+         "(PolyForm Noncommercial 1.0.0).",
+         "<b>License</b>: Synchron is free for noncommercial use, with attribution (PolyForm Noncommercial 1.0.0)."),
+    ]),
     ("2.2.0", [
         ("<b>Νέα εμφάνιση</b>: καθαρότερο παράθυρο με κάρτες, νέα εικονίδια, διακόπτες και ομαλές μεταβάσεις. "
          "Μια κλειστή κάρτα δείχνει την τιμή της, και το κουμπί Εξαγωγής δείχνει την πρόοδο.",

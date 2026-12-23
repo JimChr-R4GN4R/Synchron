@@ -55,7 +55,7 @@ rm -rf "$L/test" "$L/idlelib" "$L/tkinter" "$L/turtledemo" "$L/ensurepip" "$R/py
 cp -a sp/. "$L/site-packages/"
 cp ffmpeg "$R/bin/ffmpeg"; cp package/ffprobe "$R/bin/ffprobe"; chmod 755 "$R/bin/"*
 mkdir -p "$R/app"; cp -a "$ROOT/src/synchron" "$R/app/synchron"; cp "$ROOT/packaging/launch.py" "$R/app/"
-cp -a "$ROOT/config" "$R/config"; cp "$ROOT/logo.png" "$ROOT/logo.ico" "$R/"
+cp -a "$ROOT/config" "$R/config"; cp "$ROOT/logo.png" "$ROOT/logo.ico" "$ROOT/LICENSE.md" "$R/"
 find "$R/app" -name __pycache__ -prune -exec rm -rf {} +
 find "$R/app" -name __pycache__ -prune -exec rm -rf {} +
 cp "$ROOT/packaging/mac/Synchron-launcher.sh" "$C/MacOS/Synchron"; chmod 755 "$C/MacOS/Synchron"
