@@ -30,6 +30,7 @@ Desktop app (Windows and macOS) to synchronize a video with an external dubbing 
 - Waveform display with draggable offset marker
 - Save/load sync profiles (`.synchronproj`)
 - Export to MP4/MKV, replace audio or keep original as a 2nd track, optional HW-accelerated transcode
+- Export only the synced dub, without the video (MKA)
 
 ## Download (Windows / macOS)
 

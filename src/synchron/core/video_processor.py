@@ -132,7 +132,9 @@ class Exporter:
         elif ex.keep_original_audio:
             cmd += ["-map", "0:a:0?"]
 
-        if not audio_only:
+        if audio_only:      # ffmpeg would also copy the film's title, tags and chapters
+            cmd += ["-map_metadata", "-1", "-map_chapters", "-1"]
+        else:
             cmd += self._video_args(ex)
         if audio is None:
             cmd += ["-c:a:0", ex.audio_codec, "-b:a:0", ex.audio_bitrate]
