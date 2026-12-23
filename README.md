@@ -131,6 +131,13 @@ python tests/matrix/run_matrix.py src /tmp/matrix/media /tmp/matrix/out   # ~100
 python tests/matrix/run_files.py src /tmp/matrix/media    # waveform, preview, window, black-screen detection
 ```
 
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): you may use, change and share Synchron for any **noncommercial** purpose.
+Whoever shares it, changed or not, must include the license and its `Required Notice` line (the attribution).
+For commercial use, ask for permission first. Python, Qt / PySide6, FFmpeg and the other included components keep
+their own licenses.
+
 ## Credits
 
 Synchron by **JimChr-R4GN4R**. Mac / Windows version, new interface and export features by **fotis16961**.
