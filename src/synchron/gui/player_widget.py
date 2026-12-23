@@ -101,11 +101,10 @@ class PreviewPlayer(QWidget):
     # -- public API ----------------------------------------------------------
     def load(self, video_path: str, audio_path: str) -> None:
         self.stop()
-        if video_path:
-            self._video.setSource(QUrl.fromLocalFile(video_path))
-        if audio_path:
-            self._audio.setSource(QUrl.fromLocalFile(audio_path))
-            self._audio.setPlaybackRate(self._tempo)  # source change can reset rate
+        # an empty path clears that source: a new project must not play the previous one's dub
+        self._video.setSource(QUrl.fromLocalFile(video_path))
+        self._audio.setSource(QUrl.fromLocalFile(audio_path))
+        self._audio.setPlaybackRate(self._tempo)  # source change can reset rate
 
     def set_video_muted(self, muted: bool) -> None:
         self._video_out.setMuted(muted)
