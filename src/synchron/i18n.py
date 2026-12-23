@@ -14,6 +14,7 @@ T: dict[str, tuple[str, str]] = {
     # app / window
     "app.title": ("Synchron — Συγχρονισμός μεταγλώττισης", "Synchron — Video / Voice Sync"),
     "untitled": ("Χωρίς τίτλο", "Untitled"),
+    "edited": ("με αλλαγές", "edited"),
 
     # menus
     "menu.file": ("Αρχείο", "File"),
@@ -85,11 +86,11 @@ T: dict[str, tuple[str, str]] = {
     "welcome.recent": ("Πρόσφατα έργα", "Recent projects"),
 
     # sections
-    "sec.files": ("1 · Αρχεία", "1 · Files"),
-    "sec.offset": ("2 · Μετατόπιση (offset)", "2 · Offset"),
-    "sec.speed": ("3 · Ταχύτητα / fps", "3 · Speed / fps"),
-    "sec.cuts": ("4 · Κοψίματα (παύσεις)", "4 · Cuts (pauses)"),
-    "sec.export": ("5 · Εξαγωγή", "5 · Export"),
+    "sec.files": ("Αρχεία", "Files"),
+    "sec.offset": ("Μετατόπιση (offset)", "Offset"),
+    "sec.speed": ("Ταχύτητα / fps", "Speed / fps"),
+    "sec.cuts": ("Κοψίματα (παύσεις)", "Cuts (pauses)"),
+    "sec.export": ("Εξαγωγή", "Export"),
     "sec.summary": ("Σύνοψη", "Summary"),
     "sec.advanced": ("Προχωρημένα", "Advanced"),
     "sec.stretch": ("Χειροκίνητη ρύθμιση ταχύτητας", "Manual speed adjustment"),
@@ -100,6 +101,7 @@ T: dict[str, tuple[str, str]] = {
     "files.none": ("Δεν έχει επιλεγεί", "Not chosen"),
     "files.choose": ("Επιλογή…", "Choose…"),
     "files.change": ("Αλλαγή…", "Change…"),
+    "files.count": ("{n} από 2", "{n} of 2"),
     "files.drop_hint": ("Μπορείς και να σύρεις αρχεία πάνω στο παράθυρο.", "You can also drag files onto the window."),
     "files.channels": ("{n} κανάλια", "{n} ch"),
     "files.no_audio": ("χωρίς ήχο", "no audio"),
@@ -132,8 +134,11 @@ T: dict[str, tuple[str, str]] = {
                         "προεπισκόπηση — όχι την εξαγωγή.",
                         "If in the preview the sound is heard a little after the picture (usually with Bluetooth / "
                         "AirPods: 150–250 ms), enter the delay here. It affects ONLY the preview — not the export."),
-    "off.lock": ("🔓  Κλείδωμα με ποντίκι", "🔓  Lock against mouse"),
-    "off.locked": ("🔒  Κλειδωμένο", "🔒  Locked"),
+    "off.lock": ("Κλείδωμα από το ποντίκι", "Lock against the mouse"),
+    "pl.play": ("Αναπαραγωγή (Space)", "Play (Space)"),
+    "pl.pause": ("Παύση (Space)", "Pause (Space)"),
+    "pl.volume": ("Ένταση μεταγλώττισης", "Dub volume"),
+    "pl.time": ("Χρόνος βίντεο", "Video time"),
     "off.lock.tip": ("Όταν είναι κλειδωμένο, το σύρσιμο στην κυματομορφή δεν αλλάζει τη μετατόπιση\n"
                      "(μόνο μετακινεί τη θέση αναπαραγωγής). Κουμπιά και πλήκτρα δουλεύουν κανονικά. Πλήκτρο: L",
                      "When locked, dragging the waveform does not change the offset\n"
@@ -158,10 +163,10 @@ T: dict[str, tuple[str, str]] = {
     "str.pitch": ("Διατήρηση χροιάς φωνής", "Preserve voice pitch"),
     "str.hint": (">1 = πιο γρήγορα / πιο σύντομα · <1 = πιο αργά / πιο μακριά. Βήμα 0.001.",
                  ">1 = faster / shorter · <1 = slower / longer. Step 0.001."),
-    "str.pitch.hint": ("Για κάθε αλλαγή ταχύτητας (fps και χειροκίνητη). Χωρίς το τικ η φωνή γίνεται "
+    "str.pitch.hint": ("Για κάθε αλλαγή ταχύτητας (fps και χειροκίνητη). Όταν είναι κλειστό, η φωνή γίνεται "
                        "λίγο πιο ψιλή / πιο βαθιά μαζί με την ταχύτητα, όπως στο PAL — έτσι επιστρέφει "
                        "η αρχική χροιά όταν διορθώνεις 25 → 23.976.",
-                       "For every speed change (fps and manual). Unticked, the voice gets slightly higher / "
+                       "For every speed change (fps and manual). When off, the voice gets slightly higher / "
                        "deeper with the speed, as with PAL — this brings back the original pitch when "
                        "correcting 25 → 23.976."),
 
@@ -244,7 +249,7 @@ T: dict[str, tuple[str, str]] = {
     "cut.here": ("✂  Κόψιμο εδώ", "✂  Cut here"),
     "cut.here.tip": ("Κόβει τη μεταγλώττιση στη θέση αναπαραγωγής (πλήκτρο C)",
                      "Cuts the dub at the playhead (key C)"),
-    "cut.detect": ("🔍  Εντοπισμός μαύρων οθονών", "🔍  Find black screens"),
+    "cut.detect": ("Εντοπισμός μαύρων οθονών", "Find black screens"),
     "cut.detect.tip": ("Βρίσκει τις μαύρες οθόνες του βίντεο και προτείνει κοψίματα",
                        "Finds the black screens in the video and suggests cuts"),
     "cut.detecting": ("Αναζήτηση μαύρων οθονών… {p}%", "Looking for black screens… {p}%"),

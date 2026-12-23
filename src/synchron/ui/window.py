@@ -8,19 +8,18 @@ import os
 import subprocess
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QStandardPaths, Qt, QTimer
+from PySide6.QtCore import QEvent, QSettings, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog,
                                QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QMainWindow, QMessageBox, QProgressBar, QPushButton,
-                               QScrollArea, QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QStyle,
-                               QToolBar, QToolButton, QVBoxLayout, QWidget)
+                               QListWidgetItem, QMainWindow, QMessageBox, QProgressBar,
+                               QScrollArea, QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QToolBar,
+                               QVBoxLayout, QWidget)
 
 from synchron.core import codecs as ext
 from synchron.core import sync_engine
 from synchron.core.ffmpeg_utils import FFmpegError, resolve_tools
 from synchron.core.video_processor import Exporter, probe
-from synchron.gui.player_widget import PreviewPlayer
 from synchron.gui.waveform_widget import WaveformWidget
 from synchron.gui.workers import ExportWorker, stop_jobs
 from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
@@ -30,11 +29,15 @@ from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_p
                    preview_path, preview_plan, src_at_video, video_pos_of_cut)
 from synchron.gui.hdwave import HDWorker
 from .help import HelpDialog
-from .theme import SCHEMES, Theme, tinted
+from .icons import icon
+from .player import Player, fmt_dur
+from .style import color, use, wave_colors
+from .theme import SCHEMES, Theme
 from .timeline import TimelineFilter
 from .updates import Updates
 from synchron.i18n import IS_MAC, IS_WIN, LANGS, lang, relabel, tr
-from .widgets import CutRow, FileCard, Section, SpeedSpin, hint, style
+from .widgets import (Button, CutRow, ElidedLabel, ExportButton, FadeAway, FileCard, Section, SpeedSpin, Switch,
+                      ToolButton, hint, set_label_icon)
 
 log = logging.getLogger(__name__)
 
@@ -62,12 +65,6 @@ def fps_name(v: float) -> str:
         if abs(fps_value(n) - v) < 0.01:
             return n
     return f"{v:.3f}".rstrip("0").rstrip(".")
-
-
-def fmt_dur(sec: float) -> str:
-    sec = max(0, int(round(sec or 0)))
-    h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
-    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
 def reveal(path: str) -> None:
@@ -151,7 +148,8 @@ class MainWindow(QMainWindow):
         self._preview_timer.timeout.connect(self._render_preview)
 
         self.theme = Theme(self.settings, self)
-        self.setStyleSheet(style(self.theme.dark))
+        self._fading = None              # the old look, while the theme changes
+        self.setStyleSheet(use(self.theme.dark))
         self.setAcceptDrops(True)
         self.updates = Updates(self, self._start_worker)   # update check: startup + Help menu
         self._build_actions()
@@ -159,10 +157,7 @@ class MainWindow(QMainWindow):
         self._build_toolbar()
         self._build_central()
         self._build_shortcuts()
-        self.progress = QProgressBar()
-        self.progress.setMaximumWidth(220)
-        self.progress.setVisible(False)
-        self.statusBar().addPermanentWidget(self.progress)
+        self.statusBar().setSizeGripEnabled(False)
 
         self._autosave = QTimer(self)
         self._autosave.setSingleShot(True)
@@ -170,7 +165,9 @@ class MainWindow(QMainWindow):
         self._autosave.timeout.connect(self._save_session)
 
         lang.changed.connect(self._on_language)
+        self.theme.aboutToChange.connect(self._keep_old_look)
         self.theme.changed.connect(self._on_theme)
+        self._set_icons()
         self._ready = True
         self.retranslate()
         self._restore_geometry()
@@ -203,7 +200,7 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ UI build
     def _build_actions(self) -> None:
-        self._icons: list = []          # (action, standard icon): drawn again when the theme changes
+        self._icons: list = []          # (action, icon name): drawn again when the theme changes
 
         def act(key, icon, slot, shortcut=None, tip=None):
             a = QAction("", self)
@@ -217,14 +214,13 @@ class MainWindow(QMainWindow):
                 self._t(a, tip, "setToolTip")
             return a
 
-        SP = QStyle.StandardPixmap
-        self.a_new = act("act.new", SP.SP_FileIcon, self.new_project, "Ctrl+N", "act.new.tip")
-        self.a_open = act("act.open", SP.SP_DialogOpenButton, self.open_project_dialog, "Ctrl+O", "act.open.tip")
-        self.a_save = act("act.save", SP.SP_DialogSaveButton, self.save_project, "Ctrl+S", "act.save.tip")
+        self.a_new = act("act.new", "new", self.new_project, "Ctrl+N", "act.new.tip")
+        self.a_open = act("act.open", "open", self.open_project_dialog, "Ctrl+O", "act.open.tip")
+        self.a_save = act("act.save", "save", self.save_project, "Ctrl+S", "act.save.tip")
         self.a_save_as = act("menu.save_as", None, self.save_project_as, "Ctrl+Shift+S")
-        self.a_undo = act("act.undo", SP.SP_ArrowBack, self.undo, None, "act.undo.tip")
+        self.a_undo = act("act.undo", "undo", self.undo, None, "act.undo.tip")
         self.a_undo.setShortcuts(QKeySequence.keyBindings(QKeySequence.StandardKey.Undo))
-        self.a_redo = act("act.redo", SP.SP_ArrowForward, self.redo, None, "act.redo.tip")
+        self.a_redo = act("act.redo", "redo", self.redo, None, "act.redo.tip")
         redo_keys, seen = [], set()
         for k in (QKeySequence.keyBindings(QKeySequence.StandardKey.Redo)
                   + [QKeySequence("Ctrl+Shift+Z"), QKeySequence("Ctrl+Y")]):
@@ -232,10 +228,10 @@ class MainWindow(QMainWindow):
                 seen.add(k.toString())
                 redo_keys.append(k)
         self.a_redo.setShortcuts(redo_keys)
-        self.a_video = act("act.video", SP.SP_MediaPlay, self.choose_video, "Ctrl+1", "act.video.tip")
-        self.a_dub = act("act.dub", SP.SP_MediaVolume, self.choose_dub, "Ctrl+2", "act.dub.tip")
-        self.a_export = act("act.export", SP.SP_ArrowUp, self.export, "Ctrl+E", "act.export.tip")
-        self.a_help = act("act.help", SP.SP_DialogHelpButton, lambda: self.show_help(0), "Ctrl+?")
+        self.a_video = act("act.video", "film", self.choose_video, "Ctrl+1", "act.video.tip")
+        self.a_dub = act("act.dub", "mic", self.choose_dub, "Ctrl+2", "act.dub.tip")
+        self.a_export = act("act.export", "export", self.export, "Ctrl+E", "act.export.tip")
+        self.a_help = act("act.help", "help", lambda: self.show_help(0), "Ctrl+?")
         self.a_about = act("menu.about", None, lambda: self.show_help(2))
         self.a_whatsnew = act("menu.whatsnew", None, lambda: self.show_help(3))
         self.a_updates = act("menu.updates", None, lambda: self.updates.check_now())
@@ -247,14 +243,20 @@ class MainWindow(QMainWindow):
         self.a_preset_load = act("menu.preset_load", None, self.load_preset)
         self.a_expand = act("menu.expand_all", None, lambda: self._all_sections(True))
         self.a_collapse = act("menu.collapse_all", None, lambda: self._all_sections(False))
-        self._set_icons()
 
     def _set_icons(self) -> None:
-        for a, sp in self._icons:
-            icon = self.style().standardIcon(sp)
-            if a in (self.a_video, self.a_dub):         # always black in Qt: invisible on a dark window
-                icon = tinted(icon, self.palette().windowText().color())
-            a.setIcon(icon)
+        for a, name in self._icons:
+            a.setIcon(icon(name, color("text")))
+        self.theme_btn.setIcon(icon("sun" if self.theme.dark else "moon", color("text")))   # what a click switches to
+        for card in (self.video_card, self.dub_card):
+            card.refresh_icon()
+        for label, name, tone in self.welcome_icons:
+            set_label_icon(label, name, tone, 48)
+        self.player.refresh()
+        self._set_wave_look()
+
+    def _set_wave_look(self) -> None:
+        self.waveform.set_look(wave_colors(), icon("volume", color("text")), icon("muted", color("muted")))
 
     def _build_menus(self) -> None:
         mb = self.menuBar()
@@ -309,54 +311,50 @@ class MainWindow(QMainWindow):
     def _build_toolbar(self) -> None:
         tb = QToolBar()
         tb.setMovable(False)
-        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
         self.addToolBar(tb)
         for a in (self.a_new, self.a_open, self.a_save):
-            tb.addAction(a)
+            tb.addWidget(ToolButton(a))
         tb.addSeparator()
-        tb.addAction(self.a_undo)
-        tb.addAction(self.a_redo)
-        tb.addSeparator()
-        tb.addAction(self.a_video)
-        tb.addAction(self.a_dub)
-        spacer = QWidget()
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        tb.addWidget(spacer)
-        self.theme_btn = QToolButton()
-        self.theme_btn.setAutoRaise(True)
-        f = self.theme_btn.font()
-        f.setPointSizeF(f.pointSizeF() + 5)
-        self.theme_btn.setFont(f)
-        self.theme_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        for a in (self.a_undo, self.a_redo):
+            tb.addWidget(ToolButton(a, text=False))
+        self.project_lbl = ElidedLabel()
+        self.project_lbl.setObjectName("Project")
+        tb.addWidget(self.project_lbl)
+        self.theme_btn = ToolButton(text=False)
         self.theme_btn.clicked.connect(self.theme.toggle)
         tb.addWidget(self.theme_btn)
         self.lang_combo = QComboBox()
+        self.lang_combo.setObjectName("Language")
         for code, name in LANGS.items():
-            self.lang_combo.addItem(("🇬🇷  " if code == "el" else "🇬🇧  ") + name, code)
+            self.lang_combo.addItem(name, code)
         self.lang_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.lang_combo.currentIndexChanged.connect(lambda _: lang.set(self.lang_combo.currentData()))
         tb.addWidget(self.lang_combo)
-        tb.addAction(self.a_help)
+        tb.addWidget(ToolButton(self.a_help, text=False))
 
     def _build_central(self) -> None:
         # Left: welcome page or editor (player + waveform)
-        self.player = PreviewPlayer()
+        self.player = Player()
         editor = QSplitter(Qt.Orientation.Vertical)
+        editor.setHandleWidth(12)
+        editor.setContentsMargins(14, 14, 6, 10)
         editor.addWidget(self.player)
         self.editor_split = editor
         self.waveform = None
         self._new_waveform()
         editor.setStretchFactor(0, 3)
         editor.setStretchFactor(1, 2)
+        editor.setSizes([600, 300])
         self.pages = QStackedWidget()
         self.pages.addWidget(self._build_welcome())
         self.pages.addWidget(editor)
 
         # Right: panel with collapsible sections
         panel = QWidget()
+        panel.setObjectName("Panel")
         pv = QVBoxLayout(panel)
-        pv.setContentsMargins(6, 0, 6, 6)
-        pv.setSpacing(0)
+        pv.setContentsMargins(6, 14, 8, 6)
+        pv.setSpacing(10)
         self.sections: list[Section] = []
         pv.addWidget(self._build_files_section())
         pv.addWidget(self._build_offset_section())
@@ -370,16 +368,14 @@ class MainWindow(QMainWindow):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.export_btn = self._t(QPushButton(), "exp.button")
-        self.export_btn.setObjectName("Primary")
-        self.export_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.export_btn = self._t(ExportButton(), "exp.button")
         self.export_btn.clicked.connect(self.export)
         right = QWidget()
         rv = QVBoxLayout(right)
-        rv.setContentsMargins(0, 0, 0, 8)
+        rv.setContentsMargins(0, 0, 0, 10)
         rv.addWidget(scroll, 1)
         btn_row = QHBoxLayout()
-        btn_row.setContentsMargins(10, 4, 10, 0)
+        btn_row.setContentsMargins(6, 2, 14, 0)
         btn_row.addWidget(self.export_btn)
         rv.addLayout(btn_row)
         right.setMinimumWidth(380)
@@ -414,23 +410,26 @@ class MainWindow(QMainWindow):
         else:
             self.editor_split.addWidget(w)
         self.waveform = w
+        self._set_wave_look()
         self.player.set_video_muted(True)
         self.player.set_dub_muted(False)
 
     def _build_welcome(self) -> QWidget:
         page = QWidget()
         outer = QVBoxLayout(page)
-        outer.setContentsMargins(24, 24, 24, 24)
+        outer.setContentsMargins(14, 14, 6, 10)
         box = QFrame()
         box.setObjectName("Welcome")
         v = QVBoxLayout(box)
         v.setContentsMargins(30, 30, 30, 30)
         v.setSpacing(12)
-        icon = QLabel("🎬  🎙")
-        f = icon.font()
-        f.setPointSizeF(f.pointSizeF() + 26)
-        icon.setFont(f)
-        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        pictures = QHBoxLayout()
+        pictures.setSpacing(22)
+        pictures.addStretch(1)
+        self.welcome_icons = [(QLabel(), "film", "video"), (QLabel(), "mic", "dub")]
+        for label, *_ in self.welcome_icons:
+            pictures.addWidget(label)
+        pictures.addStretch(1)
         title = self._t(QLabel(), "welcome.title")
         title.setObjectName("WelcomeTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -441,7 +440,7 @@ class MainWindow(QMainWindow):
         row.addStretch(1)
         for key, slot in (("welcome.pick_video", self.choose_video), ("welcome.pick_dub", self.choose_dub),
                           ("welcome.open_project", self.open_project_dialog)):
-            b = self._t(QPushButton(), key)
+            b = self._t(Button(), key)
             b.setMinimumHeight(34)
             b.clicked.connect(slot)
             row.addWidget(b)
@@ -455,7 +454,7 @@ class MainWindow(QMainWindow):
         self.recent_list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.recent_list.itemActivated.connect(lambda it: self.open_project(it.data(Qt.ItemDataRole.UserRole)))
         v.addStretch(1)
-        v.addWidget(icon)
+        v.addLayout(pictures)
         v.addWidget(title)
         v.addWidget(sub)
         v.addSpacing(8)
@@ -475,10 +474,10 @@ class MainWindow(QMainWindow):
         return s
 
     def _build_files_section(self) -> Section:
-        s = self._section("files", "sec.files")
-        self.video_card = FileCard("🎬")
+        s = self.files_section = self._section("files", "sec.files")
+        self.video_card = FileCard("film", "video")
         self.video_card.chooseRequested.connect(self.choose_video)
-        self.dub_card = FileCard("🎙")
+        self.dub_card = FileCard("mic", "dub")
         self.dub_card.chooseRequested.connect(self.choose_dub)
         s.add(self.video_card)
         s.add(self.dub_card)
@@ -486,7 +485,7 @@ class MainWindow(QMainWindow):
         return s
 
     def _build_offset_section(self) -> Section:
-        s = self._section("offset", "sec.offset")
+        s = self.offset_section = self._section("offset", "sec.offset")
         self.offset_spin = QDoubleSpinBox()
         self.offset_spin.setObjectName("Big")
         self.offset_spin.setRange(-3_600_000, 3_600_000)
@@ -501,7 +500,7 @@ class MainWindow(QMainWindow):
         s.add(self.offset_spin)
         s.add(self.frames_lbl)
         grid = QGridLayout()
-        grid.setSpacing(4)
+        grid.setSpacing(6)
         for col in range(4):
             grid.setColumnStretch(col, 1)
         specs = [(0, 0, "−1 s", lambda: self.nudge_ms(-1000)), (0, 1, "−100 ms", lambda: self.nudge_ms(-100)),
@@ -510,31 +509,29 @@ class MainWindow(QMainWindow):
                  (1, 2, None, lambda: self.nudge_frames(1))]
         self._frame_btns = []
         for r, c, text, fn in specs:
-            b = QPushButton(text or "")
+            b = Button(text or "")
             b.setObjectName("Nudge")
             b.clicked.connect(fn)
             if text is None:
                 self._t(b, "off.frame_back" if r == 0 else "off.frame_fwd")
             grid.addWidget(b, r, c)
         for extra, fn in (("−10 ms", lambda: self.nudge_ms(-10)), ("+10 ms", lambda: self.nudge_ms(10))):
-            b = QPushButton(extra)
+            b = Button(extra)
             b.setObjectName("Nudge")
             b.clicked.connect(fn)
             grid.addWidget(b, 0 if extra.startswith("−") else 1, 3)
         s.add(grid)
-        reset = self._t(QPushButton(), "off.reset")
+        reset = self._t(Button(), "off.reset")
         reset.clicked.connect(lambda: self.offset_spin.setValue(0))
-        self.lock_btn = QPushButton()
-        self.lock_btn.setCheckable(True)
+        self.lock_btn = self._t(Switch(), "off.lock")
         self._t(self.lock_btn, "off.lock.tip", "setToolTip")
         self.lock_btn.setChecked(str(self.settings.value("offset_locked", "false")).lower() == "true")
         self.lock_btn.toggled.connect(self._on_lock)
         row = QHBoxLayout()
-        row.addWidget(self.lock_btn)
-        row.addStretch(1)
-        row.addWidget(reset)
+        row.addWidget(self._t(hint(), "off.hint"), 1)
+        row.addWidget(reset, 0, Qt.AlignmentFlag.AlignTop)
         s.add(row)
-        s.add(self._t(hint(), "off.hint"))
+        s.add(self.lock_btn)
         pv = self._section("preview", "sec.preview", expanded=False, nested=True)
         self.latency = QSpinBox()
         self.latency.setRange(-500, 1000)
@@ -572,13 +569,13 @@ class MainWindow(QMainWindow):
         return c
 
     def _build_speed_section(self) -> Section:
-        s = self._section("speed", "sec.speed", expanded=False)
+        s = self.speed_section = self._section("speed", "sec.speed", expanded=False)
         self.suggest_box = QFrame()
         self.suggest_box.setObjectName("Suggest")
         sb = QVBoxLayout(self.suggest_box)
         self.suggest_lbl = QLabel()
         self.suggest_lbl.setWordWrap(True)
-        self.suggest_btn = self._t(QPushButton(), "fps.apply")
+        self.suggest_btn = self._t(Button(), "fps.apply")
         self.suggest_btn.clicked.connect(self._apply_suggestion)
         sb.addWidget(self.suggest_lbl)
         r = QHBoxLayout()
@@ -589,12 +586,12 @@ class MainWindow(QMainWindow):
         self._suggestion = None
         s.add(self.suggest_box)
 
-        self.fps_enable = self._t(QCheckBox(), "fps.enable")
+        self.fps_enable = self._t(Switch(), "fps.enable")
         self.fps_enable.toggled.connect(lambda _: self._on_change())
         s.add(self.fps_enable)
         s.add(self._t(hint(), "fps.hint"))
         form = QFormLayout()
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.audio_fps = self._fps_combo()
         self.video_fps = self._fps_combo()
         self.lbl_audio_fps = self._t(QLabel(), "fps.audio")
@@ -603,16 +600,16 @@ class MainWindow(QMainWindow):
         form.addRow(self.lbl_video_fps, self.video_fps)
         s.add(form)
         presets = QHBoxLayout()
-        p1 = self._t(QPushButton(), "fps.preset_pal")
+        p1 = self._t(Button(), "fps.preset_pal")
         p1.clicked.connect(lambda: self._set_fps("25", None, True))
-        p2 = self._t(QPushButton(), "fps.preset_rev")
+        p2 = self._t(Button(), "fps.preset_rev")
         p2.clicked.connect(lambda: self._set_fps("23.976", None, True))
         presets.addWidget(p1)
         presets.addWidget(p2)
         s.add(presets)
 
         st = self._section("stretch", "sec.stretch", expanded=False, nested=True)
-        self.str_enable = self._t(QCheckBox(), "str.enable")
+        self.str_enable = self._t(Switch(), "str.enable")
         self.str_enable.toggled.connect(lambda _: self._on_change())
         self.str_factor = SpeedSpin()
         self.str_factor.setRange(0.25, 4.0)
@@ -622,7 +619,7 @@ class MainWindow(QMainWindow):
         self.str_factor.setValue(1.0)
         self.str_factor.setKeyboardTracking(False)
         self.str_factor.valueChanged.connect(lambda _: self._on_change())
-        self.str_pitch = self._t(QCheckBox(), "str.pitch")
+        self.str_pitch = self._t(Switch(), "str.pitch")
         self.str_pitch.setChecked(True)
         self.str_pitch.toggled.connect(lambda _: self._on_change())
         f2 = QFormLayout()
@@ -655,9 +652,9 @@ class MainWindow(QMainWindow):
         return s
 
     def _build_export_section(self) -> Section:
-        s = self._section("export", "sec.export")
+        s = self.export_section = self._section("export", "sec.export")
         form = QFormLayout()
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.container = QComboBox()
         self.container.addItem("", "mp4")
         self.container.addItem("", "mkv")
@@ -694,15 +691,14 @@ class MainWindow(QMainWindow):
         self.lbl_dub_lang = self._t(QLabel(), "exp.lang")
         form.addRow(self.lbl_dub_lang, self.dub_lang)
         s.add(form)
-        self.copy_chk = self._t(QCheckBox(), "exp.copy")
+        self.copy_chk = self._t(Switch(), "exp.copy")
         self._t(self.copy_chk, "exp.copy.tip", "setToolTip")
         self.copy_chk.setChecked(True)
         self.copy_chk.toggled.connect(lambda _: self._on_change())
-        self.keep_chk = self._t(QCheckBox(), "exp.keep")
+        self.keep_chk = self._t(Switch(), "exp.keep")
         self.keep_chk.toggled.connect(lambda _: self._on_change())
         s.add(self.copy_chk)
         self.copy_hint = self._t(hint(), "exp.copy.hint")
-        self.copy_hint.setContentsMargins(22, 0, 0, 0)
         s.add(self.copy_hint)
         s.add(self.keep_chk)
         self.info_lbl = QLabel()
@@ -720,7 +716,7 @@ class MainWindow(QMainWindow):
         self.bitrate.setMaximumWidth(90)
         self._t(self.bitrate, "exp.bitrate.tip", "setToolTip")
         self.bitrate.editingFinished.connect(self._on_change)
-        self.transcode = self._t(QCheckBox(), "exp.transcode")
+        self.transcode = self._t(Switch(), "exp.transcode")
         self._t(self.transcode, "exp.transcode.tip", "setToolTip")
         self.transcode.toggled.connect(lambda _: self._on_change())
         self.hwaccel = QComboBox()
@@ -777,7 +773,7 @@ class MainWindow(QMainWindow):
         self._update_theme_controls()
         self._update_cards()
         self.waveform.canvas.setToolTip(tr("wf.tip"))
-        self.lock_btn.setText(tr("off.locked" if self.lock_btn.isChecked() else "off.lock"))
+        self.player.refresh()
         self._timeline.offset_locked = self.lock_btn.isChecked()
         self._fill_recent_list()
         self._update_title()
@@ -789,14 +785,20 @@ class MainWindow(QMainWindow):
         self.retranslate()
 
     # ------------------------------------------------------------------ theme
+    def _keep_old_look(self) -> None:
+        if self.isVisible() and self._fading is None:
+            self._fading = FadeAway(self)
+
     def _on_theme(self) -> None:
         self.setStyleSheet("")          # widgets styled under the old theme keep its colours otherwise
-        self.setStyleSheet(style(self.theme.dark))
+        self.setStyleSheet(use(self.theme.dark))
         self._set_icons()
         self._update_theme_controls()
+        if self._fading is not None:
+            self._fading.start()
+            self._fading = None
 
     def _update_theme_controls(self) -> None:
-        self.theme_btn.setText("☀️" if self.theme.dark else "🌙")       # what a click switches to
         tip = tr("theme.to_light" if self.theme.dark else "theme.to_dark")
         self.theme_btn.setToolTip(tip)
         self.theme_btn.setAccessibleName(tip)
@@ -896,6 +898,7 @@ class MainWindow(QMainWindow):
         frames = sync_engine.ms_to_frames(s.offset_ms, vfps)
         self.frames_lbl.setText(tr("off.frames", f=f"{frames:+.2f}", fps=fps_name(vfps)))
         self._update_summary(plan)
+        self._update_notes()
         self._update_export_info(plan, ex)
         self._update_suggestion()
         self.export_btn.setEnabled(bool(self.profile.video_path and self.profile.audio_path))
@@ -921,6 +924,15 @@ class MainWindow(QMainWindow):
         active = [c for c in self.cuts if abs(c["gap_ms"]) >= 0.5]
         r["sum.cuts"].setText(tr("sum.cuts_val", n=len(self.cuts), t=sum(c["gap_ms"] for c in active) / 1000)
                               if self.cuts else tr("sum.none"))
+
+    def _update_notes(self) -> None:
+        """What each closed section says next to its title."""
+        files = sum(bool(p) for p in (self.profile.video_path, self.profile.audio_path))
+        self.files_section.set_note(tr("files.count", n=files))
+        self.offset_section.set_note(self.sum_rows["sum.offset"].text())
+        self.speed_section.set_note(self.sum_rows["sum.tempo"].text())
+        self.cuts_section.set_note(self.sum_rows["sum.cuts"].text())
+        self.export_section.set_note(self.container.currentData().upper())
 
     def _decision(self, plan, ex: ExportSettings):
         """What the export will do with the dub — the same function the export itself uses."""
@@ -1104,10 +1116,10 @@ class MainWindow(QMainWindow):
         self.cuts_section = s
         s.add(self._t(hint(), "cut.hint"))
         row = QHBoxLayout()
-        self.cut_btn = self._t(QPushButton(), "cut.here")
+        self.cut_btn = self._t(Button(), "cut.here")
         self._t(self.cut_btn, "cut.here.tip", "setToolTip")
         self.cut_btn.clicked.connect(self.cut_here)
-        self.detect_btn = self._t(QPushButton(), "cut.detect")
+        self.detect_btn = self._t(Button(), "cut.detect")
         self._t(self.detect_btn, "cut.detect.tip", "setToolTip")
         self.detect_btn.clicked.connect(self.detect_black)
         row.addWidget(self.cut_btn)
@@ -1125,9 +1137,9 @@ class MainWindow(QMainWindow):
         self.black_list.setMaximumHeight(150)
         self.black_list.itemDoubleClicked.connect(lambda it: self.seek_to(it.data(Qt.ItemDataRole.UserRole)[0]))
         br = QHBoxLayout()
-        self.black_cancel = self._t(QPushButton(), "cut.cancel")
+        self.black_cancel = self._t(Button(), "cut.cancel")
         self.black_cancel.clicked.connect(self._cancel_black)
-        self.black_add = self._t(QPushButton(), "cut.add_selected")
+        self.black_add = self._t(Button(), "cut.add_selected")
         self.black_add.clicked.connect(self._add_black_cuts)
         br.addStretch(1)
         br.addWidget(self.black_cancel)
@@ -1147,7 +1159,7 @@ class MainWindow(QMainWindow):
         self.cut_empty = self._t(hint(), "cut.none")
         s.add(self.cut_empty)
         bottom = QHBoxLayout()
-        self.cut_clear = self._t(QPushButton(), "cut.clear")
+        self.cut_clear = self._t(Button(), "cut.clear")
         self.cut_clear.clicked.connect(self._clear_cuts)
         bottom.addStretch(1)
         bottom.addWidget(self.cut_clear)
@@ -1222,12 +1234,11 @@ class MainWindow(QMainWindow):
         self.waveform.canvas.set_active_cut(-1)
         for i, c in enumerate(self.cuts):
             roww = CutRow()
-            roww.setObjectName("FileCard")
             roww.hovered.connect(lambda on, i=i: self.waveform.canvas.set_active_cut(i if on else -1))
             h = QHBoxLayout(roww)
             h.setContentsMargins(6, 4, 6, 4)
             h.setSpacing(4)
-            pos = QPushButton()
+            pos = Button()
             pos.setToolTip(tr("cut.goto"))
             pos.setFlat(True)
             pos.clicked.connect(lambda _=False, i=i: self._goto_cut(i))
@@ -1240,13 +1251,13 @@ class MainWindow(QMainWindow):
             spin.setKeyboardTracking(False)
             spin.setValue(c["gap_ms"])
             spin.valueChanged.connect(lambda v, i=i: self._set_gap(i, v))
-            minus = QPushButton("−100")
-            plus = QPushButton("+100")
+            minus = Button("−100")
+            plus = Button("+100")
             for b, d in ((minus, -100), (plus, 100)):
                 b.setObjectName("Nudge")
                 b.setMaximumWidth(48)
                 b.clicked.connect(lambda _=False, sp=spin, d=d: sp.setValue(sp.value() + d))
-            dele = QPushButton("✕")
+            dele = Button("✕")
             dele.setToolTip(tr("cut.delete"))
             dele.setMaximumWidth(30)
             dele.clicked.connect(lambda _=False, i=i: self._delete_cut(i))
@@ -1477,7 +1488,6 @@ class MainWindow(QMainWindow):
     def _on_lock(self, locked: bool) -> None:
         self.settings.setValue("offset_locked", "true" if locked else "false")
         self._timeline.offset_locked = locked
-        self.lock_btn.setText(tr("off.locked" if locked else "off.lock"))
 
     # ------------------------------------------------------------------ nudges
     def nudge_ms(self, ms: float) -> None:
@@ -1709,8 +1719,14 @@ class MainWindow(QMainWindow):
 
     def _update_title(self) -> None:
         self.setWindowTitle(f"{self._project_name()}[*] — Synchron")
+        self.project_lbl.setText(self._project_name() + (" · " + tr("edited") if self.isWindowModified() else ""))
         if self.project_path:
             self.setWindowFilePath(self.project_path)
+
+    def changeEvent(self, e) -> None:
+        super().changeEvent(e)
+        if e.type() == QEvent.Type.ModifiedChange and getattr(self, "_ready", False):
+            self._update_title()
 
     def _write_project(self, path: str, session: dict | None = None) -> None:
         """Save the project (cuts and every setting are part of the profile). ``session``: extra
@@ -2035,11 +2051,9 @@ class MainWindow(QMainWindow):
         w.done.connect(self._on_export_done)
         w.failed.connect(self._on_export_failed)
         self._export_worker = w
-        self.progress.setValue(0)
-        self.progress.setVisible(True)
         self.export_btn.setEnabled(False)
+        self._on_progress(0)
         self.a_export.setEnabled(False)
-        self.statusBar().showMessage(tr("status.exporting", p=0))
         self._start_worker(w)
 
     def _exporting(self) -> bool:
@@ -2047,11 +2061,13 @@ class MainWindow(QMainWindow):
 
     def _on_progress(self, frac: float) -> None:
         pct = max(0, min(100, int(frac * 100)))
-        self.progress.setValue(pct)
-        self.statusBar().showMessage(tr("status.exporting", p=pct))
+        self.export_btn.set_progress(frac)
+        self.export_btn.setText(tr("status.exporting", p=pct))
 
     def _export_finished(self) -> None:
-        self.progress.setVisible(False)
+        self.export_btn.set_progress(None)
+        self.export_btn.setText(tr("exp.button"))
+        self.statusBar().clearMessage()
         self.export_btn.setEnabled(True)
         self.a_export.setEnabled(True)
 

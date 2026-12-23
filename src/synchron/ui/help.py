@@ -11,8 +11,8 @@ from synchron.i18n import IS_MAC, lang, keys
 GUIDE_EL = """
 <h2>Γρήγορος οδηγός</h2>
 <ol>
-<li><b>Αρχεία.</b> Σύρε πάνω στο παράθυρο το βίντεο και τη μεταγλώττιση (ή πάτα <i>Βίντεο</i> /
-<i>Μεταγλώττιση</i>). Η μεταγλώττιση μπορεί να είναι αρχείο ήχου (MP3, AC3, AAC, FLAC, WAV…) ή
+<li><b>Αρχεία.</b> Σύρε πάνω στο παράθυρο το βίντεο και τη μεταγλώττιση (ή πάτα
+<i>Επιλογή…</i>). Η μεταγλώττιση μπορεί να είναι αρχείο ήχου (MP3, AC3, AAC, FLAC, WAV…) ή
 και βίντεο (MP4, MKV…) — χρησιμοποιείται το πρώτο κανάλι ήχου του.</li>
 <li><b>Μετατόπιση.</b> Ταίριαξε τις κορυφές της κάτω κυματομορφής (μεταγλώττιση) με της πάνω
 (βίντεο): σύρε την κάτω κυματομορφή, ή χρησιμοποίησε τα κουμπιά / τα βελάκια.
@@ -74,19 +74,19 @@ E-AC3, AC3, TrueHD, DTS, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack, TTA, PCM.<
 <li><b>Κλικ</b> οπουδήποτε: η αναπαραγωγή πηγαίνει εκεί — πάτα Space για να παίξει από εκεί.</li>
 <li><b>Σύρσιμο στην πάνω λωρίδα</b> (βίντεο): κύλιση στον χρόνο.</li>
 <li><b>Σύρσιμο στην κάτω λωρίδα</b> (μεταγλώττιση): αλλαγή μετατόπισης — εκτός αν είναι πατημένο το
-<b>🔒 Κλείδωμα</b> (πλήκτρο L), οπότε το ποντίκι δεν αλλάζει τη μετατόπιση.</li>
+<b>Κλείδωμα από το ποντίκι</b> (πλήκτρο L), οπότε το ποντίκι δεν αλλάζει τη μετατόπιση.</li>
 <li><b>⌥ Option + σύρσιμο</b> κάτω, μετά από ένα κόψιμο: αλλάζει το κενό του κοψίματος.</li>
 <li><b>Ροδέλα</b>: ζουμ · <b>⇧ + ροδέλα</b> ή οριζόντια κύλιση στο trackpad: αριστερά / δεξιά ·
 κουμπί <b>Επαναφορά</b>: επαναφορά ζουμ.</li>
 <li>Κατά την αναπαραγωγή η προβολή ακολουθεί αυτόματα.</li>
-<li>Τα κουμπιά 🔊 ανοίγουν/κλείνουν τον ήχο βίντεο και μεταγλώττισης στην προεπισκόπηση.</li>
+<li>Τα κουμπιά ήχου κάτω από την κυματομορφή ανοίγουν/κλείνουν τον ήχο βίντεο και μεταγλώττισης στην προεπισκόπηση.</li>
 </ul>
 """
 
 GUIDE_EN = """
 <h2>Quick guide</h2>
 <ol>
-<li><b>Files.</b> Drag the video and the dub onto the window (or press <i>Video</i> / <i>Dub</i>).
+<li><b>Files.</b> Drag the video and the dub onto the window (or press <i>Choose…</i>).
 The dub can be an audio file (MP3, AC3, AAC, FLAC, WAV…) or a video file (MP4, MKV…) — its first
 audio track is used.</li>
 <li><b>Offset.</b> Line up the peaks of the lower waveform (dub) with the upper one (video): drag the
@@ -146,13 +146,13 @@ re-encoded (same codec with “auto”).</p>
 <ul>
 <li><b>Click</b> anywhere: the playhead goes there — press Space to play from there.</li>
 <li><b>Drag in the top lane</b> (video): scrub through time.</li>
-<li><b>Drag in the bottom lane</b> (dub): change the offset — unless <b>🔒 Lock</b> is on (key L), then the
+<li><b>Drag in the bottom lane</b> (dub): change the offset — unless <b>Lock against the mouse</b> is on (key L), then the
 mouse does not change the offset.</li>
 <li><b>⌥ Option + drag</b> at the bottom, after a cut: changes the cut's gap.</li>
 <li><b>Wheel</b>: zoom · <b>⇧ + wheel</b> or sideways trackpad scroll: left / right ·
 <b>Reset</b> button: reset zoom.</li>
 <li>While playing, the view follows the playhead.</li>
-<li>The 🔊 buttons turn the video / dub audio on and off in the preview.</li>
+<li>The sound buttons under the waveform turn the video / dub audio on and off in the preview.</li>
 </ul>
 """
 
@@ -182,6 +182,10 @@ KEYS = [
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
     ("next", [
+        ("<b>Νέα εμφάνιση</b>: καθαρότερο παράθυρο με κάρτες, νέα εικονίδια, διακόπτες και ομαλές μεταβάσεις. "
+         "Μια κλειστή κάρτα δείχνει την τιμή της, και το κουμπί Εξαγωγής δείχνει την πρόοδο.",
+         "<b>New look</b>: a cleaner window with cards, new icons, switches and smooth transitions. "
+         "A closed card shows its value, and the Export button shows the progress."),
         ("<b>Σκούρα / φωτεινή εμφάνιση</b>: ακολουθεί το σύστημα ή αλλάζει με το κουμπί δίπλα στη γλώσσα "
          "(και από Προβολή → Εμφάνιση).",
          "<b>Dark / light theme</b>: follows the system, or switch it with the button next to the language "

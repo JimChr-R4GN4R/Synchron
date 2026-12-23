@@ -49,6 +49,7 @@ class PreviewPlayer(QWidget):
     """
 
     positionChanged = Signal(float)  # seconds (video timeline)
+    slider_class = SeekSlider
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -95,7 +96,7 @@ class PreviewPlayer(QWidget):
         self._play_btn = QPushButton(ui_text("Play"))
         self._play_btn.clicked.connect(self.toggle)
 
-        self._seek_slider = SeekSlider(Qt.Orientation.Horizontal)
+        self._seek_slider = self.slider_class(Qt.Orientation.Horizontal)
         self._seek_slider.sliderMoved.connect(self.seek_ms)
 
         self._vol = QSlider(Qt.Orientation.Horizontal)
@@ -110,7 +111,7 @@ class PreviewPlayer(QWidget):
         self._preview_note.setStyleSheet("color: #a0a0a0; font-size: 10px;")
         self._preview_note.setVisible(False)   # shown when tempo != 1
 
-        controls = QHBoxLayout()
+        self.controls = controls = QHBoxLayout()
         controls.addWidget(self._play_btn)
         controls.addWidget(self._seek_slider, 1)
         controls.addWidget(self._vol)
@@ -119,6 +120,9 @@ class PreviewPlayer(QWidget):
         root.addWidget(self._video_widget, 1)
         root.addWidget(self._preview_note)
         root.addLayout(controls)
+
+    def _show_playing(self, playing: bool) -> None:
+        self._play_btn.setText(ui_text("Pause" if playing else "Play"))
 
     # -- public API ----------------------------------------------------------
     def load(self, video_path: str, audio_path: str) -> None:
@@ -180,19 +184,19 @@ class PreviewPlayer(QWidget):
         # start audio only once video has a valid position
         QTimer.singleShot(80, self._start_audio_sync)
         self._sync_timer.start()
-        self._play_btn.setText(ui_text("Pause"))
+        self._show_playing(True)
 
     def pause(self) -> None:
         self._sync_timer.stop()
         self._video.pause()
         self._audio.pause()
-        self._play_btn.setText(ui_text("Play"))
+        self._show_playing(False)
 
     def stop(self) -> None:
         self._sync_timer.stop()
         self._video.stop()
         self._audio.stop()
-        self._play_btn.setText(ui_text("Play"))
+        self._show_playing(False)
 
     def swap_audio(self, path: str) -> None:
         """Replace only the dub audio (e.g. a prepared preview file) without stopping the picture."""
