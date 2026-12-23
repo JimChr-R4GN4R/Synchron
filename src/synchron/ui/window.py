@@ -31,6 +31,7 @@ from synchron.gui.hdwave import HDWorker
 from .help import HelpDialog
 from .icons import icon
 from .player import Player, fmt_dur
+from .starts import StartLock, StartsBox, matching_offset_ms
 from .style import color, use, wave_colors
 from .theme import SCHEMES, Theme
 from .timeline import TimelineFilter
@@ -129,6 +130,7 @@ class MainWindow(QMainWindow):
         self._preview_audio = None
         self._preview_tempo = 1.0
         self._last_tempo = 1.0
+        self._start_lock = StartLock()
         self._last_keep_pitch = True
         self._black_worker = None
         self._preview_worker = None
@@ -488,7 +490,7 @@ class MainWindow(QMainWindow):
         s = self.offset_section = self._section("offset", "sec.offset")
         self.offset_spin = QDoubleSpinBox()
         self.offset_spin.setObjectName("Big")
-        self.offset_spin.setRange(-3_600_000, 3_600_000)
+        self.offset_spin.setRange(-36_000_000, 36_000_000)
         self.offset_spin.setDecimals(1)
         self.offset_spin.setSingleStep(1)
         self.offset_spin.setSuffix(" ms")
@@ -531,6 +533,10 @@ class MainWindow(QMainWindow):
         row.addWidget(self._t(hint(), "off.hint"), 1)
         row.addWidget(reset, 0, Qt.AlignmentFlag.AlignTop)
         s.add(row)
+        self.starts = StartsBox()
+        self.starts.matchRequested.connect(self._match_starts)
+        self.starts.lockRequested.connect(self._lock_start)
+        s.add(self.starts)
         s.add(self.lock_btn)
         pv = self._section("preview", "sec.preview", expanded=False, nested=True)
         self.latency = QSpinBox()
@@ -768,6 +774,7 @@ class MainWindow(QMainWindow):
         self._update_cards()
         self.waveform.canvas.setToolTip(tr("wf.tip"))
         self.player.refresh()
+        self.starts.refresh()
         self._timeline.offset_locked = self.lock_btn.isChecked()
         self._fill_recent_list()
         self._update_title()
@@ -809,7 +816,8 @@ class MainWindow(QMainWindow):
             enable_time_stretch=self.str_enable.isChecked(),
             stretch_factor=float(self.str_factor.value()),
             preserve_pitch=self.str_pitch.isChecked(),
-            cuts=[dict(c) for c in self.cuts])
+            cuts=[dict(c) for c in self.cuts],
+            locked_start=self._start_lock.src)
 
     def export_settings(self) -> ExportSettings:
         return ExportSettings(
@@ -832,6 +840,8 @@ class MainWindow(QMainWindow):
     def apply_settings(self, sync: SyncSettings, export: ExportSettings) -> None:
         self._loading = True
         try:
+            self._start_lock.set(sync.locked_start)
+            self.starts.set_locked(sync.locked_start is not None)
             self.offset_spin.setValue(sync.offset_ms)
             self.video_fps.setCurrentText(fps_name(sync.video_fps))
             self.audio_fps.setCurrentText(fps_name(sync.audio_fps))
@@ -870,6 +880,16 @@ class MainWindow(QMainWindow):
         s = self.sync_settings()
         ex = self.export_settings()
         plan = sync_engine.build_plan(s)
+        if self._loading:
+            self._start_lock.forget()       # the settings are being filled in one by one
+        else:
+            offset = self._start_lock.follow(s.offset_ms, plan.tempo, self.cuts)
+            if offset != s.offset_ms:       # a new speed with the starts locked
+                self.offset_spin.blockSignals(True)
+                self.offset_spin.setValue(offset)
+                self.offset_spin.blockSignals(False)
+                s = self.sync_settings()
+                plan = sync_engine.build_plan(s)
         if abs(plan.tempo - self._last_tempo) > 1e-9:
             if self.cuts:
                 self._refresh_dub_wave()
@@ -1482,6 +1502,24 @@ class MainWindow(QMainWindow):
         self.settings.setValue("offset_locked", "true" if locked else "false")
         self._timeline.offset_locked = locked
 
+    # ------------------------------------------------------------------ starts
+    def _match_starts(self) -> None:
+        video, dub = self.starts.found["video"], self.starts.found["dub"]
+        self.offset_spin.setValue(matching_offset_ms(video, dub, self.cuts, self._plan().tempo))
+        self.starts.lock.setChecked(True)
+
+    def _lock_start(self, on: bool) -> None:
+        self._start_lock.set(self.starts.found.get("dub") if on else None)
+        self.starts.refresh()
+        self._on_change()
+
+    def _new_file_starts(self, lane: str) -> None:
+        """Another video or dub: its start isn't known yet, and the lock was about the previous one."""
+        self.starts.clear(lane)
+        if not self._loading:
+            self._start_lock.set(None)
+            self.starts.set_locked(False)
+
     # ------------------------------------------------------------------ nudges
     def nudge_ms(self, ms: float) -> None:
         self.offset_spin.setValue(self.offset_spin.value() + ms)
@@ -1530,6 +1568,7 @@ class MainWindow(QMainWindow):
             return
         self._remember_dir("video", path)
         self.video_info = info
+        self._new_file_starts("video")
         self.profile.video_path = path
         self.video_fps.setCurrentText(fps_name(info.fps))
         self._fill_dub_fps()
@@ -1556,6 +1595,7 @@ class MainWindow(QMainWindow):
             self._rebuild_cut_rows()
         self._preview_audio = None
         self.dub_info = info
+        self._new_file_starts("dub")
         self._fill_dub_fps()
         self.dub_detail = ext.probe_audio(path, self._ffprobe)
         self.profile.audio_path = path
@@ -1572,12 +1612,13 @@ class MainWindow(QMainWindow):
     def _load_waveform(self, path: str, video: bool) -> None:
         if not self.tools:
             return
-        w = HDWorker(self.tools.ffmpeg, path, self.wf_rate)
+        w = HDWorker(self.tools.ffmpeg, path, self.wf_rate, on_video_time=video)
         lane = "video" if video else "dub"
 
         def on_done(hd):
             if self._wave_loads.get(lane) is not w:
                 return                          # another file (or a new project) was chosen meanwhile
+            self.starts.set_found(lane, hd.first_sound())
             if video:
                 self.waveform.set_detail("video", hd)
                 self.waveform.set_video_waveform(hd.api_peaks(20000), hd.dur)
@@ -1851,6 +1892,8 @@ class MainWindow(QMainWindow):
         self.video_info = self.dub_info = self.dub_detail = None
         self.cuts = []
         self._dub_hd = None
+        self.starts.clear("video")
+        self.starts.clear("dub")
         self._wave_loads.clear()
         self._preview_audio = None
         self._preview_token += 1        # a preview still being prepared belongs to the old project: ignore it
@@ -1950,7 +1993,7 @@ class MainWindow(QMainWindow):
             path += ps.PRESET_SUFFIX
         self._remember_dir("preset", path)
         sync = self.sync_settings()
-        sync.cuts = []                 # cuts belong to one dub file, not to a preset
+        sync.cuts, sync.locked_start = [], None      # they belong to one dub file, not to a preset
         ps.save_preset(sync, self.export_settings(), path, Path(path).stem)
 
     def load_preset(self) -> None:

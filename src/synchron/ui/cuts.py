@@ -27,6 +27,13 @@ def video_pos_of_cut(cuts: list[dict], index: int, offset_ms: float, tempo: floa
     return offset_ms / 1000.0 + (cuts[index]["src"] + sum(gaps[:index])) / tempo
 
 
+def video_pos_of_src(cuts: list[dict], src: float, offset_ms: float, tempo: float) -> float:
+    """Video time (s) where the dub plays its file's second ``src``."""
+    cuts = ext.clean_cuts(cuts)
+    before = sum(g for c, g in zip(cuts, ext.effective_gaps(cuts, tempo)) if c["src"] <= src)
+    return offset_ms / 1000.0 + (src + before) / tempo
+
+
 def src_at_video(cuts: list[dict], video_s: float, offset_ms: float, tempo: float) -> float:
     """Dub-file time (s) that plays at video time ``video_s`` with the current cuts."""
     cuts = ext.clean_cuts(cuts)

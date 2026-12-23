@@ -38,6 +38,8 @@ class SyncSettings:
     # Cuts in the dub: [{"src": seconds in the dub file, "gap_ms": ms of video time}].
     # gap_ms > 0 inserts silence there, gap_ms < 0 removes that much dub audio after the point.
     cuts: list[dict[str, float]] = field(default_factory=list)
+    # The second of the dub file (its first sound) that stays at the same video time when the speed changes.
+    locked_start: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

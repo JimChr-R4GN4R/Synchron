@@ -124,6 +124,16 @@ T: dict[str, tuple[str, str]] = {
                "Drag bottom (dub): change the offset\n"
                "Wheel: zoom · Shift + wheel or sideways scroll: left / right\n"
                "Reset zoom: the “Reset” button under the waveform"),
+    "start.found": ("Πρώτος ήχος: βίντεο {v} · μεταγλώττιση {d}", "First sound: video {v} · dub {d}"),
+    "start.silent": ("κανένας", "none"),
+    "start.match": ("Ταίριασμα των ενάρξεων", "Match the starts"),
+    "start.match.tip": ("Βάζει τον πρώτο ήχο της μεταγλώττισης εκεί που αρχίζει ο ήχος του βίντεο",
+                        "Puts the dub's first sound where the video's sound starts"),
+    "start.lock": ("Κλείδωμα της έναρξης", "Lock the start"),
+    "start.lock.tip": ("Όταν αλλάζεις τα fps ή την ταχύτητα, η μετατόπιση διορθώνεται μόνη της\n"
+                       "ώστε η αρχή της μεταγλώττισης να μένει στο ίδιο σημείο του βίντεο.",
+                       "When you change the fps or the speed, the offset is corrected by itself\n"
+                       "so that the dub's start stays at the same point of the video."),
     "off.frame_back": ("−1 καρέ", "−1 frame"),
     "off.frame_fwd": ("+1 καρέ", "+1 frame"),
     "off.reset": ("Μηδενισμός", "Reset"),
