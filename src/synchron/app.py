@@ -19,7 +19,8 @@ def _app_icon() -> QIcon:
     # PyInstaller unpacks datas next to the exe (sys._MEIPASS); from source: the project root.
     for base in (Path(getattr(sys, "_MEIPASS", "")), Path(__file__).parent.parent.parent):
         icon = QIcon()
-        for name in ("logo.ico", "logo.png"):    # both: small sizes from the .ico, the Dock's from the .png
+        # macOS: only the .png, drawn on Apple's icon grid (the .ico fills its square: too big in the Dock)
+        for name in ("logo.png",) if sys.platform == "darwin" else ("logo.ico", "logo.png"):
             if (base / name).exists():
                 icon.addFile(str(base / name))
         if not icon.isNull():
