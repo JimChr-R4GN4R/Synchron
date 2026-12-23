@@ -190,6 +190,8 @@ CHANGELOG = [
          "<b>License</b>: Synchron is free for noncommercial use, with attribution (PolyForm Noncommercial 1.0.0)."),
         ("Μεγάλο όνομα αρχείου χωρίς κενά: το δεξί πάνελ δεν κόβεται πια στην άκρη και το όνομα φαίνεται ολόκληρο.",
          "A long file name without spaces no longer makes the right panel run off the edge, and all of it is shown."),
+        ("Στο Mac οι <b>διακόπτες</b> στο δεξί πάνελ είναι πλέον στην ίδια ευθεία.",
+         "On the Mac the <b>switches</b> in the right panel now line up."),
     ]),
     ("2.2.0", [
         ("<b>Νέα εμφάνιση</b>: καθαρότερο παράθυρο με κάρτες, νέα εικονίδια, διακόπτες και ομαλές μεταβάσεις. "
