@@ -364,7 +364,8 @@ def audio_decision(path: str, ex, plan, cuts_on: bool, ffprobe: str, override: s
     if c is not None and c.apple and sys.platform != "darwin":   # no CoreAudio outside macOS
         c = BY_KEY["alac" if c.key == "alac-at" else "aac-forced"]
     if c and not (is_mp4(ex.container) and c.mp4 != "ok"):
-        return Decision("encode", c, same_quality(info, c), why, info)
+        br = same_quality(info, c) if info.get("bitrate") else dub_bitrate(c, ex, info)     # unknown: the typed one
+        return Decision("encode", c, br, why, info)
     c = BY_KEY[FALLBACK]
     return Decision("encode", c, dub_bitrate(c, ex, info), "container", info)
 

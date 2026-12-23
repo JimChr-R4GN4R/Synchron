@@ -34,3 +34,14 @@ def test_export_bitrate_empty_means_same_quality(monkeypatch, typed, expected):
     d = C.audio_decision("d.m4a", ExportSettings(container="mkv", audio_codec="ac3", audio_bitrate=typed), plan,
                          False, "ffprobe")
     assert d.bitrate == expected
+
+
+@pytest.mark.parametrize("kbit,typed,expected", [
+    (None, "128k", "128k"), (None, "", "256k"),     # the dub's bitrate is unknown: the typed one, else a generous one
+    (192, "128k", "192k")])
+def test_auto_codec_uses_the_typed_bitrate_when_the_dubs_is_unknown(monkeypatch, kbit, typed, expected):
+    monkeypatch.setattr(C, "probe_audio", lambda path, ffprobe: info("mp3", kbit))
+    plan = sync_engine.build_plan(SyncSettings(enable_fps_conversion=True, audio_fps=25.0, video_fps=23.976))
+    d = C.audio_decision("d.mka", ExportSettings(container="mkv", audio_codec="auto", audio_bitrate=typed), plan,
+                         False, "ffprobe")
+    assert (d.codec.key, d.bitrate) == ("mp3", expected)
