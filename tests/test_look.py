@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -52,6 +53,14 @@ def test_every_icon_is_drawn_in_its_colour(name):
     assert len(drawn) > 20 and all(c.red() > 200 and c.green() < 60 for c in drawn)
 
 
+def wait_for(condition, seconds: float = 10.0) -> None:
+    """Until ``condition()``: a fixed wait is too short when the machine is busy."""
+    end = time.monotonic() + seconds
+    while not condition() and time.monotonic() < end:
+        QTest.qWait(10)
+    assert condition()
+
+
 def test_a_closed_card_hides_its_body_and_remembers_it():
     page = QWidget()
     lay = QVBoxLayout(page)
@@ -62,12 +71,12 @@ def test_a_closed_card_hides_its_body_and_remembers_it():
     page.show()
     opened = s.sizeHint().height()
     s.set_expanded(False)
-    QTest.qWait(400)                            # the slide
-    assert not s.body.isVisible() and s.sizeHint().height() == s.header.height() < opened
+    wait_for(lambda: not s.body.isVisible())    # the slide
+    assert s.sizeHint().height() == s.header.height() < opened
     assert not widgets.Section("test").header.isChecked()
     s.set_expanded(True)
-    QTest.qWait(400)
-    assert s.body.isVisible() and s.sizeHint().height() == opened
+    wait_for(lambda: s.sizeHint().height() == opened)
+    assert s.body.isVisible()
 
 
 def test_a_card_grows_with_its_content():
@@ -83,8 +92,7 @@ def test_a_card_grows_with_its_content():
     page.show()
     before = s.height()
     extra.show()
-    QTest.qWait(50)
-    assert s.height() >= before + extra.height() > before
+    wait_for(lambda: s.height() >= before + extra.height() > before)
 
 
 def test_a_switch_toggles_with_a_click_on_its_text_or_the_keyboard():
@@ -104,9 +112,11 @@ def test_the_export_button_shows_the_progress_and_then_its_name():
     w._on_progress(0.42)
     assert "42%" in w.export_btn.text()
     w.export_btn.resize(400, 46)
-    QTest.qWait(400)
-    image = w.export_btn.grab().toImage()
-    assert image.pixelColor(image.width() // 10, 5) != image.pixelColor(image.width() * 9 // 10, 5)
+
+    def part_is_filled() -> bool:
+        image = w.export_btn.grab().toImage()
+        return image.pixelColor(image.width() // 10, 5) != image.pixelColor(image.width() * 9 // 10, 5)
+    wait_for(part_is_filled)
     w._export_finished()
     assert w.export_btn.text() == name
     w.deleteLater()

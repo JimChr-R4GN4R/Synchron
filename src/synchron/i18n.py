@@ -124,6 +124,16 @@ T: dict[str, tuple[str, str]] = {
                "Drag bottom (dub): change the offset\n"
                "Wheel: zoom · Shift + wheel or sideways scroll: left / right\n"
                "Reset zoom: the “Reset” button under the waveform"),
+    "start.found": ("Πρώτος ήχος: βίντεο {v} · μεταγλώττιση {d}", "First sound: video {v} · dub {d}"),
+    "start.silent": ("κανένας", "none"),
+    "start.match": ("Ταίριασμα των ενάρξεων", "Match the starts"),
+    "start.match.tip": ("Βάζει τον πρώτο ήχο της μεταγλώττισης εκεί που αρχίζει ο ήχος του βίντεο",
+                        "Puts the dub's first sound where the video's sound starts"),
+    "start.lock": ("Κλείδωμα της έναρξης", "Lock the start"),
+    "start.lock.tip": ("Όταν αλλάζεις τα fps ή την ταχύτητα, η μετατόπιση διορθώνεται μόνη της\n"
+                       "ώστε η αρχή της μεταγλώττισης να μένει στο ίδιο σημείο του βίντεο.",
+                       "When you change the fps or the speed, the offset is corrected by itself\n"
+                       "so that the dub's start stays at the same point of the video."),
     "off.frame_back": ("−1 καρέ", "−1 frame"),
     "off.frame_fwd": ("+1 καρέ", "+1 frame"),
     "off.reset": ("Μηδενισμός", "Reset"),
@@ -150,8 +160,10 @@ T: dict[str, tuple[str, str]] = {
                  "Needed when sync is right at the start but drifts more and more."),
     "fps.audio": ("Fps μεταγλώττισης:", "Dub fps:"),
     "fps.video": ("Fps βίντεο:", "Video fps:"),
-    "fps.preset_pal": ("Μεταγλώττιση 25 fps", "Dub is 25 fps"),
-    "fps.preset_rev": ("Μεταγλώττιση 23.976 fps", "Dub is 23.976 fps"),
+    "fps.guessed": ("Τα fps της μεταγλώττισης υπολογίστηκαν από τη διάρκειά της σε σχέση με το βίντεο.",
+                    "The dub's fps is estimated from its length compared to the video's."),
+    "fps.unknown": ("Οι διάρκειες δεν δείχνουν τα fps της μεταγλώττισης. Αν ο συγχρονισμός φεύγει, διάλεξέ τα.",
+                    "The lengths don't show the dub's fps. If the sync drifts, choose it yourself."),
     "fps.suggest": ("Η μεταγλώττιση είναι {pct:+.1f}% σε διάρκεια σε σχέση με το βίντεο — "
                     "μάλλον φτιάχτηκε για {a} fps ενώ το βίντεο είναι {v} fps.",
                     "The dub is {pct:+.1f}% in length compared to the video — "

@@ -130,6 +130,10 @@ class Switch(QCheckBox):
         self._pos = Transition(self, self.update)
         self.toggled.connect(lambda on: self._pos.go(on))
 
+    def show_state(self) -> None:
+        """Move the knob after a change made with the signals blocked."""
+        self._pos.go(self.isChecked())
+
     def heightForWidth(self, w: int) -> int:  # noqa: N802
         room = QRect(0, 0, max(40, w - self.W - self.GAP), 10000)
         return max(self.H, self.fontMetrics().boundingRect(room, _WRAP, self.text()).height()) + 6

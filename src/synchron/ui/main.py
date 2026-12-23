@@ -14,7 +14,7 @@ def main() -> int:
     from synchron.config import load_config
     from synchron.logging_setup import setup_logging
 
-    app = QApplication(sys.argv)
+    app = QApplication(["Synchron", *sys.argv[1:]])     # macOS shows this name in the menu: About / Quit Synchron
     app.setApplicationName("Synchron")
     app.setOrganizationName("Synchron")
     app.setApplicationDisplayName("Synchron")
