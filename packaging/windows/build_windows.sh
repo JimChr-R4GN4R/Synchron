@@ -54,13 +54,16 @@ mkdir -p "$RT/app"; cp -a "$ROOT/src/synchron" "$RT/app/synchron"; cp "$ROOT/pac
 cp -a "$ROOT/config" "$RT/config"; cp "$ROOT/logo.png" "$ROOT/logo.ico" "$RT/"
 find "$RT/app" -name __pycache__ -prune -exec rm -rf {} +
 
-# 5) Synchron.exe launcher (no console window)
+# 5) Synchron.exe launcher (no console window) + pythonw.exe under Synchron's name, with the same manifest
 cd "$ROOT/packaging/windows"
 V4="$(echo "$VERSION" | awk -F. '{printf "%d,%d,0,0", $1, $2}')"
 sed -E "s/FILEVERSION [0-9,]+/FILEVERSION $V4/; s/PRODUCTVERSION [0-9,]+/PRODUCTVERSION $V4/; s/\"[0-9]+\.[0-9]+\"/\"$VERSION\"/g" \
   launcher.rc > "$WORK/launcher.rc"
 cp "$ROOT/logo.ico" "$WORK/logo.ico"   # the .exe icon
+sed -n '/<assembly /,/<\/assembly>/p' "$P/pythonw.exe" > "$WORK/pythonw.manifest"
 ( cd "$WORK" && x86_64-w64-mingw32-windres launcher.rc -O coff -o launcher.res )
+x86_64-w64-mingw32-gcc -O2 -municode -mwindows -o "$P/Synchron.exe" pythonw.c "$WORK/launcher.res" "$P/python314.dll" -s
+rm "$P/pythonw.exe"
 x86_64-w64-mingw32-gcc -O2 -municode -mwindows -o "$D/Synchron.exe" launcher.c "$WORK/launcher.res" -s
 sed "s/SYNCHRON [0-9.]*/SYNCHRON $VERSION/g" README.txt > "$D/README.txt"
 
