@@ -179,6 +179,11 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("next", [
+        ("Στο Mac το εικονίδιο στο Dock και στην εναλλαγή εφαρμογών έχει πλέον το ίδιο μέγεθος με των άλλων "
+         "εφαρμογών.",
+         "On the Mac the icon in the Dock and the app switcher is now the same size as other apps' icons."),
+    ]),
     ("2.0.1", [
         ("Windows: η γραμμή εργασιών δείχνει το <b>εικονίδιο του Synchron</b> (όχι της Python).",
          "Windows: the taskbar shows <b>Synchron's icon</b> (not Python's)."),
