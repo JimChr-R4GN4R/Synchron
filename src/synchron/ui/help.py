@@ -191,6 +191,8 @@ CHANGELOG = [
          "Export to <b>MKA</b>: only the dub audio, synced, without the video."),
         ("Ένα <b>κλικ στη μπάρα χρόνου</b> του βίντεο πηγαίνει εκεί (πριν έπρεπε να τη σύρεις).",
          "A <b>click on the video's time bar</b> goes there (before, you had to drag it)."),
+        ("Μετάβαση σε προχωρημένο σημείο μιας ταινίας πριν φορτώσει η κυματομορφή: δεν βγάζει πια σφάλματα σχεδίασης.",
+         "Jumping far into a film before its waveform has loaded no longer causes drawing errors."),
     ]),
     ("2.0.1", [
         ("Windows: η γραμμή εργασιών δείχνει το <b>εικονίδιο του Synchron</b> (όχι της Python).",

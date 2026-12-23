@@ -154,6 +154,12 @@ class WaveformCanvas(QWidget):
     def _sec_to_x(self, sec: float) -> float:
         return (sec - self._view_start) / self.visible_len() * self.width()
 
+    def _visible_x(self, sec: float) -> int | None:
+        """The pixel of ``sec``, or None outside the view. Without a waveform the timeline is ~0 s long, so a
+        time far into the video would be a pixel too big for Qt: drawing it fails and stops the painting."""
+        x = self._sec_to_x(sec)
+        return int(x) if 0 <= x <= self.width() else None
+
     def _x_to_sec(self, x: float) -> float:
         return self._view_start + (x / self.width()) * self.visible_len() if self.width() else 0.0
 
@@ -189,22 +195,26 @@ class WaveformCanvas(QWidget):
         p.drawText(6, int(lane_h) + 14, dub_label)
 
         # offset marker
-        ox = int(self._sec_to_x(self._offset_ms / 1000.0))
+        ox = self._visible_x(self._offset_ms / 1000.0)
         p.setPen(QPen(QColor(250, 120, 90), 2))
-        p.drawLine(ox, int(lane_h), ox, h)
-        p.drawText(min(max(ox + 4, 0), w - 60), int(lane_h) + 28, f"{self._offset_ms:+.0f} ms")
+        if ox is not None:
+            p.drawLine(ox, int(lane_h), ox, h)
+        label_x = ox + 4 if ox is not None else 0 if self._offset_ms / 1000.0 < self._view_start else w
+        p.drawText(min(label_x, w - 60), int(lane_h) + 28, f"{self._offset_ms:+.0f} ms")
 
         # cut flags
         top, bottom = int(lane_h) + 20, int(lane_h + lane_h * 0.45)
         for i, sec in enumerate(self._cut_flags):
+            x = self._visible_x(sec)
+            if x is None:
+                continue
             on = i == self._active_cut
             p.setPen(QPen(QColor(80, 220, 110) if on else QColor(230, 70, 70), 4 if on else 2))
-            x = int(self._sec_to_x(sec))
             p.drawLine(x, top, x, bottom)
 
         # playhead
-        if self._playhead > 0:
-            px = int(self._sec_to_x(self._playhead))
+        px = self._visible_x(self._playhead)
+        if self._playhead > 0 and px is not None:
             p.setPen(QPen(QColor(240, 240, 240), 1))
             p.drawLine(px, 0, px, h)
 
