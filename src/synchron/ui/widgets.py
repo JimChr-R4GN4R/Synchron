@@ -345,7 +345,7 @@ class FileCard(QFrame):
         self.title.setFont(tf)
         self.name = QLabel()
         self.name.setWordWrap(True)
-        self.name.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.name.setMinimumWidth(1)        # a long name must not widen the whole panel
         self.detail = hint()
         self.button = Button()
         self.button.clicked.connect(self.chooseRequested)
@@ -362,6 +362,10 @@ class FileCard(QFrame):
 
     def refresh_icon(self) -> None:
         set_label_icon(self.icon, *self._look, 20)
+
+    def set_name(self, name: str) -> None:
+        """Show a file name that can also continue on the next line after a dot or an underscore."""
+        self.name.setText(name.replace(".", ".\u200b").replace("_", "_\u200b"))
 
 
 # ---------------------------------------------------------------------- the rest

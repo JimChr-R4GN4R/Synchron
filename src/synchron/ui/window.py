@@ -380,7 +380,7 @@ class MainWindow(QMainWindow):
         btn_row.setContentsMargins(6, 2, 14, 0)
         btn_row.addWidget(self.export_btn)
         rv.addLayout(btn_row)
-        right.setMinimumWidth(380)
+        right.setMinimumWidth(400)
 
         self.main_split = QSplitter(Qt.Orientation.Horizontal)
         self.main_split.addWidget(self.pages)
@@ -1666,7 +1666,7 @@ class MainWindow(QMainWindow):
         dc.title.setText(tr("files.dub"))
         v = self.video_info
         if self.profile.video_path and v:
-            vc.name.setText(Path(self.profile.video_path).name)
+            vc.set_name(Path(self.profile.video_path).name)
             parts = [fmt_dur(v.duration)]
             if v.width:
                 parts.append(f"{v.width}×{v.height}")
@@ -1681,7 +1681,7 @@ class MainWindow(QMainWindow):
             vc.button.setText(tr("files.choose"))
         d = self.dub_info
         if self.profile.audio_path and d:
-            dc.name.setText(Path(self.profile.audio_path).name)
+            dc.set_name(Path(self.profile.audio_path).name)
             parts = [fmt_dur(d.duration)]
             det = self.dub_detail
             if det:
