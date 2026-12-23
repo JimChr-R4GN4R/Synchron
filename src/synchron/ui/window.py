@@ -599,6 +599,8 @@ class MainWindow(QMainWindow):
         form.addRow(self.lbl_audio_fps, self.audio_fps)
         form.addRow(self.lbl_video_fps, self.video_fps)
         s.add(form)
+        self.fps_note = hint()          # where the dub's fps comes from
+        s.add(self.fps_note)
 
         st = self._section("stretch", "sec.stretch", expanded=False, nested=True)
         self.str_enable = self._t(Switch(), "str.enable")
@@ -990,30 +992,36 @@ class MainWindow(QMainWindow):
         return ext.describe_audio(info) or tr("files.dub")
 
     # ------------------------------------------------------------------ fps suggestion
+    def _real_video_fps(self) -> float:
+        """What the user says while the correction is on, else what the file says."""
+        if self.fps_enable.isChecked() or not self.video_info:
+            return fps_value(self.video_fps.currentText())
+        return self.video_info.fps or 25.0
+
+    def _guess_dub_fps(self) -> str | None:
+        """The dub's fps by comparing its length with the video's; None if they don't tell."""
+        if not (self.video_info and self.dub_info):
+            return None
+        guess = sync_engine.guess_dub_fps(self._real_video_fps(), self.video_info.duration, self.dub_info.duration, FPS_VALUES)
+        return fps_name(guess) if guess else None
+
+    def _fill_dub_fps(self) -> None:
+        """A new video or dub: start from the estimated fps, unless the correction is on (the user's choice)."""
+        if self.video_info and not self.fps_enable.isChecked():
+            self.audio_fps.setCurrentText(self._guess_dub_fps() or fps_name(self.video_info.fps))
+
     def _update_suggestion(self) -> None:
+        guess, video = self._guess_dub_fps(), fps_name(self._real_video_fps())
+        chosen = self.audio_fps.currentText()
         self._suggestion = None
-        if self.video_info and self.dub_info and self.video_info.duration > 60 and self.dub_info.duration > 60:
+        if guess and guess != video and not (self.fps_enable.isChecked() and chosen == guess):
+            self._suggestion = (guess, video)
+        self.suggest_box.setVisible(self._suggestion is not None)
+        if self._suggestion:
             r = self.dub_info.duration / self.video_info.duration
-            v = fps_value(self.video_fps.currentText()) if self.fps_enable.isChecked() \
-                else (self.video_info.fps or 25.0)
-            best = None
-            for name in FPS_NAMES:
-                a = fps_value(name)
-                expect = v / a
-                if abs(expect - 1) > 0.01 and abs(r - expect) < 0.004:
-                    if best is None or abs(r - expect) < best[1]:
-                        best = (name, abs(r - expect))
-            if best:
-                a_name = best[0]
-                already = (self.fps_enable.isChecked() and self.audio_fps.currentText() == a_name)
-                if not already:
-                    self._suggestion = (a_name, fps_name(v))
-        box_visible = self._suggestion is not None
-        self.suggest_box.setVisible(box_visible)
-        if box_visible:
-            r = self.dub_info.duration / self.video_info.duration
-            self.suggest_lbl.setText("💡 " + tr("fps.suggest", pct=(r - 1) * 100, a=self._suggestion[0],
-                                                 v=self._suggestion[1]))
+            self.suggest_lbl.setText("💡 " + tr("fps.suggest", pct=(r - 1) * 100, a=guess, v=video))
+        self.fps_note.setVisible(bool(self.video_info and self.dub_info) and guess in (None, chosen))
+        self.fps_note.setText(tr("fps.guessed" if guess else "fps.unknown"))
 
     def _apply_suggestion(self) -> None:
         if self._suggestion:
@@ -1524,8 +1532,7 @@ class MainWindow(QMainWindow):
         self.video_info = info
         self.profile.video_path = path
         self.video_fps.setCurrentText(fps_name(info.fps))
-        if not self.fps_enable.isChecked():
-            self.audio_fps.setCurrentText(fps_name(info.fps))
+        self._fill_dub_fps()
         if info.has_audio:
             self._load_waveform(path, video=True)
         else:
@@ -1549,6 +1556,7 @@ class MainWindow(QMainWindow):
             self._rebuild_cut_rows()
         self._preview_audio = None
         self.dub_info = info
+        self._fill_dub_fps()
         self.dub_detail = ext.probe_audio(path, self._ffprobe)
         self.profile.audio_path = path
         self._preview_tempo = 1.0
@@ -1796,7 +1804,8 @@ class MainWindow(QMainWindow):
                 self.set_dub(apath, mark=False)
             # set_video may have reset fps fields from the file; restore the saved ones
             self.video_fps.setCurrentText(fps_name(prof.sync.video_fps))
-            self.audio_fps.setCurrentText(fps_name(prof.sync.audio_fps))
+            if prof.sync.enable_fps_conversion or prof.sync.audio_fps != prof.sync.video_fps:   # else: never chosen
+                self.audio_fps.setCurrentText(fps_name(prof.sync.audio_fps))
             self.fps_enable.setChecked(prof.sync.enable_fps_conversion)
         finally:
             self._loading = False

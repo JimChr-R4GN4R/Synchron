@@ -150,6 +150,10 @@ T: dict[str, tuple[str, str]] = {
                  "Needed when sync is right at the start but drifts more and more."),
     "fps.audio": ("Fps μεταγλώττισης:", "Dub fps:"),
     "fps.video": ("Fps βίντεο:", "Video fps:"),
+    "fps.guessed": ("Τα fps της μεταγλώττισης υπολογίστηκαν από τη διάρκειά της σε σχέση με το βίντεο.",
+                    "The dub's fps is estimated from its length compared to the video's."),
+    "fps.unknown": ("Οι διάρκειες δεν δείχνουν τα fps της μεταγλώττισης. Αν ο συγχρονισμός φεύγει, διάλεξέ τα.",
+                    "The lengths don't show the dub's fps. If the sync drifts, choose it yourself."),
     "fps.suggest": ("Η μεταγλώττιση είναι {pct:+.1f}% σε διάρκεια σε σχέση με το βίντεο — "
                     "μάλλον φτιάχτηκε για {a} fps ενώ το βίντεο είναι {v} fps.",
                     "The dub is {pct:+.1f}% in length compared to the video — "

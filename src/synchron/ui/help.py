@@ -190,6 +190,10 @@ CHANGELOG = [
          "κουμπιά 25 / 23.976 αφαιρέθηκαν: διάλεξε την τιμή από τη λίστα.",
          "Clearer names in <b>Speed / fps</b>: “Dub fps” and “Video fps”. The two 25 / 23.976 buttons are gone: "
          "pick the value from the list."),
+        ("Τα <b>fps της μεταγλώττισης</b> υπολογίζονται αρχικά από τη διάρκειά της σε σχέση με το βίντεο "
+         "(πριν έδειχνε πάντα τα fps του βίντεο).",
+         "The <b>dub's fps</b> is first estimated from its length compared to the video's "
+         "(before, it always showed the video's fps)."),
         ("<b>Σκούρα / φωτεινή εμφάνιση</b>: ακολουθεί το σύστημα ή αλλάζει με το κουμπί δίπλα στη γλώσσα "
          "(και από Προβολή → Εμφάνιση).",
          "<b>Dark / light theme</b>: follows the system, or switch it with the button next to the language "

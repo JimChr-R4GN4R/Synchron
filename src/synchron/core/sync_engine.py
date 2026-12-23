@@ -35,6 +35,20 @@ def fps_tempo(audio_fps: float, video_fps: float) -> float:
     return video_fps / audio_fps
 
 
+def guess_dub_fps(video_fps: float, video_sec: float, dub_sec: float, rates: tuple[float, ...]) -> float | None:
+    """The fps the dub was made for, from the two lengths: a 25 fps dub of a 23.976 fps film is 4% shorter.
+
+    ``video_fps`` when the lengths are the same; None when they fit no rate or are too short to tell.
+    Rates less than 1% apart (23.976 and 24) can't be told apart: the video's own is taken.
+    """
+    if video_fps <= 0 or min(video_sec, dub_sec) <= 60:
+        return None
+    ratio = dub_sec / video_sec
+    others = [r for r in rates if abs(video_fps / r - 1) > 0.01]
+    best = min([video_fps, *others], key=lambda r: abs(ratio - video_fps / r))
+    return best if abs(ratio - video_fps / best) < 0.004 else None
+
+
 def build_plan(s: SyncSettings) -> AudioPlan:
     """Resolve user settings into an executable :class:`AudioPlan`."""
     tempo = 1.0
