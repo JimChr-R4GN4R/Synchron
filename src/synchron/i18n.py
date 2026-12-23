@@ -148,8 +148,8 @@ T: dict[str, tuple[str, str]] = {
     "fps.enable": ("Διόρθωση διαφοράς fps", "Correct an fps difference"),
     "fps.hint": ("Χρειάζεται όταν ο συγχρονισμός είναι σωστός στην αρχή αλλά «φεύγει» σιγά σιγά.",
                  "Needed when sync is right at the start but drifts more and more."),
-    "fps.audio": ("Η μεταγλώττιση φτιάχτηκε για", "Dub was made for"),
-    "fps.video": ("Το βίντεο είναι", "Video is"),
+    "fps.audio": ("Fps μεταγλώττισης:", "Dub fps:"),
+    "fps.video": ("Fps βίντεο:", "Video fps:"),
     "fps.preset_pal": ("25 → 23.976", "25 → 23.976"),
     "fps.preset_rev": ("23.976 → 25", "23.976 → 25"),
     "fps.suggest": ("Η μεταγλώττιση είναι {pct:+.1f}% σε διάρκεια σε σχέση με το βίντεο — "
