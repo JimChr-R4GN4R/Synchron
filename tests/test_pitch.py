@@ -31,7 +31,7 @@ def test_audio_filter_without_pitch_resamples():
 
 
 def test_export_command_uses_the_dub_sample_rate(monkeypatch):
-    monkeypatch.setattr(C, "probe_audio", lambda path, ffprobe: {"rate": 48000})
+    monkeypatch.setattr(C, "probe_audio", lambda path, ffprobe, track=0: {"rate": 48000})
     ex = Exporter(FFTools("ffmpeg", "ffprobe"), stretch_backend="ffmpeg")
     prof = SyncProfile(video_path="v.mp4", audio_path="d.ac3",
                        sync=SyncSettings(preserve_pitch=False, **PAL), export=ExportSettings(container="mkv"))

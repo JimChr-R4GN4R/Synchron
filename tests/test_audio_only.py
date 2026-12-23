@@ -19,7 +19,7 @@ AC3 = {"codec": "ac3", "profile": "", "bitrate": 192000, "channels": 2, "layout"
 
 @pytest.mark.parametrize("offset,mode", [(0, "copy"), (300, "encode")])
 def test_an_offset_is_put_into_the_audio(monkeypatch, offset, mode):
-    monkeypatch.setattr(C, "probe_audio", lambda path, ffprobe: AC3)
+    monkeypatch.setattr(C, "probe_audio", lambda path, ffprobe, track=0: AC3)
     plan = sync_engine.build_plan(SyncSettings(offset_ms=offset))
     d = C.audio_decision("d.ac3", ExportSettings(container="mka", audio_codec="auto"), plan, False, "ffprobe")
     assert d.mode == mode and d.why == "offset"
