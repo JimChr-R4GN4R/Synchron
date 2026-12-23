@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout,
-                               QHeaderView, QLineEdit, QMessageBox, QProgressBar, QRadioButton,
+                               QHeaderView, QLabel, QLineEdit, QMessageBox, QProgressBar, QRadioButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from synchron.core import codecs, convert
@@ -70,28 +70,28 @@ def _free_name(path: str) -> str:
 class ConvertDialog(QDialog):
     def __init__(self, parent, tools, langs: tuple[str, ...], media_ext: str) -> None:
         super().__init__(parent)
-        self.setWindowTitle(tr("conv.title"))
+        self._tr: list[tuple] = []
+        self._t(self, "conv.title", "setWindowTitle")
         self.resize(900, 560)
         self._tools, self._ext = tools, media_ext
         self._media: list[convert.Media] = []
         self._worker: ConvertWorker | None = None
 
         self.files = QTreeWidget()
-        self.files.setHeaderLabels([tr("conv.col.file"), tr("conv.col.audio"), tr("conv.col.plan"),
-                                    tr("conv.col.status")])
+        self.files.setColumnCount(4)
         self.files.setRootIsDecorated(False)
         self.files.setSelectionMode(QTreeWidget.SelectionMode.ExtendedSelection)
         for col, mode in enumerate((QHeaderView.ResizeMode.ResizeToContents, QHeaderView.ResizeMode.ResizeToContents,
                                     QHeaderView.ResizeMode.Stretch, QHeaderView.ResizeMode.ResizeToContents)):
             self.files.header().setSectionResizeMode(col, mode)
         self.setAcceptDrops(True)
-        add, add_dir, self.remove = (Button(tr(k)) for k in ("conv.add", "conv.add_dir", "conv.remove"))
+        add, add_dir, self.remove = (self._t(Button(), k) for k in ("conv.add", "conv.add_dir", "conv.remove"))
         add.clicked.connect(self._add_files)
         add_dir.clicked.connect(self._add_folder)
         self.remove.clicked.connect(self._remove)
 
-        self.with_picture = QRadioButton(tr("conv.with_picture"))
-        self.audio_only = QRadioButton(tr("conv.audio_only"))
+        self.with_picture = self._t(QRadioButton(), "conv.with_picture")
+        self.audio_only = self._t(QRadioButton(), "conv.audio_only")
         self.with_picture.setChecked(True)
         self.codec = QComboBox()
         for c in codecs.CODECS:
@@ -99,15 +99,14 @@ class ConvertDialog(QDialog):
                 self.codec.addItem(c.label, c.key)
         self.codec.setCurrentIndex(self.codec.findData("ac3"))
         self.bitrate = QLineEdit()
-        self.bitrate.setPlaceholderText(tr("conv.bitrate.auto"))
+        self._t(self.bitrate, "conv.bitrate.auto", "setPlaceholderText")
         self.language = QComboBox()
-        self.language.addItem(tr("conv.lang.all"), "")
-        for code in langs:
-            self.language.addItem(tr("dublang." + code), code)
+        for code in ("", *langs):
+            self.language.addItem("", code)
         self.channels = QComboBox()
         self._fill_channels()
-        self.keep = Switch(tr("conv.keep"))
-        self.out_dir = Button(tr("conv.out.next_to"))
+        self.keep = self._t(Switch(), "conv.keep")
+        self.out_dir = Button()
         self.out_dir.clicked.connect(self._choose_folder)
         self._folder = ""
         for w in (self.with_picture, self.audio_only, self.keep):
@@ -123,25 +122,25 @@ class ConvertDialog(QDialog):
         mode.addWidget(self.with_picture)
         mode.addWidget(self.audio_only)
         mode.addStretch()
-        form.addRow(tr("conv.output"), mode)
-        form.addRow(tr("exp.codec"), self.codec)
-        form.addRow(tr("conv.lang"), self.language)
-        form.addRow("", hint(tr("conv.lang.hint")))
+        form.addRow(self._t(QLabel(), "conv.output"), mode)
+        form.addRow(self._t(QLabel(), "exp.codec"), self.codec)
+        form.addRow(self._t(QLabel(), "conv.lang"), self.language)
+        form.addRow("", self._t(hint(), "conv.lang.hint"))
         form.addRow("", self.keep)
-        form.addRow(tr("conv.out"), self.out_dir)
-        adv = Section("convert_advanced", tr("sec.advanced"), expanded=False, nested=True)
+        form.addRow(self._t(QLabel(), "conv.out"), self.out_dir)
+        adv = self._t(Section("convert_advanced", expanded=False, nested=True), "sec.advanced", "set_title")
         adv_form = QFormLayout()
         adv_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-        adv_form.addRow(tr("exp.bitrate"), self.bitrate)
-        adv_form.addRow(tr("conv.ch"), self.channels)
-        adv_form.addRow("", hint(tr("conv.ch.hint")))
+        adv_form.addRow(self._t(QLabel(), "exp.bitrate"), self.bitrate)
+        adv_form.addRow(self._t(QLabel(), "conv.ch"), self.channels)
+        adv_form.addRow("", self._t(hint(), "conv.ch.hint"))
         adv.add(adv_form)
 
         self.total = QProgressBar()
-        self.start = Button(tr("conv.start"))
+        self.start = self._t(Button(), "conv.start")
         self.start.setDefault(True)
         self.start.clicked.connect(self._start)
-        self.cancel = Button(tr("cut.cancel"))
+        self.cancel = self._t(Button(), "cut.cancel")
         self.cancel.clicked.connect(self._cancel)
         self.cancel.setEnabled(False)
 
@@ -159,6 +158,21 @@ class ConvertDialog(QDialog):
         lay.addLayout(form)
         lay.addWidget(adv)
         lay.addLayout(bottom)
+        self.retranslate()
+
+    def _t(self, obj, key: str, method: str = "setText"):
+        self._tr.append((obj, key, method))
+        return obj
+
+    def retranslate(self) -> None:
+        """Every text in the current language (the window stays open while Synchron is used)."""
+        for obj, key, method in self._tr:
+            getattr(obj, method)(tr(key))
+        self.files.setHeaderLabels([tr("conv.col." + k) for k in ("file", "audio", "plan", "status")])
+        for i in range(self.language.count()):
+            code = self.language.itemData(i)
+            self.language.setItemText(i, tr("dublang." + code) if code else tr("conv.lang.all"))
+        self.out_dir.setText(self._folder or tr("conv.out.next_to"))
         self._refresh()
 
     # -- files -----------------------------------------------------------------------------------
@@ -273,11 +287,14 @@ class ConvertDialog(QDialog):
         self._failed += bool(error)
         self.total.setValue(self._done)
 
-    def _all_done(self) -> None:
+    def _idle(self) -> None:
         self._worker = None
         self.remove.setEnabled(True)
         self.cancel.setEnabled(False)
         self._refresh()
+
+    def _all_done(self) -> None:
+        self._idle()
         QMessageBox.information(self, tr("conv.title"),
                                 tr("conv.summary", ok=self._done - self._failed, failed=self._failed))
 
@@ -285,11 +302,27 @@ class ConvertDialog(QDialog):
         if self._worker:
             self._worker.stop()
 
-    def reject(self) -> None:
-        """Esc, the window's X, or Synchron closing: stop the conversion."""
-        if self._worker:
+    def _ask_stop(self) -> bool:
+        box = QMessageBox(QMessageBox.Icon.Warning, tr("conv.ask_stop.title"), tr("conv.ask_stop.title"), parent=self)
+        box.setInformativeText(tr("conv.ask_stop.text"))
+        stop = box.addButton(tr("ask.quit_export.stop"), QMessageBox.ButtonRole.DestructiveRole)
+        keep = box.addButton(tr("conv.ask_stop.keep"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(keep)
+        box.exec()
+        return box.clickedButton() is stop
+
+    def confirm_stop(self) -> bool:
+        """Closing while converting: ask, and if confirmed stop it. False: it goes on."""
+        if self._worker and not self._ask_stop():
+            return False
+        if self._worker:                                         # it may have ended during the question
             self._worker.finished.disconnect(self._all_done)     # no summary
             self._cancel()
             self._worker.wait()
-            self._worker = None
-        super().reject()
+            self._idle()
+        return True
+
+    def reject(self) -> None:
+        """Esc or the window's X."""
+        if self.confirm_stop():
+            super().reject()

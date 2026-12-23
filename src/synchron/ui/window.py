@@ -782,6 +782,8 @@ class MainWindow(QMainWindow):
         self._timeline.offset_locked = self.lock_btn.isChecked()
         self._fill_recent_list()
         self._update_title()
+        if self._convert:
+            self._convert.retranslate()
         self._on_change(mark=False)
 
     def _on_language(self, code: str) -> None:
@@ -2156,7 +2158,8 @@ class MainWindow(QMainWindow):
         return True
 
     def closeEvent(self, event) -> None:
-        if not self._confirm_stop_export() or not self._maybe_save():
+        if (not self._confirm_stop_export() or (self._convert and not self._convert.confirm_stop())
+                or not self._maybe_save()):
             event.ignore()
             return
         self._save_session()

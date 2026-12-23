@@ -230,11 +230,14 @@ class Exporter:
 
     def _run_with_progress(self, cmd: list[str], cb: ProgressCb | None,
                            total: float) -> None:
+        self._check_cancelled()
         proc = subprocess.Popen(
             cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8", errors="replace", **_no_window_kwargs(),
         )
         self._proc = proc
+        if self._cancelled:                # cancel() came while ffmpeg was starting and didn't see it
+            proc.kill()
         assert proc.stdout is not None and proc.stderr is not None
         err_lines: list[str] = []
         drain = threading.Thread(target=lambda: err_lines.extend(proc.stderr), daemon=True)

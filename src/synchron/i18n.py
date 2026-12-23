@@ -372,6 +372,10 @@ T: dict[str, tuple[str, str]] = {
     "conv.start": ("Μετατροπή", "Convert"),
     "conv.copy": ("ήδη {c}: αντιγραφή", "already {c}: copied"),
     "conv.no_track": ("κανένα κομμάτι σε αυτή τη γλώσσα: παραλείπεται", "no track in this language: skipped"),
+    "conv.ask_stop.title": ("Η μετατροπή δεν έχει τελειώσει", "The conversion hasn't finished"),
+    "conv.ask_stop.text": ("Αν κλείσεις τώρα, η μετατροπή σταματά και το μισό αρχείο σβήνεται.",
+                           "If you close now the conversion stops and the unfinished file is deleted."),
+    "conv.ask_stop.keep": ("Συνέχεια μετατροπής", "Keep converting"),
     "conv.summary": ("Έγιναν: {ok} · Απέτυχαν: {failed}", "Done: {ok} · Failed: {failed}"),
 }
 
