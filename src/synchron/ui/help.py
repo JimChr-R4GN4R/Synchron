@@ -186,9 +186,10 @@ CHANGELOG = [
          "Μια κλειστή κάρτα δείχνει την τιμή της, και το κουμπί Εξαγωγής δείχνει την πρόοδο.",
          "<b>New look</b>: a cleaner window with cards, new icons, switches and smooth transitions. "
          "A closed card shows its value, and the Export button shows the progress."),
-        ("Πιο καθαρά ονόματα στην <b>Ταχύτητα / fps</b>: «Fps μεταγλώττισης», «Fps βίντεο» και κουμπιά που λένε "
-         "τα fps της μεταγλώττισης.",
-         "Clearer names in <b>Speed / fps</b>: “Dub fps”, “Video fps” and buttons that say the dub's fps."),
+        ("Πιο καθαρά ονόματα στην <b>Ταχύτητα / fps</b>: «Fps μεταγλώττισης» και «Fps βίντεο». Τα δύο "
+         "κουμπιά 25 / 23.976 αφαιρέθηκαν: διάλεξε την τιμή από τη λίστα.",
+         "Clearer names in <b>Speed / fps</b>: “Dub fps” and “Video fps”. The two 25 / 23.976 buttons are gone: "
+         "pick the value from the list."),
         ("<b>Σκούρα / φωτεινή εμφάνιση</b>: ακολουθεί το σύστημα ή αλλάζει με το κουμπί δίπλα στη γλώσσα "
          "(και από Προβολή → Εμφάνιση).",
          "<b>Dark / light theme</b>: follows the system, or switch it with the button next to the language "

@@ -599,14 +599,6 @@ class MainWindow(QMainWindow):
         form.addRow(self.lbl_audio_fps, self.audio_fps)
         form.addRow(self.lbl_video_fps, self.video_fps)
         s.add(form)
-        presets = QHBoxLayout()
-        p1 = self._t(Button(), "fps.preset_pal")
-        p1.clicked.connect(lambda: self._set_fps("25", None, True))
-        p2 = self._t(Button(), "fps.preset_rev")
-        p2.clicked.connect(lambda: self._set_fps("23.976", None, True))
-        presets.addWidget(p1)
-        presets.addWidget(p2)
-        s.add(presets)
 
         st = self._section("stretch", "sec.stretch", expanded=False, nested=True)
         self.str_enable = self._t(Switch(), "str.enable")
@@ -1025,17 +1017,10 @@ class MainWindow(QMainWindow):
 
     def _apply_suggestion(self) -> None:
         if self._suggestion:
-            self._set_fps(self._suggestion[0], self._suggestion[1], True)
-
-    def _set_fps(self, audio: str | None, video: str | None, enable: bool) -> None:
-        if audio:
+            audio, video = self._suggestion         # a change below replaces the suggestion
             self.audio_fps.setCurrentText(audio)
-        if video:
             self.video_fps.setCurrentText(video)
-        elif self.video_info:
-            self.video_fps.setCurrentText(fps_name(self.video_info.fps))
-        self.fps_enable.setChecked(enable)
-        self._on_change()
+            self.fps_enable.setChecked(True)
 
     # ------------------------------------------------------------------ timeline
     def seek_to(self, sec: float) -> None:
