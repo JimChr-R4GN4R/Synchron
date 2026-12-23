@@ -1,4 +1,4 @@
-/* Synchron.exe - starts runtime\python\pythonw.exe runtime\app\launch.py without a console.
+/* Synchron.exe - starts runtime\python\Synchron.exe runtime\app\launch.py without a console.
  * Unicode-safe (paths with Greek letters), passes its own arguments through
  * (e.g. a .synchronproj file opened with / dropped on Synchron.exe). */
 #define WIN32_LEAN_AND_MEAN
@@ -36,7 +36,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nSho
     *slash = 0; /* exe now holds the folder */
 
     wchar_t python[MAX_PATH * 4], script[MAX_PATH * 4], appdir[MAX_PATH * 4], bin[MAX_PATH * 4], pydir[MAX_PATH * 4];
-    _snwprintf(python, MAX_PATH * 4, L"%s\\runtime\\python\\pythonw.exe", exe);
+    _snwprintf(python, MAX_PATH * 4, L"%s\\runtime\\python\\Synchron.exe", exe);
     _snwprintf(script, MAX_PATH * 4, L"%s\\runtime\\app\\launch.py", exe);
     _snwprintf(appdir, MAX_PATH * 4, L"%s\\runtime\\app", exe);
     _snwprintf(bin, MAX_PATH * 4, L"%s\\runtime\\bin", exe);
