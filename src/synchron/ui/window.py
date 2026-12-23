@@ -126,6 +126,7 @@ class MainWindow(QMainWindow):
         self.cuts: list[dict] = []
         self._cut_rows: list = []
         self._dub_hd = None
+        self._wave_loads: dict = {}      # lane -> the worker reading its waveform; older ones are ignored
         self._preview_token = 0
         self._preview_audio = None
         self._preview_tempo = 1.0
@@ -1489,6 +1490,7 @@ class MainWindow(QMainWindow):
         if info.has_audio:
             self._load_waveform(path, video=True)
         else:
+            self._wave_loads.pop("video", None)
             self.waveform.clear_video_waveform()
         self._reload_preview()
         self._update_cards()
@@ -1524,18 +1526,35 @@ class MainWindow(QMainWindow):
         if not self.tools:
             return
         w = HDWorker(self.tools.ffmpeg, path, self.wf_rate)
-        if video:
-            def on_video(hd):
+        lane = "video" if video else "dub"
+
+        def on_done(hd):
+            if self._wave_loads.get(lane) is not w:
+                return                          # another file (or a new project) was chosen meanwhile
+            if video:
                 self.waveform.set_detail("video", hd)
                 self.waveform.set_video_waveform(hd.api_peaks(20000), hd.dur)
-            w.done.connect(on_video)
-        else:
-            def on_dub(hd):
+            else:
                 self._dub_hd = hd
                 self._refresh_dub_wave()
                 self._on_change(mark=False)
-            w.done.connect(on_dub)
-        w.failed.connect(lambda err: self.statusBar().showMessage(str(err)[:200], 8000))
+
+        def on_failed(err):
+            if self._wave_loads.get(lane) is not w:
+                return
+            if video:
+                self.waveform.clear_video_waveform()
+            else:
+                self.waveform.clear_dub_waveform()
+            self.statusBar().showMessage(str(err)[:200], 8000)
+
+        w.done.connect(on_done)
+        w.failed.connect(on_failed)
+        self._wave_loads[lane] = w
+        if not video:
+            self._dub_hd = None                 # a cut changed meanwhile must not bring the old dub back
+            self._wave_token += 1
+        self.waveform.start_loading(lane)
         self.statusBar().showMessage(tr("files.loading"), 3000)
         self._start_worker(w)
 
@@ -1778,6 +1797,7 @@ class MainWindow(QMainWindow):
         self.video_info = self.dub_info = self.dub_detail = None
         self.cuts = []
         self._dub_hd = None
+        self._wave_loads.clear()
         self._preview_audio = None
         self._preview_token += 1        # a preview still being prepared belongs to the old project: ignore it
         if hasattr(self, "black_box"):

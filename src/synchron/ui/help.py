@@ -184,6 +184,8 @@ CHANGELOG = [
     ("next", [
         ("Νέο έργο: η προεπισκόπηση δεν παίζει πια τη μεταγλώττιση του προηγούμενου έργου.",
          "New project: the preview no longer plays the previous project's dub."),
+        ("Η κυματομορφή του βίντεο και της μεταγλώττισης δείχνει <b>«Φόρτωση…»</b> όσο διαβάζεται το αρχείο.",
+         "The video's and the dub's waveform show <b>“Loading…”</b> while the file is being read."),
         ("Στο Mac το εικονίδιο στο Dock και στην εναλλαγή εφαρμογών έχει πλέον το ίδιο μέγεθος με των άλλων "
          "εφαρμογών.",
          "On the Mac the icon in the Dock and the app switcher is now the same size as other apps' icons."),
