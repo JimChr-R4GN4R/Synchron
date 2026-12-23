@@ -33,6 +33,14 @@ def _frac(value: str) -> float:
     return float(value or 0)
 
 
+def _video_fps(stream: dict) -> float:
+    """The rate the frames are timed for. The average is lower when frames are missing (23.884 for a 23.976 film),
+    which would make the dub drift; but the nominal rate can also be a field rate or the file's clock, so it
+    counts only when it is close to the average."""
+    average, nominal = _frac(stream.get("avg_frame_rate") or "0"), _frac(stream.get("r_frame_rate") or "0")
+    return nominal if not average or abs(nominal / average - 1) < 0.02 else average
+
+
 def probe(tools: FFTools, path: str) -> MediaInfo:
     """Return :class:`MediaInfo` for a media file via ffprobe."""
     try:
@@ -47,7 +55,7 @@ def probe(tools: FFTools, path: str) -> MediaInfo:
             info.has_video = True
             info.width = int(st.get("width", 0) or 0)
             info.height = int(st.get("height", 0) or 0)
-            info.fps = _frac(st.get("avg_frame_rate") or st.get("r_frame_rate") or "0") or info.fps
+            info.fps = _video_fps(st) or info.fps
         elif st.get("codec_type") == "audio" and not info.has_audio:
             info.has_audio = True
             info.sample_rate = int(st.get("sample_rate", 0) or 0)

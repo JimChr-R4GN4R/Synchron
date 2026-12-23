@@ -194,6 +194,10 @@ CHANGELOG = [
          "(πριν έδειχνε πάντα τα fps του βίντεο).",
          "The <b>dub's fps</b> is first estimated from its length compared to the video's "
          "(before, it always showed the video's fps)."),
+        ("Σωστά <b>fps βίντεο</b> και όταν λείπουν καρέ από το αρχείο: μια ταινία 23.976 έδειχνε π.χ. 23.884 "
+         "και η μεταγλώττιση έφευγε.",
+         "The right <b>video fps</b> also when the file has missing frames: a 23.976 film could show e.g. 23.884 "
+         "and the dub drifted."),
         ("<b>Σκούρα / φωτεινή εμφάνιση</b>: ακολουθεί το σύστημα ή αλλάζει με το κουμπί δίπλα στη γλώσσα "
          "(και από Προβολή → Εμφάνιση).",
          "<b>Dark / light theme</b>: follows the system, or switch it with the button next to the language "
