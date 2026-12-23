@@ -60,7 +60,7 @@ E-AC3, AC3, TrueHD, DTS, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack, TTA, PCM.<
 <li><b>MP4</b> παίζει παντού· <b>MKV</b> δέχεται οποιονδήποτε ήχο· <b>MKA</b> = μόνο η
 μεταγλώττιση, συγχρονισμένη, χωρίς το βίντεο (με μετατόπιση ο ήχος ξαναγράφεται).</li>
 <li><b>Κράτα και τον αρχικό ήχο</b>: το νέο αρχείο έχει 2 κανάλια ήχου, αλλάζεις από τον player.</li>
-<li><b>Προχωρημένα</b>: bitrate, επανακωδικοποίηση βίντεο (κανονικά το βίντεο αντιγράφεται χωρίς
+<li><b>Προχωρημένα</b>: bitrate (κενό = ίδια ποιότητα με τη μεταγλώττιση), επανακωδικοποίηση βίντεο (κανονικά το βίντεο αντιγράφεται χωρίς
 απώλεια), επιτάχυνση υλικού (VideoToolbox), ποιότητα CRF.</li>
 </ul>
 
@@ -135,7 +135,7 @@ players play it in MP4; red = not possible in MP4, choose MKV.</li>
 <li><b>MP4</b> plays everywhere; <b>MKV</b> takes any audio; <b>MKA</b> = only the synced dub,
 without the video (with an offset the audio is re-encoded).</li>
 <li><b>Keep the original audio</b>: the new file has 2 audio tracks; switch in your player.</li>
-<li><b>Advanced</b>: bitrate, video re-encoding (normally the video is copied losslessly), hardware
+<li><b>Advanced</b>: bitrate (empty = the same quality as the dub), video re-encoding (normally the video is copied losslessly), hardware
 acceleration (VideoToolbox), CRF quality.</li>
 </ul>
 
@@ -215,6 +215,8 @@ CHANGELOG = [
          "New project: the preview no longer plays the previous project's dub."),
         ("Η κυματομορφή του βίντεο και της μεταγλώττισης δείχνει <b>«Φόρτωση…»</b> όσο διαβάζεται το αρχείο.",
          "The video's and the dub's waveform show <b>“Loading…”</b> while the file is being read."),
+        ("Κενό <b>bitrate</b> στην εξαγωγή = ίδια ποιότητα με τη μεταγλώττιση σε κάθε codec (π.χ. AAC 256k → AC3 448k).",
+         "An empty export <b>bitrate</b> = the same quality as the dub in any codec (e.g. AAC 256k → AC3 448k)."),
         ("Στο Mac το εικονίδιο στο Dock και στην εναλλαγή εφαρμογών έχει πλέον το ίδιο μέγεθος με των άλλων "
          "εφαρμογών.",
          "On the Mac the icon in the Dock and the app switcher is now the same size as other apps' icons."),
