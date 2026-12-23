@@ -1773,6 +1773,7 @@ class MainWindow(QMainWindow):
         self.cuts = []
         self._dub_hd = None
         self._preview_audio = None
+        self._preview_token += 1        # a preview still being prepared belongs to the old project: ignore it
         if hasattr(self, "black_box"):
             self.black_box.setVisible(False)
         self._rebuild_cut_rows()
