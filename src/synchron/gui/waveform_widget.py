@@ -11,25 +11,42 @@ Interaction:
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 import numpy as np
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen, QWheelEvent
+from PySide6.QtCore import QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QWheelEvent
 from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QPushButton, QScrollBar, QVBoxLayout, QWidget,
 )
 
 from synchron.gui import hdwave
+from synchron.gui.anim import Transition
 from synchron.i18n import ui_text
 
-_VIDEO_COLOR = QColor(120, 200, 130)   # green-ish reference
-_DUB_COLOR   = QColor(90, 170, 250)    # blue dub
-_BG          = QColor(28, 30, 36)
-_GRID        = QColor(50, 53, 62)
-
+_CORNER = 12         # radius of the rounded corners (only with WaveColors.around)
 _MIN_ZOOM = 1.0
 _MAX_ZOOM = 2000.0
 _ZOOM_STEP = 1.25
 _SCROLL_RES = 10000  # scrollbar integer resolution
+
+
+def _c(*rgb: int):
+    return field(default_factory=lambda: QColor(*rgb))
+
+
+@dataclass(slots=True)
+class WaveColors:
+    """The colours of the canvas; the defaults are those of the classic interface."""
+    bg: QColor = _c(28, 30, 36)
+    grid: QColor = _c(50, 53, 62)
+    tick: QColor = _c(95, 100, 110)
+    video: QColor = _c(120, 200, 130)       # green-ish reference
+    dub: QColor = _c(90, 170, 250)          # blue dub
+    offset: QColor = _c(250, 120, 90)
+    playhead: QColor = _c(240, 240, 240)
+    hover: QColor = _c(220, 220, 80)
+    around: QColor | None = None            # the window's colour: draws the canvas with rounded corners
 
 
 class WaveformCanvas(QWidget):
@@ -66,6 +83,13 @@ class WaveformCanvas(QWidget):
         self._dots_timer = QTimer(self)      # moves the dots of "Loading waveform..."
         self._dots_timer.setInterval(400)
         self._dots_timer.timeout.connect(self._next_dot)
+        self._colors = WaveColors()
+        # a waveform that was loading fades in
+        self._shown = {lane: Transition(self, self.update, ms=260, value=1.0) for lane in ("video", "dub")}
+
+    def set_colors(self, colors: WaveColors) -> None:
+        self._colors = colors
+        self.update()
 
     # -- data setters --------------------------------------------------------
     def set_cut_flags(self, seconds: list[float]) -> None:
@@ -83,10 +107,12 @@ class WaveformCanvas(QWidget):
         else:
             self.clear_dub_waveform()
         self._loading.add(lane)
+        self._shown[lane].go(0, animate=False)
         self._dots_timer.start()
 
     def _stop_loading(self, lane: str) -> None:
         self._loading.discard(lane)
+        self._shown[lane].go(1)
         if not self._loading:
             self._dots_timer.stop()
 
@@ -196,20 +222,24 @@ class WaveformCanvas(QWidget):
     # -- painting ------------------------------------------------------------
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         p = QPainter(self)
-        p.fillRect(self.rect(), _BG)
+        c = self._colors
+        p.fillRect(self.rect(), c.bg)
         w, h = self.width(), self.height()
         lane_h = h / 2
         video_mid, dub_mid = lane_h / 2, lane_h + lane_h / 2
 
         self._paint_grid(p, w, h, lane_h)
 
+        p.setOpacity(self._shown["video"].value)
         self._paint_lane(p, self._video_peaks, self._video_dur, w, video_mid,
-                         lane_h, _VIDEO_COLOR, offset_s=0.0, tempo=1.0)
+                         lane_h, c.video, offset_s=0.0, tempo=1.0)
+        p.setOpacity(self._shown["dub"].value)
         self._paint_lane(p, self._dub_peaks, self._dub_dur, w, dub_mid,
-                         lane_h, _DUB_COLOR, offset_s=self._offset_ms / 1000.0,
+                         lane_h, c.dub, offset_s=self._offset_ms / 1000.0,
                          tempo=self._tempo)
+        p.setOpacity(1.0)
 
-        for lane, mid, color in (("video", video_mid, _VIDEO_COLOR), ("dub", dub_mid, _DUB_COLOR)):
+        for lane, mid, color in (("video", video_mid, c.video), ("dub", dub_mid, c.dub)):
             if lane in self._loading:
                 text = ui_text("Loading waveform")
                 fm = p.fontMetrics()
@@ -218,25 +248,25 @@ class WaveformCanvas(QWidget):
                            text + "." * self._dots)
 
         # labels
-        p.setPen(QColor(150, 200, 160))
         has_audio = self._video_dur or "video" in self._loading
-        p.drawText(6, 14, ui_text("VIDEO (reference)") if has_audio else ui_text("VIDEO (no audio)"))
-        p.setPen(QColor(140, 180, 240))
+        self._label(p, 8, 16, ui_text("VIDEO (reference)") if has_audio else ui_text("VIDEO (no audio)"), c.video)
         dub_label = ui_text("DUB")
         if abs(self._tempo - 1.0) > 1e-6:
             # End drift: how far fps/stretch moves the dub's tail vs un-conformed.
             drift = self._dub_dur * (1.0 / self._tempo - 1.0) if self._dub_dur else 0.0
             dub_label = (f"{ui_text('DUB')}   ({ui_text('tempo')} {self._tempo:.4f}×   "
                          f"{ui_text('end drift')} {drift:+.2f}s)")
-        p.drawText(6, int(lane_h) + 14, dub_label)
 
         # offset marker
         ox = self._visible_x(self._offset_ms / 1000.0)
-        p.setPen(QPen(QColor(250, 120, 90), 2))
+        p.setPen(QPen(c.offset, 2))
         if ox is not None:
-            p.drawLine(ox, int(lane_h), ox, h)
+            p.drawLine(ox, int(lane_h) + 21, ox, h)      # below the lane's name
         label_x = ox + 4 if ox is not None else 0 if self._offset_ms / 1000.0 < self._view_start else w
-        p.drawText(min(label_x, w - 60), int(lane_h) + 28, f"{self._offset_ms:+.0f} ms")
+        self._label(p, 8, int(lane_h) + 16, dub_label, c.dub)
+        text = f"{self._offset_ms:+.0f} ms"
+        self._label(p, max(8, min(label_x, w - 8 - p.fontMetrics().horizontalAdvance(text))), int(lane_h) + 34,
+                    text, c.offset)
 
         # cut flags
         top, bottom = int(lane_h) + 20, int(lane_h + lane_h * 0.45)
@@ -251,25 +281,42 @@ class WaveformCanvas(QWidget):
         # playhead
         px = self._visible_x(self._playhead)
         if self._playhead > 0 and px is not None:
-            p.setPen(QPen(QColor(240, 240, 240), 1))
+            p.setPen(QPen(c.playhead, 1))
             p.drawLine(px, 0, px, h)
 
         # hover crosshair — full-height dashed line + time label
         if self._hover_x is not None:
             cx = int(self._hover_x)
-            pen = QPen(QColor(220, 220, 80), 1, Qt.PenStyle.DashLine)
+            pen = QPen(c.hover, 1, Qt.PenStyle.DashLine)
             p.setPen(pen)
             p.drawLine(cx, 0, cx, h)
             t = self._x_to_sec(self._hover_x)
             step = _nice_step(self.visible_len() / 10.0)
             label = _fmt_time(t, step)
-            p.setPen(QColor(220, 220, 80))
-            lx = cx + 4 if cx + 60 < w else cx - 52
-            p.drawText(lx, 12, label)
+            self._label(p, cx + 6 if cx + 60 < w else cx - 52, 16, label, c.hover)
+        if c.around is not None:
+            self._round_corners(p)
         p.end()
 
+    def _label(self, p: QPainter, x: int, y: int, text: str, color: QColor) -> None:
+        """Text on a patch of background, so that it can be read over the waveform."""
+        patch = p.fontMetrics().boundingRect(text).translated(x, y).adjusted(-3, -1, 3, 1)
+        p.fillRect(patch, self._colors.bg)
+        p.setPen(color)
+        p.drawText(x, y, text)
+
+    def _round_corners(self, p: QPainter) -> None:
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        frame, corners = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), QPainterPath()
+        corners.addRect(QRectF(self.rect()))
+        corners.addRoundedRect(frame, _CORNER, _CORNER)      # odd-even: only what is outside the frame
+        p.fillPath(corners, self._colors.around)
+        p.setPen(QPen(self._colors.grid, 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(frame, _CORNER, _CORNER)
+
     def _paint_grid(self, p: QPainter, w: int, h: int, lane_h: float) -> None:
-        p.setPen(QPen(_GRID, 1))
+        p.setPen(QPen(self._colors.grid, 1))
         p.drawLine(0, int(lane_h), w, int(lane_h))   # lane divider
         vis = self.visible_len()
         if vis <= 0:
@@ -277,13 +324,13 @@ class WaveformCanvas(QWidget):
         step = _nice_step(vis / 10.0)
         first = (int(self._view_start / step) + 1) * step
         t = first
-        p.setPen(QPen(_GRID, 1))
+        p.setPen(QPen(self._colors.grid, 1))
         while t < self._view_start + vis:
             gx = int(self._sec_to_x(t))
             p.drawLine(gx, 0, gx, h)
-            p.setPen(QColor(95, 100, 110))
+            p.setPen(self._colors.tick)
             p.drawText(gx + 2, h - 4, _fmt_time(t, step))
-            p.setPen(QPen(_GRID, 1))
+            p.setPen(QPen(self._colors.grid, 1))
             t += step
 
     def _paint_lane(self, p: QPainter, peaks: np.ndarray, dur: float, w: int,
@@ -347,16 +394,16 @@ class WaveformWidget(QWidget):
         self.scroll.setRange(0, 0)
 
         # -- mute buttons (one per lane) ------------------------------------
-        self._btn_video_mute = QPushButton("🔇 " + ui_text("Video"))
+        self._mute_icons = None                         # (sound on, muted); None: emoji in the text
+        self._btn_video_mute = QPushButton()
         self._btn_video_mute.setCheckable(True)
         self._btn_video_mute.setChecked(True)           # video muted by default
         self._btn_video_mute.setToolTip(ui_text("Toggle video audio on/off"))
-        self._btn_dub_mute = QPushButton("🔊 " + ui_text("Dub"))
+        self._btn_dub_mute = QPushButton()
         self._btn_dub_mute.setCheckable(True)
         self._btn_dub_mute.setChecked(False)            # dub audible by default
         self._btn_dub_mute.setToolTip(ui_text("Toggle dub audio on/off"))
-        self._update_mute_style(self._btn_video_mute, True)
-        self._update_mute_style(self._btn_dub_mute, False)
+        self._show_mutes()
         self._btn_video_mute.toggled.connect(self._on_video_mute)
         self._btn_dub_mute.toggled.connect(self._on_dub_mute)
 
@@ -367,7 +414,8 @@ class WaveformWidget(QWidget):
         zoom_in  = QPushButton("+")
         zoom_reset = QPushButton(ui_text("Reset"))
         for b in (zoom_out, zoom_in):
-            b.setMaximumWidth(28)
+            b.setFixedWidth(30)
+            b.setObjectName("Nudge")
         zoom_out.clicked.connect(lambda: self.canvas.set_zoom(self.canvas.zoom() / _ZOOM_STEP))
         zoom_in.clicked.connect(lambda: self.canvas.set_zoom(self.canvas.zoom() * _ZOOM_STEP))
         zoom_reset.clicked.connect(self.canvas.reset_zoom)
@@ -394,20 +442,26 @@ class WaveformWidget(QWidget):
         self.scroll.valueChanged.connect(self._on_scroll)
 
     # -- mute helpers --------------------------------------------------------
-    @staticmethod
-    def _update_mute_style(btn: QPushButton, muted: bool) -> None:
-        name = btn.text()[2:]                      # the text after the speaker icon
-        btn.setText(("🔇 " if muted else "🔊 ") + name)
-        btn.setStyleSheet("color: #888;" if muted else "")
+    def _show_mutes(self) -> None:
+        for btn, name in ((self._btn_video_mute, "Video"), (self._btn_dub_mute, "Dub")):
+            muted = btn.isChecked()
+            if self._mute_icons:
+                btn.setIcon(self._mute_icons[muted])
+            btn.setText(("" if self._mute_icons else "🔇 " if muted else "🔊 ") + ui_text(name))
+            btn.setStyleSheet("color: #888;" if muted else "")
+
+    def set_look(self, colors: WaveColors, sound_on, muted) -> None:
+        """The window's colours, and its icons for the two sound buttons."""
+        self.canvas.set_colors(colors)
+        self._mute_icons = (sound_on, muted)
+        self._show_mutes()
 
     def _on_video_mute(self, muted: bool) -> None:
-        self._btn_video_mute.setText(("🔇 " if muted else "🔊 ") + ui_text("Video"))
-        self._btn_video_mute.setStyleSheet("color: #888;" if muted else "")
+        self._show_mutes()
         self.videoMuted.emit(muted)
 
     def _on_dub_mute(self, muted: bool) -> None:
-        self._btn_dub_mute.setText(("🔇 " if muted else "🔊 ") + ui_text("Dub"))
-        self._btn_dub_mute.setStyleSheet("color: #888;" if muted else "")
+        self._show_mutes()
         self.dubMuted.emit(muted)
 
     # -- forwarded API -------------------------------------------------------
