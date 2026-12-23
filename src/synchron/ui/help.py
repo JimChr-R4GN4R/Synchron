@@ -218,6 +218,8 @@ CHANGELOG = [
         ("Στο Mac το εικονίδιο στο Dock και στην εναλλαγή εφαρμογών έχει πλέον το ίδιο μέγεθος με των άλλων "
          "εφαρμογών.",
          "On the Mac the icon in the Dock and the app switcher is now the same size as other apps' icons."),
+        ("Στο Mac το μενού της εφαρμογής γράφει <b>Synchron</b> αντί για «launch.py».",
+         "On the Mac the application menu says <b>Synchron</b> instead of “launch.py”."),
         ("Εξαγωγή σε <b>MKA</b>: μόνο ο ήχος της μεταγλώττισης, συγχρονισμένος, χωρίς το βίντεο.",
          "Export to <b>MKA</b>: only the dub audio, synced, without the video."),
         ("Ένα <b>κλικ στη μπάρα χρόνου</b> του βίντεο πηγαίνει εκεί (πριν έπρεπε να τη σύρεις).",
