@@ -12,7 +12,7 @@ Interaction:
 from __future__ import annotations
 
 import numpy as np
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen, QWheelEvent
 from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QPushButton, QScrollBar, QVBoxLayout, QWidget,
@@ -61,6 +61,11 @@ class WaveformCanvas(QWidget):
         self._hover_x: float | None = None   # crosshair position (px), None when not hovered
         self._cut_flags: list[float] = []    # video time (s) of each cut: a flag in the dub lane
         self._active_cut = -1                # the cut under the mouse in the cut list: its flag is green
+        self._loading: set[str] = set()      # lanes ("video" / "dub") whose waveform is being read
+        self._dots = 0
+        self._dots_timer = QTimer(self)      # moves the dots of "Loading waveform..."
+        self._dots_timer.setInterval(400)
+        self._dots_timer.timeout.connect(self._next_dot)
 
     # -- data setters --------------------------------------------------------
     def set_cut_flags(self, seconds: list[float]) -> None:
@@ -71,23 +76,45 @@ class WaveformCanvas(QWidget):
         self._active_cut = index
         self.update()
 
+    def start_loading(self, lane: str) -> None:
+        """Empty "video" or "dub" and show that its waveform is loading, until it is set or cleared."""
+        if lane == "video":
+            self.clear_video_waveform()
+        else:
+            self.clear_dub_waveform()
+        self._loading.add(lane)
+        self._dots_timer.start()
+
+    def _stop_loading(self, lane: str) -> None:
+        self._loading.discard(lane)
+        if not self._loading:
+            self._dots_timer.stop()
+
+    def _next_dot(self) -> None:
+        self._dots = (self._dots + 1) % 4
+        self.update()
+
     def set_video_waveform(self, peaks: np.ndarray, duration: float) -> None:
+        self._stop_loading("video")
         self._video_peaks, self._video_dur = peaks, max(duration, 0.0)
         self._clamp_view()
         self.update()
 
     def set_dub_waveform(self, peaks: np.ndarray, duration: float) -> None:
+        self._stop_loading("dub")
         self._dub_peaks, self._dub_dur = peaks, max(duration, 0.0)
         self._clamp_view()
         self.update()
 
     def clear_video_waveform(self) -> None:
+        self._stop_loading("video")
         self._video_peaks = np.zeros(0, dtype=np.float32)
         self._video_dur = 0.0
         self._hd.pop("video", None)
         self.update()
 
     def clear_dub_waveform(self) -> None:
+        self._stop_loading("dub")
         self._dub_peaks = np.zeros(0, dtype=np.float32)
         self._dub_dur = 0.0
         self._hd.pop("dub", None)
@@ -182,9 +209,18 @@ class WaveformCanvas(QWidget):
                          lane_h, _DUB_COLOR, offset_s=self._offset_ms / 1000.0,
                          tempo=self._tempo)
 
+        for lane, mid, color in (("video", video_mid, _VIDEO_COLOR), ("dub", dub_mid, _DUB_COLOR)):
+            if lane in self._loading:
+                text = ui_text("Loading waveform")
+                fm = p.fontMetrics()
+                p.setPen(color)                  # the width of all the dots, so the text doesn't move
+                p.drawText((w - fm.horizontalAdvance(text + "...")) // 2, int(mid) + fm.ascent() // 2,
+                           text + "." * self._dots)
+
         # labels
         p.setPen(QColor(150, 200, 160))
-        p.drawText(6, 14, ui_text("VIDEO (reference)") if self._video_dur else ui_text("VIDEO (no audio)"))
+        has_audio = self._video_dur or "video" in self._loading
+        p.drawText(6, 14, ui_text("VIDEO (reference)") if has_audio else ui_text("VIDEO (no audio)"))
         p.setPen(QColor(140, 180, 240))
         dub_label = ui_text("DUB")
         if abs(self._tempo - 1.0) > 1e-6:
@@ -384,6 +420,10 @@ class WaveformWidget(QWidget):
         self._sync_scrollbar()
 
     set_waveform = set_dub_waveform  # backwards-compatible alias
+
+    def start_loading(self, lane: str) -> None:
+        self.canvas.start_loading(lane)
+        self._sync_scrollbar()
 
     def clear_video_waveform(self) -> None:
         self.canvas.clear_video_waveform()

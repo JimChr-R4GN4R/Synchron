@@ -369,6 +369,7 @@ def keys(text: str) -> str:
 UI_EL = {
     "VIDEO (reference)": "ΒΙΝΤΕΟ (αναφορά)",
     "VIDEO (no audio)": "ΒΙΝΤΕΟ (χωρίς ήχο)",
+    "Loading waveform": "Φόρτωση κυματομορφής",
     "DUB": "ΜΕΤΑΓΛΩΤΤΙΣΗ",
     "tempo": "ταχύτητα",
     "end drift": "διόρθωση στο τέλος",

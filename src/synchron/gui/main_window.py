@@ -189,7 +189,8 @@ class MainWindow(QMainWindow):
         sr, n = self._waveform_params()
         self._wf_worker = WaveformWorker(self._tools, path, sr, n)
         self._wf_worker.done.connect(self._on_dub_waveform)
-        self._wf_worker.failed.connect(lambda e: self._error("Dub waveform failed", e))
+        self._wf_worker.failed.connect(self._on_dub_waveform_failed)
+        self.waveform.start_loading("dub")
         self._wf_worker.start()
         self.statusBar().showMessage("Decoding dub waveform…")
 
@@ -198,8 +199,8 @@ class MainWindow(QMainWindow):
         self._wf_video_worker = WaveformWorker(self._tools, path, sr, n)
         self._wf_video_worker.done.connect(self._on_video_waveform)
         # Non-fatal: video may have no audio stream.
-        self._wf_video_worker.failed.connect(
-            lambda e: log.warning("Video waveform unavailable: %s", e))
+        self._wf_video_worker.failed.connect(self._on_video_waveform_failed)
+        self.waveform.start_loading("video")
         self._wf_video_worker.start()
 
     def _on_dub_waveform(self, peaks, duration: float) -> None:
@@ -210,6 +211,14 @@ class MainWindow(QMainWindow):
 
     def _on_video_waveform(self, peaks, duration: float) -> None:
         self.waveform.set_video_waveform(peaks, duration)
+
+    def _on_dub_waveform_failed(self, err: str) -> None:
+        self.waveform.clear_dub_waveform()
+        self._error("Dub waveform failed", err)
+
+    def _on_video_waveform_failed(self, err: str) -> None:
+        self.waveform.clear_video_waveform()
+        log.warning("Video waveform unavailable: %s", err)
 
     # -- profiles ------------------------------------------------------------
     def _collect_profile(self) -> SyncProfile:
