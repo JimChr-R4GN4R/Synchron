@@ -182,6 +182,10 @@ KEYS = [
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
     ("next", [
+        ("<b>Σκούρα / φωτεινή εμφάνιση</b>: ακολουθεί το σύστημα ή αλλάζει με το κουμπί δίπλα στη γλώσσα "
+         "(και από Προβολή → Εμφάνιση).",
+         "<b>Dark / light theme</b>: follows the system, or switch it with the button next to the language "
+         "(also in View → Theme)."),
         ("Νέο έργο: η προεπισκόπηση δεν παίζει πια τη μεταγλώττιση του προηγούμενου έργου.",
          "New project: the preview no longer plays the previous project's dub."),
         ("Η κυματομορφή του βίντεο και της μεταγλώττισης δείχνει <b>«Φόρτωση…»</b> όσο διαβάζεται το αρχείο.",
@@ -347,7 +351,7 @@ def about_html() -> str:
         return f"""
 <table width='100%' cellspacing='0' cellpadding='0'><tr><td>
 <p style='font-size:22pt; font-weight:bold; margin:0'>Synchron</p>
-<p style='font-size:13pt; color:#666; margin:2px 0 0 0'>Συγχρονισμός μεταγλώττισης με βίντεο</p>
+<p style='font-size:13pt; color:#888; margin:2px 0 0 0'>Συγχρονισμός μεταγλώττισης με βίντεο</p>
 <p style='color:#888; margin:6px 0 0 0'>Έκδοση {VERSION} · {system}</p>
 </td></tr></table>
 
@@ -377,7 +381,7 @@ def about_html() -> str:
     return f"""
 <table width='100%' cellspacing='0' cellpadding='0'><tr><td>
 <p style='font-size:22pt; font-weight:bold; margin:0'>Synchron</p>
-<p style='font-size:13pt; color:#666; margin:2px 0 0 0'>Dub-to-video synchronization</p>
+<p style='font-size:13pt; color:#888; margin:2px 0 0 0'>Dub-to-video synchronization</p>
 <p style='color:#888; margin:6px 0 0 0'>Version {VERSION} · {system}</p>
 </td></tr></table>
 
