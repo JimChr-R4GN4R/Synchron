@@ -36,6 +36,9 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest, macos-latest]   # macos-latest = Apple Silicon, like the Mac package
         python: ["3.12", "3.14"]                            # the minimum (pyproject) and the newest
+        exclude:                                            # GitHub has few Mac machines: one job there is enough
+          - os: macos-latest                                # (release.yml starts the Mac package, which has 3.14)
+            python: "3.14"
     env:
       QT_QPA_PLATFORM: offscreen      # Qt widgets without a display
       PYTHONUTF8: "1"
