@@ -55,7 +55,8 @@ E-AC3, AC3, TrueHD, DTS, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack, TTA, PCM.<
 Με αρνητική μετατόπιση η ακρίβεια είναι ένα «κομμάτι» ήχου (20–30 ms, κάτω από ένα καρέ).</li>
 <li>Η γκρι γραμμή κάτω από τις επιλογές λέει πάντα τι ακριβώς θα γίνει. Πορτοκαλί προειδοποίηση =
 λίγα προγράμματα το παίζουν σε MP4· κόκκινη = δεν γίνεται σε MP4, διάλεξε MKV.</li>
-<li><b>MP4</b> παίζει παντού· <b>MKV</b> δέχεται οποιονδήποτε ήχο.</li>
+<li><b>MP4</b> παίζει παντού· <b>MKV</b> δέχεται οποιονδήποτε ήχο· <b>MKA</b> = μόνο η
+μεταγλώττιση, συγχρονισμένη, χωρίς το βίντεο (με μετατόπιση ο ήχος ξαναγράφεται).</li>
 <li><b>Κράτα και τον αρχικό ήχο</b>: το νέο αρχείο έχει 2 κανάλια ήχου, αλλάζεις από τον player.</li>
 <li><b>Προχωρημένα</b>: bitrate, επανακωδικοποίηση βίντεο (κανονικά το βίντεο αντιγράφεται χωρίς
 απώλεια), επιτάχυνση υλικού (VideoToolbox), ποιότητα CRF.</li>
@@ -128,7 +129,8 @@ ms change the audio is not re-encoded — like a delay in MKVToolNix. With a neg
 precision is one audio frame (20–30 ms, below one video frame).</li>
 <li>The grey line under the options always says exactly what will happen. Orange warning = few
 players play it in MP4; red = not possible in MP4, choose MKV.</li>
-<li><b>MP4</b> plays everywhere; <b>MKV</b> takes any audio.</li>
+<li><b>MP4</b> plays everywhere; <b>MKV</b> takes any audio; <b>MKA</b> = only the synced dub,
+without the video (with an offset the audio is re-encoded).</li>
 <li><b>Keep the original audio</b>: the new file has 2 audio tracks; switch in your player.</li>
 <li><b>Advanced</b>: bitrate, video re-encoding (normally the video is copied losslessly), hardware
 acceleration (VideoToolbox), CRF quality.</li>
@@ -185,6 +187,8 @@ CHANGELOG = [
         ("Στο Mac το εικονίδιο στο Dock και στην εναλλαγή εφαρμογών έχει πλέον το ίδιο μέγεθος με των άλλων "
          "εφαρμογών.",
          "On the Mac the icon in the Dock and the app switcher is now the same size as other apps' icons."),
+        ("Εξαγωγή σε <b>MKA</b>: μόνο ο ήχος της μεταγλώττισης, συγχρονισμένος, χωρίς το βίντεο.",
+         "Export to <b>MKA</b>: only the dub audio, synced, without the video."),
     ]),
     ("2.0.1", [
         ("Windows: η γραμμή εργασιών δείχνει το <b>εικονίδιο του Synchron</b> (όχι της Python).",

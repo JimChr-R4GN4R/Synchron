@@ -98,6 +98,10 @@ class Exporter:
         audio_input = prepared_audio or profile.audio_path
         apply_tempo = prepared_audio is None  # pre-stretched audio already has tempo baked in
         copy_dub = audio is not None and audio.copy
+        audio_only = codecs.is_audio_only(ex.container)
+        if audio_only:
+            originals, subtitle_args = [], []
+        video = [] if audio_only else ["-map", "0:v:0"]
 
         # +genpts: MPEG-PS / some AVI files have packets without timestamps
         cmd = [self._tools.ffmpeg, "-y", "-hide_banner", "-v", "error",
@@ -107,7 +111,7 @@ class Exporter:
         cmd += ["-i", audio_input]
 
         if copy_dub:
-            cmd += ["-map", "0:v:0", "-map", "1:a:0"]
+            cmd += [*video, "-map", "1:a:0"]
         else:
             rate = 0
             if apply_tempo and plan.needs_stretch and not plan.preserve_pitch:
@@ -121,14 +125,17 @@ class Exporter:
                 afilter = afilter.replace("[1:a]", f"[1:a]{sync_engine.FIRST_SAMPLE},", 1)
             cmd += ["-filter_complex", afilter]
             # Stream mapping: dubbed track first (default), optional original second.
-            cmd += ["-map", "0:v:0", "-map", "[a]"]
+            cmd += [*video, "-map", "[a]"]
         if originals is not None:
             for t in originals:
                 cmd += ["-map", f"0:a:{t.index}?"]
         elif ex.keep_original_audio:
             cmd += ["-map", "0:a:0?"]
 
-        cmd += self._video_args(ex)
+        if audio_only:      # ffmpeg would also copy the film's title, tags and chapters
+            cmd += ["-map_metadata", "-1", "-map_chapters", "-1"]
+        else:
+            cmd += self._video_args(ex)
         if audio is None:
             cmd += ["-c:a:0", ex.audio_codec, "-b:a:0", ex.audio_bitrate]
         elif copy_dub:
@@ -149,7 +156,7 @@ class Exporter:
             # no ffmpeg tags in the MKV; the dub says Synchron, its DURATION counts as a statistic (as in mkvmerge)
             cmd += ["-fflags", "+bitexact", "-metadata:s", "encoder=", "-metadata:s:a:0", f"encoder={APP_NAME}",
                     "-metadata:s:a:0", "_STATISTICS_TAGS=DURATION"]
-            if ex.transcode_video:
+            if ex.transcode_video and not audio_only:
                 cmd += ["-metadata:s:v:0", f"encoder={APP_NAME}"]
 
         if ex.container == "mp4":
