@@ -184,7 +184,7 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
-    ("next", [
+    ("2.2.0", [
         ("<b>Νέα εμφάνιση</b>: καθαρότερο παράθυρο με κάρτες, νέα εικονίδια, διακόπτες και ομαλές μεταβάσεις. "
          "Μια κλειστή κάρτα δείχνει την τιμή της, και το κουμπί Εξαγωγής δείχνει την πρόοδο.",
          "<b>New look</b>: a cleaner window with cards, new icons, switches and smooth transitions. "
@@ -220,6 +220,8 @@ CHANGELOG = [
         ("Στο Mac το εικονίδιο στο Dock και στην εναλλαγή εφαρμογών έχει πλέον το ίδιο μέγεθος με των άλλων "
          "εφαρμογών.",
          "On the Mac the icon in the Dock and the app switcher is now the same size as other apps' icons."),
+        ("Στα Windows η Διαχείριση Εργασιών γράφει <b>Synchron</b> αντί για «Python».",
+         "On Windows the Task Manager says <b>Synchron</b> instead of “Python”."),
         ("Στο Mac το μενού της εφαρμογής γράφει <b>Synchron</b> αντί για «launch.py».",
          "On the Mac the application menu says <b>Synchron</b> instead of “launch.py”."),
         ("Εξαγωγή σε <b>MKA</b>: μόνο ο ήχος της μεταγλώττισης, συγχρονισμένος, χωρίς το βίντεο.",
