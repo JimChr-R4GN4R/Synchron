@@ -389,7 +389,7 @@ class MainWindow(QMainWindow):
         btn_row.addWidget(self.export_btn, 1)
         btn_row.addWidget(self.export_arrow)
         rv.addLayout(btn_row)
-        right.setMinimumWidth(400)
+        right.setMinimumWidth(420)
 
         self.main_split = QSplitter(Qt.Orientation.Horizontal)
         self.main_split.addWidget(self.pages)
@@ -1146,9 +1146,9 @@ class MainWindow(QMainWindow):
             i = part.index
             roww = CutRow()
             roww.hovered.connect(lambda on, i=i: self.waveform.canvas.light_part(i if on else -1))
-            h = QHBoxLayout(roww)
-            h.setContentsMargins(6, 4, 6, 4)
-            h.setSpacing(4)
+            grid = QGridLayout(roww)            # two lines: one would be wider than the panel
+            grid.setContentsMargins(6, 4, 6, 4)
+            grid.setSpacing(4)
             pos = Button()
             pos.setToolTip(tr("cut.goto"))
             pos.setFlat(True)
@@ -1171,11 +1171,11 @@ class MainWindow(QMainWindow):
             dele.setToolTip(tr("part.join"))
             dele.setMaximumWidth(30)
             dele.clicked.connect(lambda _=False, i=i: self._join_part(i))
-            h.addWidget(pos)
-            h.addWidget(spin, 1)
-            h.addWidget(minus)
-            h.addWidget(plus)
-            h.addWidget(dele)
+            grid.addWidget(pos, 0, 0, 1, 2, Qt.AlignmentFlag.AlignLeft)
+            grid.addWidget(dele, 0, 2, Qt.AlignmentFlag.AlignRight)
+            for column, widget in enumerate((spin, minus, plus)):
+                grid.addWidget(widget, 1, column)
+            grid.setColumnStretch(0, 1)
             self.cut_list_layout.addWidget(roww)
             self._cut_rows.append((pos, spin))
         self.cut_empty.setVisible(not self.cuts)
