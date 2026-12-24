@@ -31,6 +31,10 @@ _KEY_PICTURES_S = 6.0       # recordings have one every 0.5-4 s
 _INDEXED = (".mkv", ".mp4", ".m4v", ".mov", ".webm")    # ffmpeg jumps to the key picture before the place
 _INDEXED_S = 0.5            # enough there: an mp4 counts a little differently
 _MARGIN = 10
+# HDR to the colours of a normal screen: else they look washed out. (setparams: some files name only the brightness
+# curve, and zscale stops without the rest)
+_HDR = ("format=yuv420p10,setparams=color_primaries=bt2020:colorspace=bt2020nc,"
+        "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=709,tonemap=mobius:desat=0,zscale=t=709:m=709:r=tv,")
 
 
 # ---------------------------------------------------------------- which picture belongs where
@@ -178,8 +182,9 @@ class DubStream(QThread):
     """
     arrived = Signal()                          # there is a picture again after there was none
 
-    def __init__(self, ffmpeg: str, path: str, start: float) -> None:
+    def __init__(self, ffmpeg: str, path: str, start: float, hdr: bool = False) -> None:
         super().__init__()
+        self._hdr = hdr
         self._ffmpeg, self._path, self.begin = ffmpeg, path, start
         self._lead = _INDEXED_S if path.lower().endswith(_INDEXED) else _KEY_PICTURES_S
         self._at = self._newest = start         # seconds of the picture taken last / read last
@@ -211,7 +216,8 @@ class DubStream(QThread):
     def run(self) -> None:
         first = max(0.0, self.begin)
         pick = (f"select='gte(t,{first - 0.1:.3f})',fps={_FPS}:start_time={first:.3f},"
-                "scale='min(960,iw*sar)':-2,setsar=1,format=rgb24")         # 10-bit video: else 16-bit pictures
+                f"scale='min(960,iw*sar)':-2,setsar=1,{_HDR if self._hdr else ''}"
+                "format=rgb24")         # 10-bit video: else 16-bit pictures
         try:
             run_streaming([self._ffmpeg, "-hide_banner", "-v", "error", "-noaccurate_seek",
                            *(["-hwaccel", "auto"] if IS_MAC else []),      # on Windows it slows the video down
@@ -259,6 +265,7 @@ class DubPicture(QObject):
         self._video, self._view, self._place = video, view, place
         self._start_worker, self._ffmpeg = start_worker, ffmpeg
         self._path = ""
+        self._hdr = False
         self._second = -1.0                     # the dub second wanted last
         self._stream: DubStream | None = None
         self._next: DubStream | None = None     # for the place after a cut that comes soon
@@ -270,11 +277,11 @@ class DubPicture(QObject):
         video.positionChanged.connect(lambda _: self.follow())
         video.playbackStateChanged.connect(lambda _: self.follow())
 
-    def show(self, path: str) -> None:
+    def show(self, path: str, hdr: bool = False) -> None:
         """Show the picture of ``path`` ("": none)."""
         if path == self._path:
             return
-        self._path = path
+        self._path, self._hdr = path, hdr
         self._stop()
         self._view.set_dub(None)
         self.follow()
@@ -290,7 +297,7 @@ class DubPicture(QObject):
         self._stream = self._next = None
 
     def _open(self, second: float) -> DubStream:
-        s = DubStream(self._ffmpeg, self._path, second)
+        s = DubStream(self._ffmpeg, self._path, second, self._hdr)
         s.arrived.connect(self.follow)
         self._start_worker(s)
         return s
