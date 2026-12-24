@@ -1,9 +1,11 @@
-"""Update check in the window: quietly at startup (at most once a day, a notice in the status bar) and on
-demand from the Help menu (always answers). The decisions live in ``synchron.updater``."""
+"""Update check in the window: quietly at startup (at most once a day) and on demand from the Help menu (always
+answers). A newer version is remembered: its notice is in the status bar at every start, until the user updates or
+skips it. The decisions live in ``synchron.updater``."""
 from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import astuple
 
 from PySide6.QtCore import QObject, QSettings, QUrl
 from PySide6.QtGui import QDesktopServices
@@ -13,6 +15,7 @@ from synchron.i18n import tr
 from synchron.updater import CURRENT_VERSION, Release, UpdateChecker, check_due, worth_telling
 
 ON_KEY, LAST_KEY, SKIP_KEY = "updates/check_at_startup", "updates/last_check", "updates/skipped"
+FOUND_KEY = "updates/found"          # the newer release of the last check, as a list
 
 
 def _open(url: str) -> None:
@@ -72,16 +75,20 @@ class Updates(QObject):
     def set_enabled(self, on: bool) -> None:
         self._settings.setValue(ON_KEY, bool(on))
 
-    def _mark_checked(self) -> None:
+    def _mark_checked(self, found: Release | None = None) -> None:
         self._settings.setValue(LAST_KEY, time.time())
+        self._settings.setValue(FOUND_KEY, list(astuple(found)) if found else [])
 
     def _skip(self, version: str) -> None:
         self._settings.setValue(SKIP_KEY, version)
 
     # -- at startup: quiet ---------------------------------------------------------------------------
     def check_at_startup(self) -> bool:
-        """Start the daily check if it is due; returns whether it started. Says nothing if it fails
-        (and tries again at the next start)."""
+        """Show the release found earlier, and start the daily check if it is due; returns whether it started.
+        Says nothing if it fails (and tries again at the next start)."""
+        found = self._settings.value(FOUND_KEY)
+        if self.enabled and found:
+            self._tell_quietly(Release(*found))
         last = float(self._settings.value(LAST_KEY, 0.0, type=float) or 0.0)
         if not check_due(self.enabled, last, time.time()):
             return False
@@ -92,7 +99,11 @@ class Updates(QObject):
         return True
 
     def _startup_newer(self, release: Release) -> None:
-        self._mark_checked()
+        self._mark_checked(release)
+        if self.notice is None or self.notice.release != release:     # else it was shown already, maybe closed
+            self._tell_quietly(release)
+
+    def _tell_quietly(self, release: Release) -> None:
         if worth_telling(release, str(self._settings.value(SKIP_KEY, "") or "")):
             self.show_notice(release)
 
@@ -113,7 +124,7 @@ class Updates(QObject):
         self._start(w)
 
     def _tell_newer(self, release: Release) -> None:
-        self._mark_checked()
+        self._mark_checked(release)
         box = QMessageBox(QMessageBox.Icon.Information, tr("upd.title"),
                           tr("upd.available", v=release.version, cur=CURRENT_VERSION), parent=self._win)
         download = box.addButton(tr("upd.download"), QMessageBox.ButtonRole.AcceptRole)
