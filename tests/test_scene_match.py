@@ -11,8 +11,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionViewItem
 
 from synchron.config import load_config
 from synchron.core import scene_match as sm
@@ -215,6 +216,65 @@ def test_applying_is_one_undo_step(window):
     assert len(window._cut_rows) == 2 and window.isWindowModified()
     window.undo()
     assert window.sync_settings() == before
+
+
+def ticks(box) -> list[Qt.CheckState]:
+    return [box.list.item(i).checkState() for i in range(box.list.count())]
+
+
+ON, OFF = Qt.CheckState.Checked, Qt.CheckState.Unchecked
+
+
+def test_only_the_ticked_scenes_are_cut(window):
+    box = window.scene_box
+    box._finish(MATCH, "")
+    assert box.all.checkState() == ON and box.note.isHidden()
+    box.list.item(1).setCheckState(OFF)                     # row 0 is the part with another speed: not a cut
+    assert box.all.checkState() == Qt.CheckState.PartiallyChecked and not box.note.isHidden()
+    box.refresh()                                           # another language: the choice stays
+    assert ticks(box)[1:] == [OFF, ON]
+    box.apply_btn.click()
+    s = window.sync_settings()
+    assert s.cuts == [{"src": 397, "gap_ms": 1000.0}]
+    assert s.offset_ms == 3110.3 and sync_engine.build_plan(s).tempo == pytest.approx(PAL)
+    box._finish(MATCH, "")                                  # the next comparison starts with all of them
+    assert ticks(box)[1:] == [ON, ON]
+
+
+def test_all_or_none(window):
+    box = window.scene_box
+    box._finish(MATCH, "")
+    box.all.click()
+    assert ticks(box)[1:] == [OFF, OFF] and box.all.checkState() == OFF
+    box.list.item(2).setCheckState(ON)
+    box.all.click()                                         # some: a click ticks the rest
+    assert ticks(box)[1:] == [ON, ON] and box.all.checkState() == ON
+    box.all.click()
+    box.apply_btn.click()
+    assert window.sync_settings().cuts == [] and window.sync_settings().offset_ms == 3110.3
+
+
+def test_a_click_on_a_tick_box_only_ticks(window):
+    box, shown = window.scene_box, []
+    box.showRequested.disconnect()
+    box.showRequested.connect(shown.append)
+    box._finish(MATCH, "")
+    box.list.setParent(None)
+    box.list.resize(400, 170)
+    box.list.show()
+    row = box.list.visualItemRect(box.list.item(1))
+    option = QStyleOptionViewItem()
+    box.list.itemDelegate().initStyleOption(option, box.list.indexFromItem(box.list.item(1)))
+    option.rect, option.widget = row, box.list
+    tick = box.list.style().subElementRect(QStyle.SubElement.SE_ItemViewItemCheckIndicator, option, box.list)
+    QTest.mouseClick(box.list.viewport(), Qt.MouseButton.LeftButton, pos=tick.center())
+    assert ticks(box)[1] == OFF and not shown
+    QTest.mouseClick(box.list.viewport(), Qt.MouseButton.LeftButton, pos=row.center())
+    assert ticks(box)[1] == OFF and [h.video_s for h in shown] == [328.9]
+    box.list.setCurrentRow(1)
+    QTest.keyClick(box.list, Qt.Key.Key_Space)              # the keyboard ticks too
+    assert ticks(box)[1] == ON and len(shown) == 1
+    box.list.setParent(box)
 
 
 def test_a_new_file_forgets_the_result(window):

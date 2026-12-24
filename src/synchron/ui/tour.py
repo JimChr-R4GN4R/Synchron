@@ -56,10 +56,10 @@ TOURS: list[tuple[str, tuple[Feature, ...]]] = [
                 "Κάνε κλικ σε μια διαφορά για να δεις τις δύο σκηνές μαζί: το βίντεο, και στη γωνία τη μεταγλώττιση.",
                 "Click a difference to see both scenes together: the video, and the dub in the corner.")),
             Step("scenes_4", (
-                "Πάτησε <b>Εφαρμογή</b>: η ταχύτητα, η μετατόπιση και τα κοψίματα μπαίνουν μόνα τους. Αν δεν σου "
-                "αρέσει, κάνε αναίρεση.",
-                "Press <b>Apply</b>: the speed, the offset and the cuts are set for you. If you don't like the "
-                "result, undo it.")))),
+                "Διάλεξε ποιες σκηνές θα κοπούν, ή όλες, και πάτησε <b>Εφαρμογή</b>: η ταχύτητα, η μετατόπιση και τα "
+                "κοψίματα μπαίνουν μόνα τους. Αν δεν σου αρέσει, κάνε αναίρεση.",
+                "Tick the scenes to cut, or all of them, and press <b>Apply</b>: the speed, the offset and the cuts "
+                "are set for you. If you don't like the result, undo it.")))),
         Feature(("Εικόνα της μεταγλώττισης", "The dub's video"), (
             Step("dubpic_1", (
                 "Άνοιξε την <b>Εικόνα της μεταγλώττισης</b> κάτω από το βίντεο. Το βίντεό της φαίνεται στη γωνία, "

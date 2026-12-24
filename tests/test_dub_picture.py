@@ -45,7 +45,7 @@ def test_at_a_difference_the_dub_goes_on_past_the_cut():
 
 def test_results_show_the_scene_that_one_lacks():
     m = SceneMatch(1.0, 0.0, [Difference(200, 190, 7), Difference(100, 95, -12)], [Line(0, 40, 0.96, 3.0)])
-    holds = [h for h, _ in result_lines(m)]
+    holds = [h for h, *_ in result_lines(m)]
     assert [(h.video_s, h.dub_s, h.length) for h in holds] == [(0, 3, 40), (100, 95, 12), (200, 190, 7)]
     assert 100 < look_at(holds[1]) < 101
 
@@ -226,7 +226,7 @@ def test_a_dub_without_pictures_has_no_option(window):
 def test_a_click_on_a_result_shows_both_scenes(window):
     window.scene_box._finish(SceneMatch(1.0, 0.0, [Difference(100, 95, -12)]), "")
     box = window.scene_box.list
-    box.itemClicked.emit(box.item(0))
+    box.itemActivated.emit(box.item(0))
     assert window.dub_bar.switch.isChecked() and shown(window)[0]
     assert window._dub_place(105).second == pytest.approx(100)      # straight on, whatever the offset is
     assert window._dub_place(300).second == pytest.approx(300)      # elsewhere: the project's own settings

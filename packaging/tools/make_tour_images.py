@@ -186,7 +186,7 @@ class Photographer:
         self.save("scenes_2", shot(w.cuts_section, [w.scene_box.list]))
         apply = shot(w.cuts_section, [w.scene_box.apply_btn])
         box = w.scene_box.list
-        box.itemClicked.emit(box.item(0))
+        box.itemActivated.emit(box.item(0))
         self.wait(lambda: w.player.view._dub is not None and not w.player.view.waiting, "the dub's picture")
         self.rest(1.0)
         picture = w.player.parentWidget()

@@ -27,6 +27,9 @@ ICONS = {
     "help": "E9 9 7 7 M7 7.2 C7 4.4 11.1 4.5 11 7.2 C10.9 8.8 9 8.7 9 10.4 M9 12.8 L9 13",
     "film": "R2 3.5 14 11 2 M6 3.5 L6 14.5 M12 3.5 L12 14.5 M2 9 L6 9 M12 9 L16 9",
     "mic": "R6.5 2 5 8.5 2.5 A4 3.5 10 10 180 180 M9 13.5 L9 16",
+    # in tick boxes; the stylesheet takes files: pixmap(name, white, 36).save("images/<name>.png")
+    "check": "M4 9.5 L7.5 13 L14 5.5",
+    "minus": "M4.5 9 L13.5 9",
     "play": "fill M6 4 L6 14 L14 9 Z",
     "pause": "fill M5.5 4.5 L7 4.5 L7 13.5 L5.5 13.5 Z M11 4.5 L12.5 4.5 L12.5 13.5 L11 13.5 Z",
     "volume": _SPEAKER + "A8 5.5 7 7 50 -100",
