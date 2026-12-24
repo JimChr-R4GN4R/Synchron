@@ -204,8 +204,6 @@ CHANGELOG = [
         ("<b>Άδεια χρήσης</b>: το Synchron είναι ελεύθερο για μη εμπορική χρήση, με αναφορά στους δημιουργούς "
          "(PolyForm Noncommercial 1.0.0).",
          "<b>License</b>: Synchron is free for noncommercial use, with attribution (PolyForm Noncommercial 1.0.0)."),
-        ("Μεγάλο όνομα αρχείου χωρίς κενά: το δεξί πάνελ δεν κόβεται πια στην άκρη και το όνομα φαίνεται ολόκληρο.",
-         "A long file name without spaces no longer makes the right panel run off the edge, and all of it is shown."),
         ("<b>Σύγκριση σκηνών</b>: όταν και η μεταγλώττιση είναι βίντεο, βρίσκει από τις εικόνες ταχύτητα, "
          "μετατόπιση και τις σκηνές που υπάρχουν μόνο στο ένα.",
          "<b>Compare scenes</b>: when the dub is a video too, finds the speed, the offset and the scenes that only "
@@ -215,6 +213,8 @@ CHANGELOG = [
         ("<b>Νέες λειτουργίες με εικόνες</b>: μετά από κάθε ενημέρωση δείχνει βήμα βήμα τι καινούριο υπάρχει. "
          "Ανοίγει και από τη Βοήθεια.",
          "<b>New features in pictures</b>: after an update, shows what is new step by step. Also in the Help menu."),
+        ("Μεγάλο όνομα αρχείου χωρίς κενά: το δεξί πάνελ δεν κόβεται πια στην άκρη και το όνομα φαίνεται ολόκληρο.",
+         "A long file name without spaces no longer makes the right panel run off the edge, and all of it is shown."),
     ]),
     ("2.2.0", [
         ("<b>Νέα εμφάνιση</b>: καθαρότερο παράθυρο με κάρτες, νέα εικονίδια, διακόπτες και ομαλές μεταβάσεις. "
