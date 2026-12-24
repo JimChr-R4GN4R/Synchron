@@ -92,7 +92,12 @@ TOURS: list[tuple[str, tuple[Feature, ...]]] = [
                 "Αν τα βλέπεις διπλά, όπως εδώ, ο συγχρονισμός δεν είναι ακόμη σωστός.",
                 "Click the small picture to lay it see-through over the original, with the <b>opacity</b> you want. "
                 "If you see double, as here, the sync isn't right yet.")))),
-        Feature(("Εξαγωγή μόνο του ήχου", "Export only the sound"), (
+        Feature(("Εξαγωγή", "Export"), (
+            Step("export_1", (
+                "Πάτησε <b>Εξαγωγή</b> και διάλεξε μορφή, ήχο και γλώσσα. Από κάτω γράφει τι ακριβώς θα γίνει. Οι "
+                "επιλογές σου <b>μένουν για την επόμενη φορά</b>.",
+                "Press <b>Export</b> and choose the format, audio and language. The line below says exactly what will "
+                "happen. Your choices are <b>kept for the next time</b>.")),
             Step("sound_1", (
                 "Πάτησε το <b>βέλος</b> δίπλα στην Εξαγωγή και διάλεξε <b>Μόνο ο ήχος της μεταγλώττισης</b>. Σώζεται "
                 "όπως θα ήταν μέσα στο βίντεο, σε WAV, MP3 ή MKA.",

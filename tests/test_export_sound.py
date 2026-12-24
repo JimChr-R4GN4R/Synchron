@@ -1,4 +1,4 @@
-"""Exporting only the dub's sound: the arrow next to Export, the kinds of file and what is in them."""
+"""Exporting: the window with the settings, and only the dub's sound from the arrow next to Export."""
 from __future__ import annotations
 
 import os
@@ -8,6 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import json
 import shutil
 import subprocess
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -20,9 +21,10 @@ from synchron.core import sync_engine
 from synchron.core.audio_processor import decode_mono
 from synchron.core.ffmpeg_utils import FFTools
 from synchron.core.video_processor import Exporter
+from synchron.i18n import IS_MAC
 from synchron.models import ExportSettings, MediaInfo, SyncProfile, SyncSettings
 from synchron.ui import window as W
-from synchron.ui.sound_export import sound_target
+from synchron.ui.export_dialog import ExportDialog, Outcome, last_choice, outcome, remember_choice
 
 FFMPEG, FFPROBE = shutil.which("ffmpeg"), shutil.which("ffprobe")
 
@@ -104,40 +106,85 @@ def window(monkeypatch, tmp_path):
     w.deleteLater()     # not close(): closeEvent saves to the user's real settings
 
 
-def choose(monkeypatch, path, kind):
-    """What the dialog answers."""
-    def answer(_parent, _title, _default, filters):
-        return str(path), next((f for f in filters.split(";;") if f.endswith(f"(*.{kind})")), "")
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", answer)
+def choose(monkeypatch, path, **settings):
+    """What the two windows answer: the settings, then the file."""
+    asked = []
+
+    def answer(ex, sound, explain, _parent=None):
+        asked.append(ex)
+        return replace(ex, **settings)
+    monkeypatch.setattr(W, "ask_settings", answer)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(path), ""))
+    return asked
 
 
-def test_a_typed_ending_wins():
-    assert sound_target("a.MP3", "wav") == ("a.MP3", "mp3")
-    assert sound_target("Film 1.5", "wav") == ("Film 1.5.wav", "wav")
-    assert sound_target("a", "mka") == ("a.mka", "mka")
+def test_the_choices_are_kept_for_the_next_export(window, monkeypatch, tmp_path):
+    asked = choose(monkeypatch, tmp_path / "out", container="mkv", audio_codec="flac", dub_language="eng")
+    window.export()
+    assert window.jobs[0].output == str(tmp_path / "out.mkv") and window.isWindowModified()
+    window._reset()                                         # a new project
+    assert window.export_settings() == last_choice(window.settings) == replace(asked[0], container="mkv",
+                                                                               audio_codec="flac", dub_language="eng")
 
 
-def test_the_settings_of_the_video_stay(window, monkeypatch, tmp_path):
+def test_the_sound_has_choices_of_its_own(window, monkeypatch, tmp_path):
     before = window.export_settings()
-    choose(monkeypatch, tmp_path / "out", "mp3")
+    choose(monkeypatch, tmp_path / "out", container="mp3", audio_bitrate="256k")
     window.export_arrow.menu_.actions()[0].trigger()
     job = window.jobs[0]
-    assert job.output == str(tmp_path / "out.mp3") and job._profile.export.container == "mp3"
-    assert window.export_settings() == before and window.profile.export.container == before.container
-
-
-def test_cancelling_the_dialog_exports_nothing(window, monkeypatch):
-    choose(monkeypatch, "", "wav")
+    assert job.output == str(tmp_path / "out.mp3") and job._profile.export.audio_bitrate == "256k"
+    assert window.export_settings() == before == window.profile.export and not window.isWindowModified()
+    asked = choose(monkeypatch, "")
     window.export_sound()
-    assert not window.jobs and not window.errors
+    assert asked[0].container == "mp3" and asked[0].audio_bitrate == "256k"
+    window._reset()
+    assert window.export_settings() == before               # not the bitrate of the sound
+
+
+def test_a_saved_project_keeps_its_own(window, monkeypatch, tmp_path):
+    project = str(tmp_path / "p.synchronproj")
+    window._export = ExportSettings(container="mkv", audio_codec="opus")
+    window._write_project(project)
+    window._export = ExportSettings(audio_codec="auto")
+    remember_choice(window.settings, ExportSettings(container="mp4", audio_codec="ac3"))
+    monkeypatch.setattr(window, "_locate", lambda p: "")
+    assert window.open_project(project, ask=False)
+    assert (window.export_settings().container, window.export_settings().audio_codec) == ("mkv", "opus")
+
+
+def test_undo_does_not_bring_back_old_export_settings(window, monkeypatch):
+    window._hist_reset()
+    window.offset_spin.setValue(500)
+    choose(monkeypatch, "", container="mkv")
+    window.export()
+    window.undo()
+    assert window.offset_spin.value() == 0 and window.export_settings().container == "mkv"
+
+
+def test_cancelling_changes_and_exports_nothing(window, monkeypatch, tmp_path):
+    choose(monkeypatch, tmp_path / "out", container="mkv")
+    monkeypatch.setattr(W, "ask_settings", lambda *a: None)
+    before = window.export_settings()
+    window.export()
+    window.export_sound()
+    assert not window.jobs and not window.errors and window.export_settings() == before
+    assert not window.settings.contains("export/video")
+
+
+def test_damaged_or_foreign_choices_are_not_used(window):
+    window.settings.setValue("export/video", "{oops")
+    assert last_choice(window.settings) == ExportSettings(audio_codec="auto")
+    foreign = "aac-mf" if IS_MAC else "aac-at"              # an encoder of the other system
+    remember_choice(window.settings, ExportSettings(container="mka", audio_codec=foreign))
+    ex = last_choice(window.settings)
+    assert (ex.container, ex.audio_codec) == ("mp4", "auto")
 
 
 def test_the_original_files_are_never_written_over(window, monkeypatch, tmp_path):
-    choose(monkeypatch, tmp_path / "d.wav", "wav")
+    choose(monkeypatch, tmp_path / "d.wav", container="wav")
     window.export_sound()
     assert not window.jobs and len(window.errors) == 1
-    choose(monkeypatch, tmp_path / "v.mkv", "mkv")
-    window.container.setCurrentIndex(window.container.findData("mkv"))
+    choose(monkeypatch, tmp_path / "v.mkv", container="mkv")
     window.export()
     assert not window.jobs and len(window.errors) == 2
 
@@ -145,7 +192,7 @@ def test_the_original_files_are_never_written_over(window, monkeypatch, tmp_path
 def test_the_arrow_is_there_only_when_it_can_be_used(window, monkeypatch, tmp_path):
     assert window.export_arrow.isEnabled() and not window.export_arrow.isHidden()
     assert window.export_btn.joined == Qt.Edge.RightEdge
-    choose(monkeypatch, tmp_path / "out", "wav")
+    choose(monkeypatch, tmp_path / "out", container="wav")
     monkeypatch.setattr(window, "_exporting", lambda: True)
     window.export_sound()
     window._on_change()                                     # a change meanwhile must not turn them on
@@ -157,3 +204,61 @@ def test_the_arrow_is_there_only_when_it_can_be_used(window, monkeypatch, tmp_pa
     window.profile.audio_path = ""
     window._update_export_buttons()
     assert not window.export_arrow.isEnabled() and not window.a_export_sound.isEnabled()
+
+
+# ------------------------------------------------------------------ the window with the settings
+def shown(dialog) -> set[str]:
+    names = ("container", "codec", "bitrate", "dub_lang", "copy", "keep", "transcode", "hwaccel", "quality")
+    return {n for n in names if not getattr(dialog, n).isHidden()}
+
+
+def pick(box, value):
+    box.setCurrentIndex(box.findData(value))
+
+
+def test_only_the_settings_that_count_are_shown():
+    QApplication.instance() or QApplication([])
+    d = ExportDialog(ExportSettings(audio_codec="auto"), False, lambda ex: Outcome(ex.container))
+    d.show()
+    assert shown(d) == {"container", "codec", "dub_lang", "keep", "transcode"} and d.info.text() == "mp4"
+    small = d.height()
+    pick(d.codec, "ac3")
+    d.transcode.setChecked(True)
+    assert shown(d) == {"container", "codec", "bitrate", "dub_lang", "copy", "keep", "transcode", "hwaccel", "quality"}
+    assert d.height() > small
+    pick(d.codec, "flac")
+    assert "bitrate" not in shown(d)
+    d.close()
+    d = ExportDialog(ExportSettings(container="mp3"), True, lambda ex: Outcome(""))
+    d.show()
+    assert shown(d) == {"container", "bitrate"}
+    pick(d.container, "wav")
+    assert shown(d) == {"container"}
+    pick(d.container, "mka")
+    assert shown(d) == {"container", "codec", "dub_lang"}
+    d.close()
+
+
+def test_the_window_gives_back_what_it_was_given():
+    QApplication.instance() or QApplication([])
+    ex = ExportSettings(container="mkv", audio_codec="ac3", audio_bitrate="448k", keep_original_audio=True,
+                        transcode_video=True, hwaccel="none", video_quality="23", copy_offset_only=False,
+                        dub_language="jpn")
+    assert ExportDialog(ex, False, lambda e: Outcome("")).settings() == ex
+
+
+def test_what_cannot_be_exported_cannot_be_chosen(monkeypatch):
+    QApplication.instance() or QApplication([])
+    info = {"codec": "ac3", "profile": "", "bitrate": 448000, "channels": 6, "layout": "5.1(side)", "rate": 48000}
+    monkeypatch.setattr(C, "probe_audio", lambda path, ffprobe, track=0: info)
+    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe: {"vcodec": "vp8", "audio": [], "subs": []})
+    plan, profile = sync_engine.build_plan(SyncSettings(offset_ms=5)), SyncProfile(video_path="v", audio_path="d")
+    d = ExportDialog(ExportSettings(container="mkv", audio_codec="wavpack", copy_offset_only=False), False,
+                     lambda ex: outcome(ex, plan, profile, False, ""))
+    assert d.ok.isEnabled() and not d.warning.text().strip("⚠ ")
+    pick(d.container, "mp4")                                # neither the video nor WavPack fits
+    assert not d.ok.isEnabled() and "VP8" in d.warning.text()
+    d.transcode.setChecked(True)
+    assert not d.ok.isEnabled() and "WavPack" in d.warning.text()
+    pick(d.codec, "mp3")                                    # 5.1 becomes stereo: allowed, with a warning
+    assert d.ok.isEnabled() and "stereo" in d.warning.text()

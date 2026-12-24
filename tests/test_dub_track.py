@@ -97,7 +97,7 @@ def window(monkeypatch):
     for quiet in ("_remember_dir", "_reload_preview", "_schedule_preview", "_save_session", "_add_recent"):
         monkeypatch.setattr(w, quiet, lambda *a, **k: None)         # no files, no user settings
     w._autosave.timeout.disconnect()
-    w.dub_lang.setCurrentIndex(w.dub_lang.findData("gre"))
+    w._export.dub_language = "gre"
     yield w
     w.deleteLater()     # not close(): closeEvent saves to the user's real settings
 
