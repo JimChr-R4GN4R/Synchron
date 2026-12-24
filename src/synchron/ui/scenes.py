@@ -33,8 +33,9 @@ def matched_settings(sync: SyncSettings, match: SceneMatch, video_fps: float) ->
 
 
 def result_lines(match: SceneMatch) -> list[tuple[Hold, str, Difference | None]]:
-    """[(what to show, text, the difference that can be cut)] for the list of results, in video order. Both pictures go straight on from the
-    difference, so one shows the scene that the other lacks."""
+    """[(what to show, text, the difference that can be cut)] for the list of results, in video order.
+
+    Both pictures go straight on from the difference, so one shows the scene that the other lacks."""
     out = []
     for d in match.differences:
         key = "scene.only_video" if d.gap_s > 0 else "scene.only_dub"
