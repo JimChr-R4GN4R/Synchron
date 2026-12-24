@@ -277,6 +277,43 @@ def test_a_click_on_a_tick_box_only_ticks(window):
     box.list.setParent(box)
 
 
+def test_the_findings_stay_after_applying(window):
+    box = window.scene_box
+    box.setVisible(True)                                    # as while comparing
+    box._finish(MATCH, "")
+    box.list.item(2).setCheckState(OFF)
+    box.apply_btn.click()
+    assert [c["src"] for c in window.cuts] == [313.9]
+    assert not box.isHidden() and ticks(box)[1:] == [ON, OFF] and box.close_btn.isHidden()
+    window._cut_rows[0][1].setValue(-14000)                 # corrected by hand
+    window._add_cut(500.0, 250)
+    box.list.item(2).setCheckState(ON)
+    box.apply_btn.click()                                   # one more scene: the rest stays as it is
+    assert [(c["src"], c["gap_ms"]) for c in window.cuts] == [(313.9, -14000), (397, 1000), (500, 250)]
+    box.list.item(1).setCheckState(OFF)
+    box.apply_btn.click()
+    assert [c["src"] for c in window.cuts] == [397, 500]
+    window.undo()
+    assert [c["src"] for c in window.cuts] == [313.9, 397, 500] and box.match is MATCH
+
+
+@pytest.mark.parametrize("change", ["offset", "speed", "undo"])
+def test_applying_again_sets_the_speed_and_offset_again(window, change):
+    box = window.scene_box
+    box._finish(MATCH, "")
+    box.apply_btn.click()
+    if change == "offset":
+        window.offset_spin.setValue(0)
+    elif change == "speed":
+        window.fps_enable.setChecked(False)
+    else:
+        window.undo()
+    box.apply_btn.click()
+    s = window.sync_settings()
+    assert s.offset_ms == 3110.3 and s.cuts == MATCH.cuts()
+    assert sync_engine.build_plan(s).tempo == pytest.approx(PAL)
+
+
 def test_a_new_file_forgets_the_result(window):
     window.scene_box._finish(MATCH, "")
     window.set_dub("another")

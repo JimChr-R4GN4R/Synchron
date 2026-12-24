@@ -73,7 +73,7 @@ E-AC3, AC3, TrueHD, DTS, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack, TTA, PCM.<
 <p>Αν και η μεταγλώττιση είναι βίντεο (π.χ. εγγραφή από την τηλεόραση), η <b>Σύγκριση σκηνών</b> συγκρίνει τις
 εικόνες και βρίσκει ταχύτητα, μετατόπιση και τις σκηνές που υπάρχουν μόνο στο ένα. Σημεία με ⚠ έχουν άλλη ταχύτητα
 από το υπόλοιπο και δεν διορθώνονται πλήρως. Κλικ σε μια διαφορά δείχνει και τις δύο σκηνές. Με τα κουτάκια
-διαλέγεις ποιες θα κοπούν, ή όλες μαζί.</p>
+διαλέγεις ποιες θα κοπούν, ή όλες μαζί. Η λίστα μένει και μετά την εφαρμογή, για να διαλέξεις κι άλλες.</p>
 <p>Η <b>Εικόνα της μεταγλώττισης</b> (κάτω από το βίντεο) δείχνει το βίντεό της πάνω δεξιά. Κλικ πάνω του το βάζει
 διάφανο μπροστά από το αρχικό, με όση <b>αδιαφάνεια</b> ορίσεις· ξανά κλικ το επιστρέφει στη γωνία.</p>
 
@@ -156,7 +156,8 @@ playhead with <b>✂ Cut here</b> (key C) and type the gap. A negative gap remov
 re-encoded (same codec with “auto”).</p>
 <p>If the dub is a video too (e.g. a TV recording), <b>Compare scenes</b> compares the pictures and finds the speed,
 the offset and the scenes that only one of them has. Parts marked ⚠ have another speed than the rest and can't be
-fully corrected. Click a difference to see both scenes. The tick boxes choose which ones are cut, or all of them.</p>
+fully corrected. Click a difference to see both scenes. The tick boxes choose which ones are cut, or all of them.
+The list stays after applying, so you can choose others.</p>
 <p><b>Show the dub's video</b> (under the video) shows its picture at the top right. Click it to lay it see-through
 over the original, with the <b>opacity</b> you set; click again to put it back in the corner.</p>
 
@@ -216,9 +217,11 @@ CHANGELOG = [
          "(PolyForm Noncommercial 1.0.0).",
          "<b>License</b>: Synchron is free for noncommercial use, with attribution (PolyForm Noncommercial 1.0.0)."),
         ("<b>Σύγκριση σκηνών</b>: όταν και η μεταγλώττιση είναι βίντεο, βρίσκει από τις εικόνες ταχύτητα, "
-         "μετατόπιση και τις σκηνές που υπάρχουν μόνο στο ένα. Διαλέγεις ποιες θα κοπούν, ή όλες.",
+         "μετατόπιση και τις σκηνές που υπάρχουν μόνο στο ένα. Διαλέγεις ποιες θα κοπούν, ή όλες, "
+         "και η λίστα μένει για να διαλέξεις κι άλλες μετά.",
          "<b>Compare scenes</b>: when the dub is a video too, finds the speed, the offset and the scenes that only "
-         "one of them has, from the pictures. You choose which ones to cut, or all."),
+         "one of them has, from the pictures. You choose which ones to cut, or all, and the list stays so you can "
+         "choose others later."),
         ("<b>Κομμάτια</b>: κάθε κόψιμο χωρίζει την κυματομορφή σε κομμάτια που σύρονται, διαγράφονται και επανέρχονται "
          "ξεχωριστά. Όπου πέφτουν το ένα πάνω στο άλλο φαίνονται ρίγες.",
          "<b>Parts</b>: every cut splits the waveform into parts that can be moved, deleted and brought back one by "
