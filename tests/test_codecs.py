@@ -258,7 +258,7 @@ def test_encoder_failed():
 
 def test_error_from_stderr_and_progress():
     e = error_from_stderr("line one\n[aac_at @ 1] Error while opening encoder\nConversion failed!\n")
-    assert str(e) == "[aac_at @ 1] Error while opening encoder" and "line one" in e.details
+    assert str(e) == "Error while opening encoder" and "line one" in e.details
     assert progress_seconds("out_time_ms=1500000") == 1.5
     assert progress_seconds("frame=10") is None
 

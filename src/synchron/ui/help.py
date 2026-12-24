@@ -213,6 +213,10 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("next", [
+        ("Εργαλεία → <b>Μαζική μετατροπή ήχου</b>: πολλά αρχεία σε άλλον codec, με την εικόνα ή μόνο ο ήχος.",
+         "Tools → <b>Batch audio conversion</b>: many files to another codec, with the picture or audio only."),
+    ]),
     ("2.3.0", [
         ("Μεταγλώττιση <b>από βίντεο με πολλά κομμάτια ήχου</b>: διαλέγεις ποιο είναι η μεταγλώττιση (αρχικά αυτό στη "
          "γλώσσα της). Πριν έπαιρνε πάντα το πρώτο.",
@@ -244,8 +248,6 @@ CHANGELOG = [
         ("<b>Νέες λειτουργίες με εικόνες</b>: μετά από κάθε ενημέρωση δείχνει βήμα βήμα τι καινούριο υπάρχει. "
          "Ανοίγει και από τη Βοήθεια.",
          "<b>New features in pictures</b>: after an update, shows what is new step by step. Also in the Help menu."),
-        ("Εργαλεία → <b>Μαζική μετατροπή ήχου</b>: πολλά αρχεία σε άλλον codec, με την εικόνα ή μόνο ο ήχος.",
-         "Tools → <b>Batch audio conversion</b>: many files to another codec, with the picture or audio only."),
         ("Μεγάλο όνομα αρχείου χωρίς κενά: το δεξί πάνελ δεν κόβεται πια στην άκρη και το όνομα φαίνεται ολόκληρο.",
          "A long file name without spaces no longer makes the right panel run off the edge, and all of it is shown."),
         ("Με κοψίματα, οι κάρτες στο δεξί πάνελ δεν κόβονται πια στη δεξιά άκρη.",

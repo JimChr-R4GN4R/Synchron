@@ -5,9 +5,9 @@ import dataclasses
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal
-from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QMessageBox, QProgressBar, QRadioButton,
+from PySide6.QtCore import QSize, Qt, QThread, Signal
+from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
+                               QLabel, QLineEdit, QMessageBox, QProgressBar, QRadioButton, QStyledItemDelegate,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from synchron.core import codecs, convert
@@ -15,6 +15,7 @@ from synchron.core.ffmpeg_utils import FFmpegError, encoder_failed
 from synchron.core.video_processor import Exporter
 from synchron.i18n import IS_MAC, IS_WIN, tr
 
+from .style import color
 from .widgets import Button, Section, Switch, hint
 
 log = logging.getLogger(__name__)
@@ -67,23 +68,45 @@ def _free_name(path: str) -> str:
     return str(p)
 
 
+class FileDelegate(QStyledItemDelegate):
+    """A file's name and, under it, what will happen (``Qt.UserRole``): both shortened to fit."""
+
+    def initStyleOption(self, option, index) -> None:  # noqa: N802
+        super().initStyleOption(option, index)
+        option.text = ""                       # the background only: paint() writes the two lines
+
+    def sizeHint(self, option, index) -> QSize:  # noqa: N802
+        return QSize(200, 2 * option.fontMetrics.height() + 14)
+
+    def paint(self, p, option, index) -> None:
+        super().paint(p, option, index)
+        r, h = option.rect.adjusted(8, 6, -8, -6), option.fontMetrics.height()
+        for i, (role, tone, elide) in enumerate(((Qt.ItemDataRole.DisplayRole, "text", Qt.TextElideMode.ElideMiddle),
+                                                 (Qt.ItemDataRole.UserRole, "muted", Qt.TextElideMode.ElideRight))):
+            p.setPen(color(tone))
+            p.drawText(r.x(), r.y() + i * (h + 2), r.width(), h, Qt.AlignmentFlag.AlignVCenter,
+                       option.fontMetrics.elidedText(index.data(role) or "", elide, r.width()))
+
+
 class ConvertDialog(QDialog):
     def __init__(self, parent, tools, langs: tuple[str, ...], media_ext: str) -> None:
         super().__init__(parent)
         self._tr: list[tuple] = []
         self._t(self, "conv.title", "setWindowTitle")
-        self.resize(900, 560)
+        self.resize(900, 700)
         self._tools, self._ext = tools, media_ext
         self._media: list[convert.Media] = []
         self._worker: ConvertWorker | None = None
 
         self.files = QTreeWidget()
-        self.files.setColumnCount(4)
+        self.files.setColumnCount(2)
         self.files.setRootIsDecorated(False)
         self.files.setSelectionMode(QTreeWidget.SelectionMode.ExtendedSelection)
-        for col, mode in enumerate((QHeaderView.ResizeMode.ResizeToContents, QHeaderView.ResizeMode.ResizeToContents,
-                                    QHeaderView.ResizeMode.Stretch, QHeaderView.ResizeMode.ResizeToContents)):
-            self.files.header().setSectionResizeMode(col, mode)
+        self.files.setItemDelegateForColumn(0, FileDelegate(self.files))
+        self.files.setMinimumHeight(200)
+        self.files.header().setStretchLastSection(False)
+        self.files.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.files.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.setAcceptDrops(True)
         add, add_dir, self.remove = (self._t(Button(), k) for k in ("conv.add", "conv.add_dir", "conv.remove"))
         add.clicked.connect(self._add_files)
@@ -128,7 +151,7 @@ class ConvertDialog(QDialog):
         form.addRow("", self._t(hint(), "conv.lang.hint"))
         form.addRow("", self.keep)
         form.addRow(self._t(QLabel(), "conv.out"), self.out_dir)
-        adv = self._t(Section("convert_advanced", expanded=False, nested=True), "sec.advanced", "set_title")
+        adv = self._t(Section("convert_advanced", expanded=False, nested=True), "conv.advanced", "set_title")
         adv_form = QFormLayout()
         adv_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         adv_form.addRow(self._t(QLabel(), "exp.bitrate"), self.bitrate)
@@ -136,7 +159,9 @@ class ConvertDialog(QDialog):
         adv_form.addRow("", self._t(hint(), "conv.ch.hint"))
         adv.add(adv_form)
 
-        self.total = QProgressBar()
+        self.current, self.total = QProgressBar(), QProgressBar()
+        self.current.setRange(0, 100)
+        self.current_text, self.total_text = QLabel(), QLabel()
         self.start = self._t(Button(), "conv.start")
         self.start.setDefault(True)
         self.start.clicked.connect(self._start)
@@ -148,10 +173,16 @@ class ConvertDialog(QDialog):
         for b in (add, add_dir, self.remove):
             top.addWidget(b)
         top.addStretch()
-        bottom = QHBoxLayout()
-        bottom.addWidget(self.total, 1)
-        bottom.addWidget(self.cancel)
-        bottom.addWidget(self.start)
+        bottom = QGridLayout()
+        bottom.setColumnStretch(1, 1)
+        bottom.setColumnMinimumWidth(2, 56)
+        for row, (key, bar, text) in enumerate((("conv.current", self.current, self.current_text),
+                                                ("conv.total", self.total, self.total_text))):
+            bottom.addWidget(self._t(QLabel(), key), row, 0)
+            bottom.addWidget(bar, row, 1, Qt.AlignmentFlag.AlignVCenter)
+            bottom.addWidget(text, row, 2)
+        bottom.addWidget(self.cancel, 0, 3, 2, 1)
+        bottom.addWidget(self.start, 0, 4, 2, 1)
         lay = QVBoxLayout(self)
         lay.addLayout(top)
         lay.addWidget(self.files, 1)
@@ -168,7 +199,7 @@ class ConvertDialog(QDialog):
         """Every text in the current language (the window stays open while Synchron is used)."""
         for obj, key, method in self._tr:
             getattr(obj, method)(tr(key))
-        self.files.setHeaderLabels([tr("conv.col." + k) for k in ("file", "audio", "plan", "status")])
+        self.files.setHeaderLabels([tr("conv.col." + k) for k in ("file", "status")])
         for i in range(self.language.count()):
             code = self.language.itemData(i)
             self.language.setItemText(i, tr("dublang." + code) if code else tr("conv.lang.all"))
@@ -202,10 +233,7 @@ class ConvertDialog(QDialog):
             if m is None or not m.tracks:
                 continue                          # not media, or no audio to convert
             self._media.append(m)
-            audio = ", ".join(f"{t.language} {codecs.describe_audio(vars(t))}" for t in m.tracks)
-            item = QTreeWidgetItem([Path(p).name, audio, "", ""])
-            item.setToolTip(0, p)
-            self.files.addTopLevelItem(item)
+            self.files.addTopLevelItem(QTreeWidgetItem([Path(p).name, ""]))
         self._refresh()
 
     def _remove(self) -> None:
@@ -247,31 +275,38 @@ class ConvertDialog(QDialog):
             parts = []
             for t in m.tracks:          # every track, in the file's order
                 br = conv.get(t.index, "")
-                if t.index not in conv:
-                    parts.append(f"{t.language}: " + tr("conv.stays" if s.with_picture else "conv.left_out"))
+                source = f"{t.language} {codecs.describe_audio(vars(t))}"
+                if not tracks:
+                    parts.append(source)
+                elif t.index not in conv:
+                    parts.append(f"{source}: " + tr("conv.stays" if s.with_picture else "conv.left_out"))
                 elif br == "copy":
-                    parts.append(f"{t.language}: " + tr("conv.copy", c=short))
+                    parts.append(f"{source}: " + tr("conv.copy", c=short))
                 else:
                     ch = convert.channels_out(t, s)
                     ch = codecs.channel_plan(codecs.BY_KEY[s.codec], {"channels": ch})[1]
-                    parts.append(f"{t.language} → {short} {br or ''}".strip()
+                    parts.append(f"{source} → {short} {br or ''}".strip()
                                  + f" {codecs.layout_name(ch)}"
                                  + (tr("conv.keeps") if s.with_picture and s.keep_original else ""))
-            text = " · ".join(parts) + f"  ({suffix[1:].upper()})" if tracks else tr("conv.no_track")
-            self.files.topLevelItem(i).setText(2, text)
-            where = "\n\n" + convert.output_path(m, s, suffix) if tracks else ""
-            self.files.topLevelItem(i).setToolTip(2, text.replace(" · ", "\n") + where)
+            if tracks:
+                parts[0] = f"{suffix[1:].upper()}: {parts[0]}"
+            else:
+                parts.append(tr("conv.no_track"))
+            item = self.files.topLevelItem(i)
+            item.setData(0, Qt.ItemDataRole.UserRole, "  |  ".join(parts))
+            item.setToolTip(0, "\n".join([m.path, "", *parts, *(["", convert.output_path(m, s, suffix)] if tracks
+                                                                else [])]))
         self.start.setEnabled(any(convert.plan(m, s)[0] for m in self._media) and self._worker is None)
 
     # -- running ---------------------------------------------------------------------------------
     def _start(self) -> None:
         s = self.settings()
         jobs = [(i, m) for i, m in enumerate(self._media) if convert.plan(m, s)[0]]
-        self._done = self._failed = 0
-        self.total.setRange(0, len(jobs))
-        self.total.setValue(0)
+        self._done, self._failed, self._count = 0, 0, len(jobs)
+        self.total.setRange(0, 100 * len(jobs))
+        self._show_progress(jobs[0][0], 0)
         self._worker = ConvertWorker(self._tools, jobs, s)
-        self._worker.progress.connect(lambda row, f: self.files.topLevelItem(row).setText(3, f"{int(f * 100)}%"))
+        self._worker.progress.connect(self._show_progress)
         self._worker.finished_file.connect(self._file_done)
         self._worker.finished.connect(self._all_done)
         self.start.setEnabled(False)
@@ -279,16 +314,30 @@ class ConvertDialog(QDialog):
         self.cancel.setEnabled(True)
         self._worker.start()
 
+    def _show_progress(self, row: int, fraction: float) -> None:
+        percent, item = int(fraction * 100), self.files.topLevelItem(row)
+        if not item.text(1).endswith("%"):         # the next file: keep it in view
+            self.files.scrollToItem(item)
+        item.setText(1, f"{percent}%")
+        self.current.setValue(percent)
+        self.current_text.setText(f"{percent}%")
+        self.total.setValue(100 * self._done + percent)
+        self.total_text.setText(f"{self._done} / {self._count}")
+
     def _file_done(self, row: int, error: str) -> None:
         item = self.files.topLevelItem(row)
-        item.setText(3, "✓" if not error else "✗ " + error.splitlines()[0][:80])
-        item.setToolTip(3, error)
+        item.setText(1, "✓" if not error else "✗ " + error.splitlines()[0][:80])
+        item.setToolTip(1, error)
         self._done += 1
         self._failed += bool(error)
-        self.total.setValue(self._done)
+        self.total.setValue(100 * self._done)
+        self.total_text.setText(f"{self._done} / {self._count}")
 
     def _idle(self) -> None:
         self._worker = None
+        for i in range(self.files.topLevelItemCount()):
+            if self.files.topLevelItem(i).text(1).endswith("%"):
+                self.files.topLevelItem(i).setText(1, "")          # stopped in the middle
         self.remove.setEnabled(True)
         self.cancel.setEnabled(False)
         self._refresh()

@@ -162,8 +162,19 @@ def test_the_texts_follow_the_language(dialog, monkeypatch):
     assert dialog.language.itemData(1) == "gre" and dialog.files.topLevelItemCount() == 1
 
 
-def test_the_plan_gets_the_free_width(dialog):
+def test_every_text_is_translated(dialog):
+    assert not [key for _obj, key, _method in dialog._tr if i18n.tr(key) == key]
+
+
+def test_a_long_name_leaves_room_for_the_status(dialog):
+    dialog._add(["a long name " * 18 + ".mkv"])
     dialog.show()
     QApplication.processEvents()
-    widths = [dialog.files.columnWidth(i) for i in range(4)]
-    assert widths[2] == max(widths) and sum(widths) >= dialog.files.viewport().width()
+    assert sum(dialog.files.columnWidth(i) for i in range(2)) == dialog.files.viewport().width()
+
+
+def test_both_bars_move_during_a_file(dialog):
+    dialog._done, dialog._count = 1, 4
+    dialog.total.setRange(0, 400)
+    dialog._show_progress(0, 0.5)
+    assert (dialog.current.value(), dialog.total.value(), dialog.total_text.text()) == (50, 150, "1 / 4")
