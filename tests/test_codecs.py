@@ -300,3 +300,9 @@ def test_error_from_stderr_and_progress():
     assert str(e) == "[aac_at @ 1] Error while opening encoder" and "line one" in e.details
     assert progress_seconds("out_time_ms=1500000") == 1.5
     assert progress_seconds("frame=10") is None
+
+
+def test_apples_aac_profiles_are_numbers():
+    """FFmpeg 7 and newer refuse their names ("aac_he") for aac_at; the numbers work in every version."""
+    profiles = {c.key: c.extra[c.extra.index("-profile:a:0") + 1] for c in C.CODECS if "-profile:a:0" in c.extra}
+    assert profiles == {"aac-he": "4", "aac-hev2": "28", "aac-ld": "22", "aac-eld": "38"}
