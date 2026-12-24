@@ -1,4 +1,6 @@
 """The waveform keeps the 16-bit samples as they were read, and still draws them at full height."""
+from __future__ import annotations
+
 import numpy as np
 
 from synchron.gui.hdwave import HD
