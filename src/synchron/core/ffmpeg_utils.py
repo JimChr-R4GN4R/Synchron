@@ -146,8 +146,9 @@ def run_streaming(cmd: list[str], on_data: Callable[[bytes], None],
         if proc.poll() is None and (stopped or chunk):   # cancelled, or on_data failed
             proc.kill()
         proc.wait()
-        reader.join(timeout=5)
+        # before the join: this ends an ffmpeg that a launcher (Chocolatey's) started, which kill() doesn't reach
         proc.stdout.close()
+        reader.join(timeout=5)
         with _lock:
             _running.discard(proc)
             stopped = stopped or proc in _stopped

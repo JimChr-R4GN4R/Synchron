@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
+import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -15,7 +17,7 @@ from PySide6.QtWidgets import QApplication
 from synchron.config import load_config
 from synchron.core import scene_match as sm
 from synchron.core import sync_engine
-from synchron.core.ffmpeg_utils import FFmpegError
+from synchron.core.ffmpeg_utils import FFmpegError, run_streaming
 from synchron.models import MediaInfo, SyncSettings
 from synchron.ui.cuts import video_pos_of_src
 from synchron.ui.scenes import matched_settings, result_lines
@@ -159,6 +161,21 @@ def test_real_files(tmp_path):
         sm.read_pictures("ffmpeg", str(video), cancelled=lambda: True)
     with pytest.raises(FFmpegError):
         sm.read_pictures("ffmpeg", str(tmp_path / "missing.mp4"))
+
+
+def test_stopping_does_not_wait_for_a_launchers_ffmpeg():
+    """Chocolatey's ffmpeg.exe starts the real one: ending it leaves that running, with the error output open."""
+    child = "import sys\nwhile True: sys.stdout.buffer.write(bytes(65536))"
+    launcher = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {child!r}], stdout=1, stderr=2)"
+    stopped_at = []
+
+    def cancelled() -> bool:
+        stopped_at.append(time.monotonic())
+        return True
+
+    with pytest.raises(FFmpegError):
+        run_streaming([sys.executable, "-c", launcher], lambda data: None, cancelled)
+    assert time.monotonic() - stopped_at[0] < 3
 
 
 # ------------------------------------------------------------------ the window
