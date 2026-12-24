@@ -100,6 +100,7 @@ class SyncProfile:
     name: str = "Untitled"
     video_path: str = ""
     audio_path: str = ""
+    audio_track: int = 0               # which audio track of that file is the dub (a video can have several)
     sync: SyncSettings = field(default_factory=SyncSettings)
     export: ExportSettings = field(default_factory=ExportSettings)
     created: float = field(default_factory=time.time)
@@ -110,6 +111,7 @@ class SyncProfile:
             "name": self.name,
             "video_path": self.video_path,
             "audio_path": self.audio_path,
+            "audio_track": self.audio_track,
             "sync": self.sync.to_dict(),
             "export": self.export.to_dict(),
             "created": self.created,
@@ -122,6 +124,7 @@ class SyncProfile:
             name=d.get("name", "Untitled"),
             video_path=d.get("video_path", ""),
             audio_path=d.get("audio_path", ""),
+            audio_track=int(d.get("audio_track") or 0),
             sync=SyncSettings.from_dict(d.get("sync", {})),
             export=ExportSettings.from_dict(d.get("export", {})),
             created=d.get("created", time.time()),

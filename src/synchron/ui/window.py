@@ -126,6 +126,7 @@ class MainWindow(QMainWindow):
         self._preview_audio = None
         self._preview_tempo = 1.0
         self._last_tempo = 1.0
+        self.dub_tracks: list[dict] = []
         self._start_lock = StartLock()
         self._last_keep_pitch = True
         self._black_worker = None
@@ -499,6 +500,8 @@ class MainWindow(QMainWindow):
         self.video_card.chooseRequested.connect(self.choose_video)
         self.dub_card = FileCard("mic", "dub")
         self.dub_card.chooseRequested.connect(self.choose_dub)
+        self.dub_card.trackChosen.connect(self._choose_dub_track)
+        self._t(self.dub_card.track, "files.track.tip", "setToolTip")
         s.add(self.video_card)
         s.add(self.dub_card)
         s.add(self._t(hint(), "files.drop_hint"))
@@ -972,7 +975,8 @@ class MainWindow(QMainWindow):
     def _decision(self, plan, ex: ExportSettings):
         """What the export will do with the dub — the same function the export itself uses."""
         cuts_on = bool(ext.clean_cuts(self.cuts, drop_zero=True))
-        return ext.audio_decision(self.profile.audio_path, ex, plan, cuts_on, self._ffprobe)
+        return ext.audio_decision(self.profile.audio_path, ex, plan, cuts_on, self._ffprobe,
+                                  track=self.profile.audio_track)
 
     def _update_export_info(self, plan, ex: ExportSettings) -> None:
         c = ext.BY_KEY.get(ex.audio_codec)
@@ -1416,13 +1420,13 @@ class MainWindow(QMainWindow):
                 self._preview_tempo = 1.0
                 self.player.set_tempo(plan.tempo)
                 self.player.set_offset(self._preview_offset(self.offset_spin.value()))
-                self.player.swap_audio(self.profile.audio_path)
+                self.player.swap_audio(self.profile.audio_path, self.profile.audio_track)
                 cleanup_previews()
             return
         self._preview_token += 1
         out = preview_path(self._preview_token)
         w = CutPreviewWorker(self.tools.ffmpeg, self.profile.audio_path, self.cuts, plan.tempo, out,
-                             self._preview_token, bake_speed=pv.bake_speed)
+                             self._preview_token, bake_speed=pv.bake_speed, track=self.profile.audio_track)
         w.done.connect(self._on_preview_ready)
         w.failed.connect(lambda err: self.statusBar().showMessage(err[:200], 8000))
         # keep every running thread referenced until it finishes: dropping a running QThread aborts the app
@@ -1671,7 +1675,12 @@ class MainWindow(QMainWindow):
         if mark and not self._loading:
             self._hist_reset()
 
-    def set_dub(self, path: str, mark: bool = True) -> None:
+    def _choose_dub_track(self, track: int) -> None:
+        if track != self.profile.audio_track:
+            self.set_dub(self.profile.audio_path, track=track)
+
+    def set_dub(self, path: str, mark: bool = True, track: int | None = None) -> None:
+        """``track``: which of the file's audio tracks; None: the one in the dub's language."""
         info = self._probe(path)
         if not info:
             return
@@ -1684,8 +1693,12 @@ class MainWindow(QMainWindow):
         self.dub_info = info
         self._new_file_starts("dub")
         self._fill_dub_fps()
-        self.dub_detail = ext.probe_audio(path, self._ffprobe)
+        self.dub_tracks = ext.probe_video(path, self._ffprobe)["audio"]
+        if track is None or track >= len(self.dub_tracks):
+            track = ext.dub_track(self.dub_tracks, self.dub_lang.currentData())
+        self.dub_detail = ext.probe_audio(path, self._ffprobe, track)
         self.profile.audio_path = path
+        self.profile.audio_track = track
         self._preview_tempo = 1.0
         self._schedule_preview()
         self._load_waveform(path, video=False)
@@ -1699,7 +1712,8 @@ class MainWindow(QMainWindow):
     def _load_waveform(self, path: str, video: bool) -> None:
         if not self.tools:
             return
-        w = HDWorker(self.tools.ffmpeg, path, self.wf_rate, on_video_time=video)
+        w = HDWorker(self.tools.ffmpeg, path, self.wf_rate, on_video_time=video,
+                     track=None if video else self.profile.audio_track)
         lane = "video" if video else "dub"
 
         def on_done(hd):
@@ -1735,12 +1749,12 @@ class MainWindow(QMainWindow):
 
     def _reload_preview(self) -> None:
         try:
-            audio = self.profile.audio_path or ""
+            audio, track = self.profile.audio_path or "", self.profile.audio_track
             if self._preview_audio and os.path.exists(self._preview_audio):
-                audio = self._preview_audio
+                audio, track = self._preview_audio, 0
             else:
                 self._preview_audio = None
-            self.player.load(self.profile.video_path or "", audio)
+            self.player.load(self.profile.video_path or "", audio, track)
         except Exception as exc:
             log.warning("Preview load failed: %s", exc)
         plan = sync_engine.build_plan(self.sync_settings())
@@ -1776,11 +1790,20 @@ class MainWindow(QMainWindow):
                 if det.get("channels") and det["channels"] <= 2:
                     parts.append(tr("files.channels", n=det["channels"]))
             dc.detail.setText(" · ".join(parts))
+            dc.set_tracks([self._track_name(i, t) for i, t in enumerate(self.dub_tracks)], self.profile.audio_track)
             dc.button.setText(tr("files.change"))
         else:
             dc.name.setText(tr("files.none"))
             dc.detail.setText("")
+            dc.set_tracks([], 0)
             dc.button.setText(tr("files.choose"))
+
+    @staticmethod
+    def _track_name(index: int, track: dict) -> str:
+        """'2 · Greek · AC3 · 5.1 · Studio dub' in the list of a dub file with several audio tracks."""
+        code = ext.language_code(track)
+        parts = [str(index + 1), tr("dublang." + code) if code in DUB_LANGS else code, ext.describe_audio(track)]
+        return " · ".join(p for p in (*parts, track["title"]) if p)
 
     def _update_pages(self) -> None:
         self._update_dub_picture()
@@ -1930,7 +1953,7 @@ class MainWindow(QMainWindow):
             if vpath:
                 self.set_video(vpath, mark=False)
             if apath:
-                self.set_dub(apath, mark=False)
+                self.set_dub(apath, mark=False, track=prof.audio_track)
             # set_video may have reset fps fields from the file; restore the saved ones
             self.video_fps.setCurrentText(fps_name(prof.sync.video_fps))
             if prof.sync.enable_fps_conversion or prof.sync.audio_fps != prof.sync.video_fps:   # else: never chosen

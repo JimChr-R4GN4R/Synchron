@@ -112,6 +112,7 @@ T: dict[str, tuple[str, str]] = {
     "files.count": ("{n} από 2", "{n} of 2"),
     "files.drop_hint": ("Μπορείς και να σύρεις αρχεία πάνω στο παράθυρο.", "You can also drag files onto the window."),
     "files.channels": ("{n} κανάλια", "{n} ch"),
+    "files.track.tip": ("Ποιο κομμάτι ήχου του αρχείου είναι η μεταγλώττιση", "Which audio track of the file is the dub"),
     "files.no_audio": ("χωρίς ήχο", "no audio"),
     "files.loading": ("Φόρτωση κυματομορφής…", "Loading waveform…"),
 
