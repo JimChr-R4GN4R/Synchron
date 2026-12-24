@@ -248,6 +248,8 @@ CHANGELOG = [
          "<b>New features in pictures</b>: after an update, shows what is new step by step. Also in the Help menu."),
         ("Μεγάλο όνομα αρχείου χωρίς κενά: το δεξί πάνελ δεν κόβεται πια στην άκρη και το όνομα φαίνεται ολόκληρο.",
          "A long file name without spaces no longer makes the right panel run off the edge, and all of it is shown."),
+        ("Η ειδοποίηση για <b>νέα έκδοση</b> φαίνεται σε κάθε άνοιγμα, μέχρι την ενημέρωση ή την Παράλειψη.",
+         "The notice of a <b>new version</b> is shown at every start, until you update or skip it."),
         ("Στο Mac οι <b>διακόπτες</b> στο δεξί πάνελ είναι πλέον στην ίδια ευθεία.",
          "On the Mac the <b>switches</b> in the right panel now line up."),
         ("Στα Windows δεν αναβοσβήνει πια ένα μαύρο παράθυρο όταν διαλέγεις αρχείο.",
