@@ -27,7 +27,7 @@ def run(monkeypatch):
         monkeypatch.setattr(V, "rubberband_available", lambda: rubberband)
         monkeypatch.setattr(V, "stretch_rubberband", fake_rb)
         ex = V.Exporter(FFTools("ffmpeg", "ffprobe"), stretch_backend=backend)
-        monkeypatch.setattr(ex, "_run_with_progress", lambda cmd, cb, total: cmds.append(cmd))
+        monkeypatch.setattr(ex, "_run_with_progress", lambda cmd, cb, total, size: cmds.append(cmd))
         prof = SyncProfile(video_path="v.mkv", audio_path="d.ac3",
                            sync=SyncSettings(enable_time_stretch=True, stretch_factor=1.04),
                            export=ExportSettings(container="mkv", audio_codec="auto"))
