@@ -15,11 +15,12 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QWheelEvent
+from PySide6.QtGui import QBrush, QColor, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QWheelEvent
 from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QPushButton, QScrollBar, QVBoxLayout, QWidget,
 )
 
+from synchron.core.cuts import Part
 from synchron.gui import hdwave
 from synchron.gui.anim import Transition
 from synchron.i18n import ui_text
@@ -46,6 +47,7 @@ class WaveColors:
     offset: QColor = _c(250, 120, 90)
     playhead: QColor = _c(240, 240, 240)
     hover: QColor = _c(220, 220, 80)
+    overlap: QColor = _c(240, 166, 58)      # where a part of the dub covers the next one
     around: QColor | None = None            # the window's colour: draws the canvas with rounded corners
 
 
@@ -76,8 +78,9 @@ class WaveformCanvas(QWidget):
         self._drag_start_x: float | None = None
         self._drag_start_offset: float = 0.0
         self._hover_x: float | None = None   # crosshair position (px), None when not hovered
-        self._cut_flags: list[float] = []    # video time (s) of each cut: a flag in the dub lane
-        self._active_cut = -1                # the cut under the mouse in the cut list: its flag is green
+        self._parts: list[Part] = []         # of a dub with cuts: blocks in its lane
+        self._parts_end = 0.0                # s of the cut dub
+        self._selected = self._lit = -1      # the chosen part, and the one under the mouse in the cut list
         self._loading: set[str] = set()      # lanes ("video" / "dub") whose waveform is being read
         self._dots = 0
         self._dots_timer = QTimer(self)      # moves the dots of "Loading waveform..."
@@ -92,13 +95,27 @@ class WaveformCanvas(QWidget):
         self.update()
 
     # -- data setters --------------------------------------------------------
-    def set_cut_flags(self, seconds: list[float]) -> None:
-        self._cut_flags = seconds
+    def set_parts(self, parts: list[Part]) -> None:
+        """The parts of the dub (their end must be known); one alone is drawn as a dub without cuts."""
+        self._parts = parts if len(parts) > 1 else []
+        self._parts_end = max((p.stop for p in self._parts), default=0.0)
+        self._clamp_view()
         self.update()
 
-    def set_active_cut(self, index: int) -> None:
-        self._active_cut = index
+    def set_selected_part(self, index: int) -> None:
+        self._selected = index
         self.update()
+
+    def light_part(self, index: int) -> None:
+        """Show which part a row of the cut list is about (-1: none)."""
+        self._lit = index
+        self.update()
+
+    def part_at(self, sec: float) -> int | None:
+        """The part at a time of the video: the one heard there, else a silent one."""
+        at = (sec - self._offset_ms / 1000.0) * self._tempo
+        there = [p for p in self._parts if p.start + p.hidden <= at < p.stop]
+        return min(there, key=lambda p: p.muted).index if there else None
 
     def start_loading(self, lane: str) -> None:
         """Empty "video" or "dub" and show that its waveform is loading, until it is set or cleared."""
@@ -172,7 +189,7 @@ class WaveformCanvas(QWidget):
         return self._view_start
 
     def timeline(self) -> float:
-        dub_on_video = self._dub_dur / self._tempo if self._dub_dur else 0.0
+        dub_on_video = (self._parts_end or self._dub_dur) / self._tempo if self._dub_dur else 0.0
         return max(self._video_dur, dub_on_video, 0.001)
 
     def visible_len(self) -> float:
@@ -234,9 +251,12 @@ class WaveformCanvas(QWidget):
         self._paint_lane(p, self._video_peaks, self._video_dur, w, video_mid,
                          lane_h, c.video, offset_s=0.0, tempo=1.0)
         p.setOpacity(self._shown["dub"].value)
-        self._paint_lane(p, self._dub_peaks, self._dub_dur, w, dub_mid,
-                         lane_h, c.dub, offset_s=self._offset_ms / 1000.0,
-                         tempo=self._tempo)
+        if self._parts and self._dub_dur:
+            self._paint_parts(p, w, dub_mid, lane_h)
+        else:
+            self._paint_lane(p, self._dub_peaks, self._dub_dur, w, dub_mid,
+                             lane_h, c.dub, offset_s=self._offset_ms / 1000.0,
+                             tempo=self._tempo)
         p.setOpacity(1.0)
 
         for lane, mid, color in (("video", video_mid, c.video), ("dub", dub_mid, c.dub)):
@@ -267,16 +287,6 @@ class WaveformCanvas(QWidget):
         text = f"{self._offset_ms:+.0f} ms"
         self._label(p, max(8, min(label_x, w - 8 - p.fontMetrics().horizontalAdvance(text))), int(lane_h) + 34,
                     text, c.offset)
-
-        # cut flags
-        top, bottom = int(lane_h) + 20, int(lane_h + lane_h * 0.45)
-        for i, sec in enumerate(self._cut_flags):
-            x = self._visible_x(sec)
-            if x is None:
-                continue
-            on = i == self._active_cut
-            p.setPen(QPen(QColor(80, 220, 110) if on else QColor(230, 70, 70), 4 if on else 2))
-            p.drawLine(x, top, x, bottom)
 
         # playhead
         px = self._visible_x(self._playhead)
@@ -335,9 +345,68 @@ class WaveformCanvas(QWidget):
 
     def _paint_lane(self, p: QPainter, peaks: np.ndarray, dur: float, w: int,
                     mid: float, lane_h: float, color: QColor, *,
-                    offset_s: float, tempo: float) -> None:
+                    offset_s: float, tempo: float, span: tuple[int, int] | None = None) -> None:
         # real per-pixel maximum, antialiased (no aliasing when zoomed out, no steps when zoomed in)
-        hdwave.paint_lane(self, p, peaks, dur, w, mid, lane_h, color, offset_s=offset_s, tempo=tempo)
+        hdwave.paint_lane(self, p, peaks, dur, w, mid, lane_h, color, offset_s=offset_s, tempo=tempo,
+                           span=span)
+
+    def _part_x(self, dub_s: float) -> float:
+        """The pixel of a time of the cut dub, never far outside the view (Qt can't draw there)."""
+        x = self._sec_to_x(self._offset_ms / 1000.0 + dub_s / self._tempo)
+        return max(-20.0, min(x, self.width() + 20.0))
+
+    def _paint_parts(self, p: QPainter, w: int, mid: float, lane_h: float) -> None:
+        """Every part of the dub as a block with its own waveform. A silent one is only an outline; where a part
+        covers the beginning of the next, stripes show both and how long that is."""
+        c, top, height = self._colors, lane_h + 2, lane_h - 4
+        lane_opacity = p.opacity()
+
+        def wave(part: Part, first: float, last: float, color: QColor, opacity: float) -> None:
+            p.save()
+            p.setClipRect(QRectF(first, top, last - first, height))
+            p.setOpacity(lane_opacity * opacity)
+            self._paint_lane(p, self._dub_peaks, self._dub_dur, w, mid, lane_h, color, tempo=self._tempo,
+                             offset_s=self._offset_ms / 1000.0 + (part.start - part.src) / self._tempo,
+                             span=(max(0, int(first)), min(w, int(last) + 1)))
+            p.restore()
+
+        def tint(color: QColor, alpha: int) -> QColor:
+            return QColor(color.red(), color.green(), color.blue(), alpha)
+
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for part in sorted(self._parts, key=lambda part: not part.muted):       # silent ones at the back
+            x0, x1 = self._part_x(part.start), self._part_x(part.stop)
+            heard = self._part_x(part.start + part.hidden)
+            if x1 <= 0 or x0 >= w or heard >= x1:
+                continue
+            chosen, lit = part.index == self._selected, part.index == self._lit
+            block = QRectF(heard, top, max(2.0, x1 - heard), height).adjusted(1, 1, -1, -1)
+            p.setBrush(Qt.BrushStyle.NoBrush if part.muted else tint(c.dub, 70 if chosen or lit else 28))
+            p.setPen(QPen(c.playhead if chosen else c.dub, 2 if chosen or lit else 1,
+                          Qt.PenStyle.DashLine if part.muted else Qt.PenStyle.SolidLine))
+            p.drawRoundedRect(block, 5, 5)
+            wave(part, heard, x1, c.dub, 0.2 if part.muted else 1.0)
+            if block.width() > 26:
+                self._label(p, int(max(block.left(), 0)) + 7, int(block.bottom()) - 16, str(part.index + 1),
+                            c.tick if part.muted else c.dub)
+        for part in self._parts:
+            x0, x1 = self._part_x(part.start), self._part_x(part.start + part.hidden)
+            if part.hidden / self._tempo < 0.002 or x1 <= 0 or x0 >= w:
+                continue
+            both = QRectF(x0, top, max(3.0, x1 - x0), height).adjusted(0, 1, 0, -1)
+            wave(part, x0, x1, c.overlap, 0.6)
+            p.fillRect(both, tint(c.overlap, 45))
+            p.fillRect(both, QBrush(tint(c.overlap, 170), Qt.BrushStyle.BDiagPattern))
+            p.setPen(QPen(c.overlap, 1.5))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRect(both)
+            text = f"⚠ {part.hidden / self._tempo:.2f} s"
+            wide = p.fontMetrics().horizontalAdvance(text) + 10
+            if both.width() > 10:
+                x = min(max(both.center().x() - wide / 2 + 5, 5), w - wide)
+                self._label(p, int(x), int(mid) + 5, text, c.overlap)
+        p.restore()
 
     # -- interaction ---------------------------------------------------------
     def wheelEvent(self, e: QWheelEvent) -> None:  # noqa: N802

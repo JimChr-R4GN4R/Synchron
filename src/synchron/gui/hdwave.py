@@ -94,13 +94,16 @@ def _envelope(levels, rate: float, idx0: np.ndarray, idx1: np.ndarray) -> np.nda
         return np.zeros(len(idx0), dtype=np.float32)
     a0 = np.clip(idx0 // k, 0, n - 1).astype(np.int64)
     a1 = np.clip(np.maximum(-(-idx1 // k), a0 + 1), 1, n).astype(np.int64)
-    arr2 = np.append(arr, np.float32(0))
+    lo, hi = int(a0.min()), int(a1.max())
+    a0, a1 = a0 - lo, a1 - lo
+    arr2 = np.append(arr[lo:hi], np.float32(0))        # only what is drawn, not the whole file
     pairs = np.empty(2 * len(a0), dtype=np.int64)
     pairs[0::2], pairs[1::2] = a0, a1
     return np.maximum.reduceat(arr2, pairs)[0::2]   # max over exactly [a0, a1) per pixel
 
 
-def paint_lane(canvas, p: QPainter, peaks, dur, w, mid, lane_h, color: QColor, *, offset_s, tempo):
+def paint_lane(canvas, p: QPainter, peaks, dur, w, mid, lane_h, color: QColor, *, offset_s, tempo, span=None):
+    """``span``: draw only these pixels (first, last + 1) of the width."""
     hd = None
     store = getattr(canvas, "_hd", {})
     if peaks is getattr(canvas, "_video_peaks", None):
@@ -117,7 +120,10 @@ def paint_lane(canvas, p: QPainter, peaks, dur, w, mid, lane_h, color: QColor, *
     if w <= 1 or total == 0:
         return
     amp_h = lane_h / 2.0 * 0.9
-    x = np.arange(w + 1, dtype=np.float64)
+    x0, x1 = span or (0, w)
+    if x1 <= x0:
+        return
+    x = np.arange(x0, x1 + 1, dtype=np.float64)
     vs, vl = canvas.view_start(), canvas.visible_len()
     t = vs + x / w * vl                                   # timeline seconds at each pixel edge
     s = (t - offset_s) * tempo * rate                     # sample index in this lane
@@ -128,7 +134,7 @@ def paint_lane(canvas, p: QPainter, peaks, dur, w, mid, lane_h, color: QColor, *
         return
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    spp = (s[-1] - s[0]) / w
+    spp = (s[-1] - s[0]) / (x1 - x0)
     xs = np.nonzero(inside)[0]
     if hd is not None and spp < 2.0:
         # very high zoom: draw the actual signal
@@ -155,7 +161,7 @@ def paint_lane(canvas, p: QPainter, peaks, dur, w, mid, lane_h, color: QColor, *
     env = np.minimum(env, 1.0)
     top = mid - env * amp_h
     bot = mid + env * amp_h
-    xc = xs + 0.5
+    xc = xs + x0 + 0.5
     pts = [QPointF(a, b) for a, b in zip(xc.tolist(), top.tolist())]
     pts += [QPointF(a, b) for a, b in zip(xc[::-1].tolist(), bot[::-1].tolist())]
     fill = QColor(color)
