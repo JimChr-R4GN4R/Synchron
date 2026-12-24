@@ -1,12 +1,16 @@
 """The video's audio track that the dub is compared with: chosen in the list, seen, heard and saved."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from test_dub_track import TRACKS, window  # noqa: F401
 
 from synchron.core import codecs as C
+from synchron.gui.hdwave import HDWorker
 from synchron.gui.player_widget import PreviewPlayer
 from synchron.persistence import project_store as ps
+from synchron.ui.window import MainWindow
 
 
 @pytest.mark.parametrize("default, expected", [(None, 1), (0, 0), (1, 1)])
@@ -31,6 +35,18 @@ def test_another_track_is_loaded_and_saved(window, tmp_path, monkeypatch):  # no
     ps.save_profile(window.collect_profile(), path)
     window.set_video("many.mkv")
     assert window.open_project(path, ask=False) and window.profile.video_audio_track == 0
+
+
+def test_the_waveform_is_of_the_chosen_track(window, monkeypatch):  # noqa: F811
+    asked = []
+    monkeypatch.setattr("synchron.ui.window.HDWorker",
+                        lambda *args, **options: asked.append(options["track"]) or HDWorker(*args, **options))
+    monkeypatch.setattr(window, "_start_worker", lambda worker: None)
+    window.tools = SimpleNamespace(ffmpeg="ffmpeg", ffprobe="ffprobe")
+    window.profile.video_audio_track, window.profile.audio_track = 1, 0
+    MainWindow._load_waveform(window, "many.mkv", video=True)
+    MainWindow._load_waveform(window, "dub.mkv", video=False)
+    assert asked == [1, 0]
 
 
 def test_the_player_plays_the_chosen_track(window, monkeypatch):  # noqa: F811
