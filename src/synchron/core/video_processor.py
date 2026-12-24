@@ -9,14 +9,12 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-import ffmpeg  # ffmpeg-python, used for convenient probing
-
 from synchron import APP_NAME
 from synchron.core import codecs, sync_engine
 from synchron.core.audio_processor import rubberband_available, stretch_rubberband
 from synchron.core.ffmpeg_utils import (
-    ExportCancelled, FFmpegError, FFTools, _no_window_kwargs, error_from_stderr, pick_hwaccel,
-    progress_seconds,
+    ExportCancelled, FFTools, _no_window_kwargs, error_from_stderr, ffprobe_json,
+    pick_hwaccel, progress_seconds,
 )
 from synchron.models import ExportSettings, MediaInfo, SyncProfile
 
@@ -42,12 +40,9 @@ def _video_fps(stream: dict) -> float:
 
 
 def probe(tools: FFTools, path: str) -> MediaInfo:
-    """Return :class:`MediaInfo` for a media file via ffprobe."""
-    try:
-        data = ffmpeg.probe(path, cmd=tools.ffprobe)
-    except ffmpeg.Error as exc:  # type: ignore[attr-defined]
-        raise FFmpegError(f"ffprobe failed for {path}: {exc.stderr!r}") from exc
-
+    """Return :class:`MediaInfo` for a media file via ffprobe (FFmpegError if it can't be read)."""
+    data = ffprobe_json(tools.ffprobe, path, "stream=codec_type,width,height,avg_frame_rate,r_frame_rate,"
+                                             "sample_rate,channels:format=duration")
     info = MediaInfo(path=path)
     info.duration = float(data.get("format", {}).get("duration", 0.0) or 0.0)
     for st in data.get("streams", []):

@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-import ffmpeg
 import pytest
 
+from synchron.core import video_processor
 from synchron.core.video_processor import probe
 
 
@@ -18,5 +18,6 @@ from synchron.core.video_processor import probe
     ("25/1", "0/0", 25.0)])
 def test_fps(monkeypatch, nominal, average, expected):
     stream = {"codec_type": "video", "r_frame_rate": nominal, "avg_frame_rate": average}
-    monkeypatch.setattr(ffmpeg, "probe", lambda *a, **k: {"streams": [stream], "format": {"duration": "5204.66"}})
+    monkeypatch.setattr(video_processor, "ffprobe_json",
+                        lambda *a: {"streams": [stream], "format": {"duration": "5204.66"}})
     assert probe(SimpleNamespace(ffprobe="ffprobe"), "film.mp4").fps == pytest.approx(expected, abs=0.001)

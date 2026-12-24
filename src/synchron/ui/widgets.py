@@ -123,6 +123,7 @@ class Switch(QCheckBox):
 
     def __init__(self, *args):
         super().__init__(*args)
+        self.setAttribute(Qt.WidgetAttribute.WA_LayoutUsesWidgetRect)     # not macOS's margins for a check box
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         policy.setHeightForWidth(True)

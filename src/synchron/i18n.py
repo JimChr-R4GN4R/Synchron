@@ -126,12 +126,12 @@ T: dict[str, tuple[str, str]] = {
                  "You can also drag the lower (dub) waveform with the mouse."),
     "wf.tip": ("Κλικ: πήγαινε εκεί (Space για αναπαραγωγή από εκεί)\n"
                "Σύρσιμο πάνω (βίντεο): κύλιση στον χρόνο\n"
-               "Σύρσιμο κάτω (μεταγλώττιση): αλλαγή μετατόπισης\n"
+               "Σύρσιμο κάτω (μεταγλώττιση): αλλαγή μετατόπισης· με κοψίματα, μετακίνηση ενός κομματιού\n"
                "Ροδέλα: ζουμ · Shift + ροδέλα ή οριζόντια κύλιση: αριστερά / δεξιά\n"
                "Επαναφορά ζουμ: κουμπί «Επαναφορά» κάτω από την κυματομορφή",
                "Click: go there (Space plays from there)\n"
                "Drag top (video): scrub through time\n"
-               "Drag bottom (dub): change the offset\n"
+               "Drag bottom (dub): change the offset; with cuts, move one part\n"
                "Wheel: zoom · Shift + wheel or sideways scroll: left / right\n"
                "Reset zoom: the “Reset” button under the waveform"),
     "start.found": ("Πρώτος ήχος: βίντεο {v} · μεταγλώττιση {d}", "First sound: video {v} · dub {d}"),
@@ -321,10 +321,24 @@ T: dict[str, tuple[str, str]] = {
     "cut.none": ("Δεν υπάρχουν κοψίματα.", "No cuts yet."),
     "cut.gap": ("Κενό", "Gap"),
     "cut.goto": ("Μετάβαση σε αυτό το σημείο", "Go to this point"),
-    "cut.delete": ("Διαγραφή κοψίματος", "Delete cut"),
     "cut.clear": ("Διαγραφή όλων", "Delete all"),
-    "cut.drag_hint": ("Συμβουλή: {mod} + σύρσιμο στην κάτω κυματομορφή, μετά από ένα κόψιμο, αλλάζει το κενό του.",
-                      "Tip: {mod} + drag on the lower waveform after a cut changes its gap."),
+    "cut.drag_hint": ("Σύρε ένα κομμάτι στην κάτω κυματομορφή για να μετακινηθεί μόνο αυτό· με {mod}, μαζί με όλα τα "
+                      "επόμενα. Δεξί κλικ ή Delete: διαγραφή.",
+                      "Drag a part on the lower waveform to move only that one; with {mod}, everything after it too. "
+                      "Right click or Delete: delete it."),
+    "part.title": ("Κομμάτι {n}:  {a} – {b}", "Part {n}:  {a} – {b}"),
+    "part.covered": ("Τα πρώτα {d:.2f} s δεν ακούγονται: τα σκεπάζει προηγούμενο κομμάτι.",
+                     "The first {d:.2f} s aren't heard: an earlier part covers them."),
+    "part.covers": ("Σκεπάζει τα πρώτα {d:.2f} s του επόμενου κομματιού.",
+                    "Covers the first {d:.2f} s of the next part."),
+    "part.deleted": ("Διαγραμμένο: εδώ δεν ακούγεται τίποτα και τα άλλα μένουν στη θέση τους.",
+                     "Deleted: nothing is heard here, and the others stay where they are."),
+    "part.delete": ("Διαγραφή κομματιού", "Delete part"),
+    "part.restore": ("Επαναφορά κομματιού", "Bring part back"),
+    "part.join": ("Ένωση με το προηγούμενο", "Join with previous"),
+    "part.only_one": ("Είναι το μόνο κομμάτι που ακούγεται.", "It is the only part that is heard."),
+    "part.no_room": ("Δεν χωράει: ένα άλλο κομμάτι έχει μετακινηθεί στη θέση του.",
+                     "It doesn't fit: another part was moved to its place."),
     "cut.need_video": ("Διάλεξε πρώτα βίντεο.", "Choose a video first."),
     "cut.need_dub": ("Διάλεξε πρώτα μεταγλώττιση.", "Choose a dub first."),
     "cut.exists": ("Υπάρχει ήδη κόψιμο σε αυτό το σημείο.", "There is already a cut at this point."),

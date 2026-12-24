@@ -1,6 +1,7 @@
 """FFmpeg/FFprobe discovery and helpers."""
 from __future__ import annotations
 
+import json
 import logging
 import shutil
 import subprocess
@@ -181,6 +182,15 @@ def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
         log.error("ffmpeg failed (%d): %s", proc.returncode, proc.stderr[-2000:])
         raise error_from_stderr(proc.stderr)
     return proc
+
+
+def ffprobe_json(ffprobe: str, path: str, entries: str) -> dict:
+    """What ffprobe says about ``path`` (``entries``: its -show_entries). FFmpegError if it can't be read."""
+    try:
+        proc = run([ffprobe, "-v", "error", "-show_entries", entries, "-of", "json", path])
+        return json.loads(proc.stdout or "{}")
+    except (OSError, ValueError) as exc:        # ffprobe could not start, or its answer is not JSON
+        raise FFmpegError(f"ffprobe: {exc}") from exc
 
 
 @lru_cache(maxsize=4)

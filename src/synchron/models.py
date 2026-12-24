@@ -37,6 +37,7 @@ class SyncSettings:
     preserve_pitch: bool = True
     # Cuts in the dub: [{"src": seconds in the dub file, "gap_ms": ms of video time}].
     # gap_ms > 0 inserts silence there, gap_ms < 0 removes that much dub audio after the point.
+    # "muted": True silences the part that starts there (see core/cuts.py).
     cuts: list[dict[str, float]] = field(default_factory=list)
     # The second of the dub file (its first sound) that stays at the same video time when the speed changes.
     locked_start: float | None = None
@@ -48,6 +49,7 @@ class SyncSettings:
     def from_dict(cls, d: dict[str, Any]) -> "SyncSettings":
         s = cls(**{k: v for k, v in d.items() if k in cls.__slots__ and k != "cuts"})
         s.cuts = [{"src": float(c["src"]), "gap_ms": float(c.get("gap_ms", 0.0))}
+                  | ({"muted": True} if c.get("muted") else {})
                   for c in d.get("cuts") or [] if isinstance(c, dict) and "src" in c]
         return s
 

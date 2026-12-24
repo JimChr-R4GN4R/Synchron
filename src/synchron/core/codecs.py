@@ -15,7 +15,6 @@ Everything a decision needs comes from the profile (``SyncSettings.cuts``,
 from __future__ import annotations
 
 import dataclasses
-import json
 import logging
 import os
 import shutil
@@ -23,7 +22,8 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 
-from synchron.core.ffmpeg_utils import ExportCancelled, encoder_failed, pick_hwaccel, run
+from synchron.core.cuts import active_cuts, cut_filter
+from synchron.core.ffmpeg_utils import ExportCancelled, FFmpegError, encoder_failed, ffprobe_json, pick_hwaccel
 
 log = logging.getLogger(__name__)
 
@@ -166,16 +166,9 @@ def forget(path: str) -> None:
 def _ffprobe_json(ffprobe: str, path: str, entries: str) -> dict | None:
     """ffprobe output as a dict, or None if ffprobe could not run / read the file."""
     try:
-        proc = run([ffprobe, "-v", "error", "-show_entries", entries, "-of", "json", path], check=False)
-    except OSError as exc:
-        log.warning("ffprobe could not run (%s): %s", ffprobe, exc)
-        return None
-    if proc.returncode != 0:
-        log.warning("ffprobe failed on %s: %s", path, (proc.stderr or "").strip()[-300:])
-        return None
-    try:
-        return json.loads(proc.stdout or "{}")
-    except ValueError:
+        return ffprobe_json(ffprobe, path, entries)
+    except FFmpegError as exc:
+        log.warning("ffprobe failed on %s: %s", path, exc)
         return None
 
 
@@ -459,86 +452,6 @@ def encoder_args(c: Codec, bitrate: str | None, info: dict | None, container: st
     return args
 
 
-# ---- cuts: split the dub and insert / remove time at chosen points -----------------------------
-# A cut is {"src": seconds in the dub file, "gap_ms": milliseconds of video time}.
-# gap_ms > 0 inserts silence before the rest of the dub (video has a pause the dub lacks);
-# gap_ms < 0 removes that much dub audio right after the cut point.
-
-def clean_cuts(cuts, dub_duration: float | None = None, drop_zero: bool = False) -> list[dict]:
-    out: list[dict] = []
-    for c in sorted(cuts or [], key=lambda c: float(c["src"])):
-        src = float(c["src"])
-        gap = float(c.get("gap_ms", 0.0))
-        if src <= 0.0 or (dub_duration and src >= dub_duration) or (drop_zero and abs(gap) < 0.5):
-            continue
-        if out and abs(src - out[-1]["src"]) < 1e-3:
-            out[-1]["gap_ms"] += gap
-            continue
-        out.append({"src": src, "gap_ms": gap})
-    return out
-
-
-def effective_gaps(cuts, tempo: float) -> list[float]:
-    """Each cut's gap in dub-file seconds, as it really happens: a removal stops at the next cut.
-
-    (+) seconds of silence inserted, (-) seconds of dub removed. Same order as ``clean_cuts``.
-    """
-    cuts = clean_cuts(cuts)
-    out = []
-    for i, c in enumerate(cuts):
-        g = c["gap_ms"] / 1000.0 * tempo        # video time -> dub-file seconds (atempo applied later)
-        if g < 0 and i + 1 < len(cuts):
-            g = max(g, -(cuts[i + 1]["src"] - c["src"]))
-        out.append(g)
-    return out
-
-
-def clipped_cuts(cuts, tempo: float, dub_duration: float | None = None) -> list[int]:
-    """Indexes (``clean_cuts`` order) of removals that reach past the next cut or the end of the dub,
-    so less is removed than asked."""
-    cuts = clean_cuts(cuts)
-    out = []
-    for i, (c, g) in enumerate(zip(cuts, effective_gaps(cuts, tempo))):
-        asked = c["gap_ms"] / 1000.0 * tempo
-        if asked < 0 and (g > asked + 1e-6 or (dub_duration and c["src"] - asked > dub_duration + 1e-3)):
-            out.append(i)
-    return out
-
-
-def cut_segments(cuts, tempo: float):
-    """[(start_src, end_src_or_None, pad_after_src)] for the cut dub, in dub-file seconds."""
-    cuts = clean_cuts(cuts)
-    segs = []
-    start = 0.0
-    for c, g in zip(cuts, effective_gaps(cuts, tempo)):
-        pad = max(g, 0.0)
-        if c["src"] > start + 1e-4 or not segs:
-            segs.append([start, c["src"], pad])
-        else:                       # nothing left to play before this cut: its gap follows the last piece
-            segs[-1][2] += pad
-        start = c["src"] + max(-g, 0.0)
-    segs.append([start, None, 0.0])
-    return [tuple(x) for x in segs]
-
-
-def cut_filter(cuts, tempo: float, input_label: str = "0:a") -> str:
-    segs = cut_segments(cuts, tempo)
-    n = len(segs)
-    parts = [f"[{input_label}]asplit={n}" + "".join(f"[c{i}]" for i in range(n))] if n > 1 else []
-    labels = []
-    for i, (a, b, pad) in enumerate(segs):
-        src = f"[c{i}]" if n > 1 else f"[{input_label}]"
-        trim = f"atrim=start={a:.6f}" + (f":end={b:.6f}" if b is not None else "")
-        chain = f"{src}{trim},asetpts=PTS-STARTPTS"
-        if pad > 0:
-            chain += f",apad=pad_dur={pad:.6f}"
-        chain += f"[s{i}]"
-        parts.append(chain)
-        labels.append(f"[s{i}]")
-    parts.append("".join(labels) + f"concat=n={n}:v=0:a=1[out]")
-    return ";".join(parts)
-
-
 def cut_audio_cmd(ffmpeg: str, src: str, cuts, tempo: float, out: str, track: int = 0) -> list[str]:
     """Command that renders the cut dub to a 24-bit WAV."""
     return [ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex",
@@ -645,7 +558,7 @@ def _export_audio(exporter, profile, output, progress_cb=None, total_duration=0.
         raise
     except Exception as exc:
         plan = sync_engine.build_plan(profile.sync)
-        cuts_on = bool(clean_cuts(profile.sync.cuts, drop_zero=True))
+        cuts_on = bool(active_cuts(profile.sync.cuts))
         d = audio_decision(profile.audio_path, profile.export, plan, cuts_on, exporter._tools.ffprobe,
                            track=profile.audio_track)
         c = d.codec if d.mode == "encode" else None
@@ -668,7 +581,7 @@ def _export_audio(exporter, profile, output, progress_cb=None, total_duration=0.
 def _export(exporter, profile, output, progress_cb=None, total_duration=0.0):
     """Prepare the dub when needed (cuts, unnamed channel layout, delayed start), then export."""
     from synchron.core import sync_engine
-    cuts = clean_cuts(profile.sync.cuts, drop_zero=True)
+    cuts = active_cuts(profile.sync.cuts)
     plan = sync_engine.build_plan(profile.sync)
     ffprobe = exporter._tools.ffprobe
     d = audio_decision(profile.audio_path, profile.export, plan, bool(cuts), ffprobe,

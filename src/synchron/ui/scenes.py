@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QLabel, QListWidg
                                QVBoxLayout)
 
 from synchron.core.scene_match import Difference, NoMatch, SceneMatch, compare_scenes, fps_pair
+from synchron.core.sync_engine import build_plan
 from synchron.i18n import tr
 from synchron.models import SyncSettings
 
@@ -30,6 +31,24 @@ def matched_settings(sync: SyncSettings, match: SceneMatch, video_fps: float) ->
     return replace(sync, offset_ms=round(match.offset_ms, 1), cuts=match.cuts(), locked_start=None,
                    enable_fps_conversion=pair is not None, video_fps=video, audio_fps=dub,
                    enable_time_stretch=plain, stretch_factor=match.tempo if plain else 1.0)
+
+
+def chosen_settings(sync: SyncSettings, match: SceneMatch, chosen: list[Difference], video_fps: float,
+                    again: bool) -> SyncSettings:
+    """``sync`` with ``match``, cutting only the ``chosen`` differences.
+
+    ``again``: it was applied before, so what was changed by hand since then stays, unless the speed or the offset
+    is no longer the one found."""
+    new = matched_settings(sync, replace(match, differences=chosen), video_fps)
+    if (not again or abs(build_plan(sync).tempo - build_plan(new).tempo) > 1e-6
+            or abs(sync.offset_ms - new.offset_ms) >= 0.1):
+        return new
+    found = {c["src"] for c in match.cuts()}
+    wanted = {c["src"]: c for c in new.cuts}
+    kept = [c for c in sync.cuts if c["src"] not in found or c["src"] in wanted]
+    there = {c["src"] for c in kept}
+    cuts = kept + [c for src, c in wanted.items() if src not in there]
+    return replace(sync, cuts=sorted(cuts, key=lambda c: c["src"]))
 
 
 def result_lines(match: SceneMatch) -> list[tuple[Hold, str, Difference | None]]:
@@ -83,9 +102,11 @@ class SceneMatchWorker(QThread):
 
 
 class SceneBox(QFrame):
-    """Progress, then the differences found: which of them to cut, and a button that applies them."""
+    """Progress, then the differences found: which of them to cut, and a button that applies them.
+
+    They stay after applying, to choose others without comparing again."""
     showRequested = Signal(object)      # a Hold
-    applyRequested = Signal(object)
+    applyRequested = Signal(object, list, bool)     # the match, the differences to cut, applied before?
     runningChanged = Signal(bool)
 
     def __init__(self) -> None:
@@ -96,6 +117,7 @@ class SceneBox(QFrame):
         self._percent = 0
         self._error = ""
         self._skipped: list[Difference] = []    # not to be cut
+        self._applied = False
         self._on_text = False
         self.label = QLabel()
         self.label.setWordWrap(True)
@@ -163,16 +185,14 @@ class SceneBox(QFrame):
 
     def _finish(self, match: SceneMatch | None, error: str) -> None:
         self._worker = None
-        self.match, self._error, self._skipped = match, error, []
+        self.match, self._error, self._skipped, self._applied = match, error, [], False
         self.runningChanged.emit(False)
         self.refresh()
 
     def _apply(self) -> None:
-        match = self.match
-        self.clear()
-        if match is not None:
-            cut = [d for d in match.differences if d not in self._skipped]
-            self.applyRequested.emit(replace(match, differences=cut))
+        again, self._applied = self._applied, True
+        chosen = [d for d in self.match.differences if d not in self._skipped]
+        self.applyRequested.emit(self.match, chosen, again)
 
     def _show(self, item: QListWidgetItem) -> None:
         self.showRequested.emit(item.data(Qt.ItemDataRole.UserRole)[0])
@@ -215,7 +235,8 @@ class SceneBox(QFrame):
         self.apply_btn.setVisible(m is not None)
         self.apply_btn.setText(tr("scene.apply"))
         self.apply_btn.setToolTip(tr("scene.apply.tip"))
-        self.close_btn.setText(tr("cut.cancel") if running or m else "OK")
+        self.close_btn.setVisible(m is None)
+        self.close_btn.setText(tr("cut.cancel") if running else "OK")
         blocked = QSignalBlocker(self.list)
         self.list.clear()
         for hold, text, difference in result_lines(m) if m else []:

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFi
 
 from synchron.core import codecs as ext
 from synchron.core import sync_engine
+from synchron.core.cuts import active_cuts, clipped_cuts, set_gap
 from synchron.core.ffmpeg_utils import FFmpegError, resolve_tools
 from synchron.core.video_processor import Exporter, probe
 from synchron.gui.waveform_widget import WaveformWidget
@@ -26,14 +27,15 @@ from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSetti
 from synchron.persistence import project_store as ps
 
 from .convert_dialog import ConvertDialog
-from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_previews, player_offset_ms,
-                   preview_path, preview_plan, src_at_video, video_pos_of_cut)
+from .cuts import (BlackDetectWorker, CutPreviewWorker, cleanup_previews, player_offset_ms, preview_path, preview_plan,
+                   src_at_video)
 from synchron.gui.hdwave import HDWorker
 from .dub_picture import DubPicture, DubPictureBar, DubPlace, Hold, dub_place
 from .help import HelpDialog
 from .icons import icon
+from .parts import Dub, PartBox, PartEditor, part_note
 from .player import Player, fmt_dur, fmt_pos
-from .scenes import SceneBox, SceneMatchWorker, look_at, matched_settings
+from .scenes import SceneBox, SceneMatchWorker, chosen_settings, look_at
 from .starts import StartLock, StartsBox, matching_offset_ms
 from .style import color, use, wave_colors
 from .theme import SCHEMES, Theme
@@ -133,9 +135,6 @@ class MainWindow(QMainWindow):
         self._black_worker = None
         self._convert: ConvertDialog | None = None
         self._preview_worker = None
-        self._wave_worker = None
-        self._wave_token = 0
-        self._wave_pending = False
         self._hist: list[dict] = []
         self._hist_i = -1
         self._restoring = False
@@ -421,8 +420,11 @@ class MainWindow(QMainWindow):
         sizes = self.editor_split.sizes()
         old = self.waveform
         w = WaveformWidget()
-        self._timeline = TimelineFilter(w.canvas, self.seek_to, parent=w,
-                                        cut_drag=(self._cut_drag_begin, self._cut_drag_move))
+        self.parts = PartEditor(w.canvas, self._dub, parent=w)
+        self.parts.edited.connect(self._set_cuts)
+        self.parts.chosen.connect(lambda _i: self.part_box.refresh())
+        self.parts.refused.connect(lambda text: self.statusBar().showMessage(text, 5000))
+        self._timeline = TimelineFilter(w.canvas, self.seek_to, parent=w, parts=self.parts)
         w.canvas.installEventFilter(self._timeline)
         self._timeline.offset_locked = self.lock_btn.isChecked() if hasattr(self, "lock_btn") else False
         w.canvas.setToolTip(tr("wf.tip"))
@@ -779,6 +781,8 @@ class MainWindow(QMainWindow):
         sc("Shift+Left", lambda: self.nudge_frames(-1))
         sc("Shift+Right", lambda: self.nudge_frames(1))
         sc("C", self.cut_here)
+        for key in ("Delete", "Backspace"):
+            sc(key, lambda: self.parts.delete())
         sc("L", self.lock_btn.toggle)
 
     # ------------------------------------------------------------------ language
@@ -921,8 +925,6 @@ class MainWindow(QMainWindow):
                 s = self.sync_settings()
                 plan = sync_engine.build_plan(s)
         if abs(plan.tempo - self._last_tempo) > 1e-9:
-            if self.cuts:
-                self._refresh_dub_wave()
             self._schedule_preview()
         self._last_tempo = plan.tempo
         self.player.set_keep_pitch(s.preserve_pitch)
@@ -967,7 +969,8 @@ class MainWindow(QMainWindow):
         else:
             r["sum.drift"].setText(tr("sum.none"))
         active = [c for c in self.cuts if abs(c["gap_ms"]) >= 0.5]
-        r["sum.cuts"].setText(tr("sum.cuts_val", n=len(self.cuts), t=sum(c["gap_ms"] for c in active) / 1000)
+        r["sum.cuts"].setText(tr("sum.cuts_val", n=sum(c["src"] > 0 for c in self.cuts),
+                                     t=sum(c["gap_ms"] for c in active) / 1000)
                               if self.cuts else tr("sum.none"))
 
     def _update_notes(self) -> None:
@@ -981,7 +984,7 @@ class MainWindow(QMainWindow):
 
     def _decision(self, plan, ex: ExportSettings):
         """What the export will do with the dub — the same function the export itself uses."""
-        cuts_on = bool(ext.clean_cuts(self.cuts, drop_zero=True))
+        cuts_on = bool(active_cuts(self.cuts))
         return ext.audio_decision(self.profile.audio_path, ex, plan, cuts_on, self._ffprobe,
                                   track=self.profile.audio_track)
 
@@ -1183,7 +1186,6 @@ class MainWindow(QMainWindow):
             self.cuts = copy.deepcopy(sync.cuts)
             if cuts_changed:
                 self._rebuild_cut_rows()
-                self._refresh_dub_wave()
                 self._schedule_preview()
             self._on_change()
         finally:
@@ -1246,6 +1248,8 @@ class MainWindow(QMainWindow):
         s.add(self.cut_list_widget)
         self.cut_empty = self._t(hint(), "cut.none")
         s.add(self.cut_empty)
+        self.part_box = PartBox(lambda: self.parts, self._dub)
+        s.add(self.part_box)
         bottom = QHBoxLayout()
         self.cut_clear = self._t(Button(), "cut.clear")
         self.cut_clear.clicked.connect(self._clear_cuts)
@@ -1275,41 +1279,48 @@ class MainWindow(QMainWindow):
         dur = self.dub_info.duration if self.dub_info else 0
         if src <= 0.05 or (dur and src >= dur - 0.05):
             return False
-        if any(abs(c["src"] - src) < 0.2 for c in self.cuts):
+        if any(abs(c["src"] - src) < 0.2 for c in self.cuts if c["src"]):
             if not quiet:
                 self.statusBar().showMessage(tr("cut.exists"), 4000)
             return False
-        self.cuts.append({"src": round(src, 4), "gap_ms": round(gap_ms)})
-        self.cuts.sort(key=lambda c: c["src"])
-        self._rebuild_cut_rows()
-        self._cuts_changed()
+        cut = {"src": round(src, 4), "gap_ms": round(gap_ms)}
+        self._set_cuts(sorted([*self.cuts, cut], key=lambda c: c["src"]))
+        self.parts.choose(next(p.index for p in self._dub().parts() if p.src == cut["src"]))
         return True
+
+    def _dub(self) -> Dub:
+        plan = self._plan()
+        info = self.dub_info
+        return Dub(self.cuts, plan.offset_ms, plan.tempo,
+                   self._dub_hd.dur if self._dub_hd else info.duration if info else None)
+
+    def _set_cuts(self, cuts: list[dict], offset_ms: float | None = None) -> None:
+        self.cuts = cuts
+        if offset_ms is not None and offset_ms != self.offset_spin.value():
+            self.offset_spin.blockSignals(True)         # one change, with the cuts
+            self.offset_spin.setValue(offset_ms)
+            self.offset_spin.blockSignals(False)
+        if len(self._dub().parts()) - 1 != len(self._cut_rows):
+            self._rebuild_cut_rows()
+        self._schedule_preview()
+        self._on_change()
 
     def _clear_cuts(self) -> None:
         if self.cuts:
-            self.cuts = []
-            self._rebuild_cut_rows()
-            self._cuts_changed()
-
-    def _delete_cut(self, i: int) -> None:
-        if 0 <= i < len(self.cuts):
-            del self.cuts[i]
-            self._rebuild_cut_rows()
-            self._cuts_changed()
+            self._set_cuts([])
 
     def _set_gap(self, i: int, ms: float) -> None:
-        if 0 <= i < len(self.cuts) and abs(self.cuts[i]["gap_ms"] - ms) > 1e-6:
-            self.cuts[i]["gap_ms"] = float(ms)
-            self._cuts_changed()
+        dub = self._dub()
+        self._set_cuts(set_gap(self.cuts, i, ms, dub.tempo, dub.duration))
 
-    def _goto_cut(self, i: int) -> None:
-        plan = self._plan()
-        self.seek_to(video_pos_of_cut(self.cuts, i, plan.offset_ms, plan.tempo))
+    def _choose_part(self, i: int) -> None:
+        dub = self._dub()
+        self.parts.choose(i)
+        self.seek_to(dub.at(dub.parts()[i].start))
 
-    def _cuts_changed(self) -> None:
-        self._refresh_dub_wave()
-        self._schedule_preview()
-        self._on_change()
+    def _join_part(self, i: int) -> None:
+        self.parts.choose(i)
+        self.parts.join()
 
     def _rebuild_cut_rows(self) -> None:
         if not hasattr(self, "cut_list_layout"):
@@ -1319,17 +1330,18 @@ class MainWindow(QMainWindow):
             if it.widget():
                 it.widget().deleteLater()
         self._cut_rows = []
-        self.waveform.canvas.set_active_cut(-1)
-        for i, c in enumerate(self.cuts):
+        self.waveform.canvas.light_part(-1)
+        for part in self._dub().parts()[1:] if self.cuts else ():
+            i = part.index
             roww = CutRow()
-            roww.hovered.connect(lambda on, i=i: self.waveform.canvas.set_active_cut(i if on else -1))
+            roww.hovered.connect(lambda on, i=i: self.waveform.canvas.light_part(i if on else -1))
             h = QHBoxLayout(roww)
             h.setContentsMargins(6, 4, 6, 4)
             h.setSpacing(4)
             pos = Button()
             pos.setToolTip(tr("cut.goto"))
             pos.setFlat(True)
-            pos.clicked.connect(lambda _=False, i=i: self._goto_cut(i))
+            pos.clicked.connect(lambda _=False, i=i: self._choose_part(i))
             spin = QDoubleSpinBox()
             spin.setRange(-600000, 600000)
             spin.setDecimals(0)
@@ -1337,7 +1349,6 @@ class MainWindow(QMainWindow):
             spin.setSuffix(" ms")
             spin.setPrefix(tr("cut.gap") + " ")
             spin.setKeyboardTracking(False)
-            spin.setValue(c["gap_ms"])
             spin.valueChanged.connect(lambda v, i=i: self._set_gap(i, v))
             minus = Button("−100")
             plus = Button("+100")
@@ -1346,9 +1357,9 @@ class MainWindow(QMainWindow):
                 b.setMaximumWidth(48)
                 b.clicked.connect(lambda _=False, sp=spin, d=d: sp.setValue(sp.value() + d))
             dele = Button("✕")
-            dele.setToolTip(tr("cut.delete"))
+            dele.setToolTip(tr("part.join"))
             dele.setMaximumWidth(30)
-            dele.clicked.connect(lambda _=False, i=i: self._delete_cut(i))
+            dele.clicked.connect(lambda _=False, i=i: self._join_part(i))
             h.addWidget(pos)
             h.addWidget(spin, 1)
             h.addWidget(minus)
@@ -1367,50 +1378,20 @@ class MainWindow(QMainWindow):
         self.cut_drag_hint.setText(tr("cut.drag_hint", mod="⌥ Option" if IS_MAC else "Alt"))
         self.cut_drag_hint.setVisible(bool(self.cuts))
         self.cut_empty.setText(tr("cut.none"))
-        dur = self.dub_info.duration if self.dub_info else None
-        clipped = set(ext.clipped_cuts(self.cuts, plan.tempo, dur))
-        at = [video_pos_of_cut(self.cuts, i, plan.offset_ms, plan.tempo) for i in range(len(self.cuts))]
-        self.waveform.canvas.set_cut_flags(at)
-        for i, (pos, spin) in enumerate(self._cut_rows):
-            if i < len(self.cuts):
-                pos.setText("✂ " + fmt_pos(at[i]))
-                spin.setPrefix(("⚠ " if i in clipped else "") + tr("cut.gap") + " ")
-                spin.setToolTip(tr("cut.clipped") if i in clipped else "")
+        dub = self._dub()
+        clipped = clipped_cuts(self.cuts, plan.tempo, dub.duration)
+        for part, (pos, spin) in zip(dub.parts()[1:], self._cut_rows):
+            pos.setText(("✂ " if part.heard else "✕ ") + fmt_pos(max(0.0, dub.at(part.start))))
+            note = tr("cut.clipped") if part.index in clipped else part_note(part, dub)
+            if not spin.hasFocus() or abs(spin.value() - part.gap / plan.tempo * 1000) > 0.5:
+                spin.blockSignals(True)
+                spin.setValue(part.gap / plan.tempo * 1000)
+                spin.blockSignals(False)
+            spin.setPrefix(("⚠ " if note and not part.muted else "") + tr("cut.gap") + " ")
+            spin.setToolTip(note)
+        self.parts.show()
 
-    # waveform + preview with cuts
-    def _refresh_dub_wave(self) -> None:
-        """Show the dub waveform with the cuts applied. The cut waveform is built in the background;
-        while one is being built, further changes (e.g. Alt-drag) only ask for one more update."""
-        hd = self._dub_hd
-        if hd is None:
-            return
-        if not self.cuts:
-            self._wave_token += 1
-            self._show_dub_wave(hd, self._wave_token)
-            return
-        if self._wave_worker is not None and self._wave_worker.isRunning():
-            self._wave_pending = True
-            return
-        self._wave_pending = False
-        self._wave_token += 1
-        w = CutWaveWorker(hd, self.cuts, self._plan().tempo, self._wave_token)
-        w.done.connect(self._show_dub_wave)
-        w.finished.connect(self._wave_worker_finished)
-        self._wave_worker = w
-        self._start_worker(w)
-
-    def _wave_worker_finished(self) -> None:
-        self._wave_worker = None
-        if self._wave_pending:
-            self._refresh_dub_wave()
-
-    def _show_dub_wave(self, hd, token: int) -> None:
-        if token != self._wave_token:
-            return                                      # an older request
-        self.waveform.set_detail("dub", hd)
-        self.waveform.set_dub_waveform(hd.api_peaks(20000), hd.dur)
-        self.waveform.set_offset(self.offset_spin.value())
-
+    # preview with cuts
     def _schedule_preview(self) -> None:
         self._preview_timer.start()
 
@@ -1479,26 +1460,6 @@ class MainWindow(QMainWindow):
             if was_playing:
                 self.player.play()
         QTimer.singleShot(150, resume)
-
-    # Option/Alt + drag on the dub lane after a cut changes that cut's gap
-    def _cut_drag_begin(self, sec: float) -> bool:
-        if not self.cuts:
-            return False
-        plan = self._plan()
-        idx = None
-        for i in range(len(self.cuts)):
-            if video_pos_of_cut(self.cuts, i, plan.offset_ms, plan.tempo) <= sec:
-                idx = i
-        if idx is None:
-            return False
-        self._drag_cut = (idx, self.cuts[idx]["gap_ms"])
-        return True
-
-    def _cut_drag_move(self, delta_sec: float) -> None:
-        idx, start = getattr(self, "_drag_cut", (None, 0))
-        if idx is None or idx >= len(self._cut_rows):
-            return
-        self._cut_rows[idx][1].setValue(round(start + delta_sec * 1000))
 
     # black screens
     def detect_black(self) -> None:
@@ -1587,10 +1548,10 @@ class MainWindow(QMainWindow):
         self.scene_box.watch(w)
         self._start_worker(w)
 
-    def _apply_scenes(self, match) -> None:
+    def _apply_scenes(self, match, chosen: list, again: bool) -> None:
         self._hold = None
         self._hist_flush()
-        sync = matched_settings(self.sync_settings(), match, self.video_info.fps)
+        sync = chosen_settings(self.sync_settings(), match, chosen, self.video_info.fps, again)
         self._restore({"sync": sync.to_dict(), "export": self.export_settings().to_dict()})
         self._hist_push()               # one undo step
 
@@ -1654,6 +1615,7 @@ class MainWindow(QMainWindow):
         if not self.tools:
             self._error(tr("err.ffmpeg"))
             return None
+        ext.forget(path)            # the file may have changed since it was last read
         try:
             return probe(self.tools, path)
         except Exception as exc:  # FFmpegError or anything unexpected
@@ -1692,7 +1654,6 @@ class MainWindow(QMainWindow):
         if not info:
             return
         self._remember_dir("dub", path)
-        ext.forget(path)
         if self.profile.audio_path and self.profile.audio_path != path and not self._loading:
             self.cuts = []           # cuts belong to the previous dub
             self._rebuild_cut_rows()
@@ -1732,7 +1693,8 @@ class MainWindow(QMainWindow):
                 self.waveform.set_video_waveform(hd.api_peaks(20000), hd.dur)
             else:
                 self._dub_hd = hd
-                self._refresh_dub_wave()
+                self.waveform.set_detail("dub", hd)
+                self.waveform.set_dub_waveform(hd.api_peaks(20000), hd.dur)
                 self._on_change(mark=False)
 
         def on_failed(err):
@@ -1748,8 +1710,7 @@ class MainWindow(QMainWindow):
         w.failed.connect(on_failed)
         self._wave_loads[lane] = w
         if not video:
-            self._dub_hd = None                 # a cut changed meanwhile must not bring the old dub back
-            self._wave_token += 1
+            self._dub_hd = None
         self.waveform.start_loading(lane)
         self.statusBar().showMessage(tr("files.loading"), 3000)
         self._start_worker(w)

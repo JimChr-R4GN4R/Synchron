@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from PySide6.QtWidgets import QApplication
 
+from synchron.core.cuts import place_parts
 from synchron.gui.waveform_widget import WaveformCanvas
 
 HOUR = 3600.0
@@ -34,7 +35,7 @@ def test_big_offset_without_a_waveform(canvas, offset):
 
 
 def test_cuts_without_a_waveform(canvas):
-    canvas.set_cut_flags([HOUR])
+    canvas.set_parts(place_parts([{"src": HOUR, "gap_ms": 0}], 1.0, 2 * HOUR))
 
 
 def test_the_playhead_is_drawn_only_in_view(canvas):

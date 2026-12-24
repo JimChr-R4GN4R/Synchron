@@ -42,8 +42,8 @@ SP="$RT/python/Lib/site-packages"
 pip install -q --no-index --find-links whl --target "$SP" --only-binary=:all: --python-version 3.14 \
   --implementation cp --abi cp314 --platform win_amd64 --no-deps whl/*.whl
 rm -rf "$SP/bin" "$SP/pip" "$SP"/pip-*
-# make sure every module the app needs is there (the original engine imports ffmpeg-python)
-for m in PySide6 shiboken6 numpy soundfile.py cffi ffmpeg future past; do
+# make sure every module the app needs is there
+for m in PySide6 shiboken6 numpy soundfile.py cffi; do
   [ -e "$SP/$m" ] || { echo "MISSING library: $m" >&2; exit 1; }
 done
 python3 "$ROOT/packaging/tools/prune_pyside_win.py" "$SP"

@@ -73,7 +73,7 @@ E-AC3, AC3, TrueHD, DTS, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack, TTA, PCM.<
 <p>Αν και η μεταγλώττιση είναι βίντεο (π.χ. εγγραφή από την τηλεόραση), η <b>Σύγκριση σκηνών</b> συγκρίνει τις
 εικόνες και βρίσκει ταχύτητα, μετατόπιση και τις σκηνές που υπάρχουν μόνο στο ένα. Σημεία με ⚠ έχουν άλλη ταχύτητα
 από το υπόλοιπο και δεν διορθώνονται πλήρως. Κλικ σε μια διαφορά δείχνει και τις δύο σκηνές. Με τα κουτάκια
-διαλέγεις ποιες θα κοπούν, ή όλες μαζί.</p>
+διαλέγεις ποιες θα κοπούν, ή όλες μαζί. Η λίστα μένει και μετά την εφαρμογή, για να διαλέξεις κι άλλες.</p>
 <p>Η <b>Εικόνα της μεταγλώττισης</b> (κάτω από το βίντεο) δείχνει το βίντεό της πάνω δεξιά. Κλικ πάνω του το βάζει
 διάφανο μπροστά από το αρχικό, με όση <b>αδιαφάνεια</b> ορίσεις· ξανά κλικ το επιστρέφει στη γωνία.</p>
 
@@ -83,7 +83,11 @@ E-AC3, AC3, TrueHD, DTS, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack, TTA, PCM.<
 <li><b>Σύρσιμο στην πάνω λωρίδα</b> (βίντεο): κύλιση στον χρόνο.</li>
 <li><b>Σύρσιμο στην κάτω λωρίδα</b> (μεταγλώττιση): αλλαγή μετατόπισης — εκτός αν είναι πατημένο το
 <b>Κλείδωμα από το ποντίκι</b> (πλήκτρο L), οπότε το ποντίκι δεν αλλάζει τη μετατόπιση.</li>
-<li><b>⌥ Option + σύρσιμο</b> κάτω, μετά από ένα κόψιμο: αλλάζει το κενό του κοψίματος.</li>
+<li>Με κοψίματα, η μεταγλώττιση είναι χωρισμένη σε <b>κομμάτια</b>. Σύρε ένα για να μετακινηθεί μόνο αυτό· με
+<b>⌥ Option</b>, μαζί με όλα τα επόμενα· δίπλα στα κομμάτια, όλη η μεταγλώττιση. <b>Δεξί κλικ</b> ή <b>Delete</b>:
+διαγραφή κομματιού (τα άλλα μένουν στη θέση τους), επαναφορά, ένωση με το προηγούμενο.</li>
+<li>Οι <b>πορτοκαλί ρίγες</b> δείχνουν πού ένα κομμάτι πέφτει πάνω στο επόμενο και για πόσα δευτερόλεπτα. Εκεί ακούγεται
+το προηγούμενο και η αρχή του επόμενου δεν ακούγεται.</li>
 <li><b>Ροδέλα</b>: ζουμ · <b>⇧ + ροδέλα</b> ή οριζόντια κύλιση στο trackpad: αριστερά / δεξιά ·
 κουμπί <b>Επαναφορά</b>: επαναφορά ζουμ.</li>
 <li>Κατά την αναπαραγωγή η προβολή ακολουθεί αυτόματα.</li>
@@ -152,7 +156,8 @@ playhead with <b>✂ Cut here</b> (key C) and type the gap. A negative gap remov
 re-encoded (same codec with “auto”).</p>
 <p>If the dub is a video too (e.g. a TV recording), <b>Compare scenes</b> compares the pictures and finds the speed,
 the offset and the scenes that only one of them has. Parts marked ⚠ have another speed than the rest and can't be
-fully corrected. Click a difference to see both scenes. The tick boxes choose which ones are cut, or all of them.</p>
+fully corrected. Click a difference to see both scenes. The tick boxes choose which ones are cut, or all of them.
+The list stays after applying, so you can choose others.</p>
 <p><b>Show the dub's video</b> (under the video) shows its picture at the top right. Click it to lay it see-through
 over the original, with the <b>opacity</b> you set; click again to put it back in the corner.</p>
 
@@ -162,7 +167,11 @@ over the original, with the <b>opacity</b> you set; click again to put it back i
 <li><b>Drag in the top lane</b> (video): scrub through time.</li>
 <li><b>Drag in the bottom lane</b> (dub): change the offset — unless <b>Lock against the mouse</b> is on (key L), then the
 mouse does not change the offset.</li>
-<li><b>⌥ Option + drag</b> at the bottom, after a cut: changes the cut's gap.</li>
+<li>With cuts, the dub is split into <b>parts</b>. Drag one to move only that part; with <b>⌥ Option</b>, everything
+after it too; beside the parts, the whole dub. <b>Right click</b> or <b>Delete</b>: delete a part (the others stay where
+they are), bring it back, join it with the previous one.</li>
+<li><b>Orange stripes</b> show where a part lies over the next one, and for how many seconds. The earlier part is heard
+there, and the beginning of the later one isn't.</li>
 <li><b>Wheel</b>: zoom · <b>⇧ + wheel</b> or sideways trackpad scroll: left / right ·
 <b>Reset</b> button: reset zoom.</li>
 <li>While playing, the view follows the playhead.</li>
@@ -187,7 +196,9 @@ KEYS = [
     ("Κλικ / Click", "Μετάβαση σε εκείνο το σημείο", "Go to that point"),
     ("C", "Κόψιμο μεταγλώττισης στη θέση αναπαραγωγής", "Cut the dub at the playhead"),
     ("L", "Κλείδωμα / ξεκλείδωμα μετατόπισης για το ποντίκι", "Lock / unlock the offset against the mouse"),
-    ("⌥ + σύρσιμο / drag", "Αλλαγή κενού κοψίματος", "Change a cut's gap"),
+    ("Σύρσιμο / Drag", "Με κοψίματα: μετακίνηση ενός κομματιού", "With cuts: move one part"),
+    ("⌥ + σύρσιμο / drag", "Μαζί με όλα τα επόμενα κομμάτια", "Everything after it too"),
+    ("Delete", "Διαγραφή του επιλεγμένου κομματιού", "Delete the chosen part"),
     ("⇧ + ροδέλα / wheel", "Αριστερά / δεξιά στο timeline", "Left / right on the timeline"),
     ("⌘?", "Βοήθεια", "Help"),
 ]
@@ -206,16 +217,28 @@ CHANGELOG = [
          "(PolyForm Noncommercial 1.0.0).",
          "<b>License</b>: Synchron is free for noncommercial use, with attribution (PolyForm Noncommercial 1.0.0)."),
         ("<b>Σύγκριση σκηνών</b>: όταν και η μεταγλώττιση είναι βίντεο, βρίσκει από τις εικόνες ταχύτητα, "
-         "μετατόπιση και τις σκηνές που υπάρχουν μόνο στο ένα. Διαλέγεις ποιες θα κοπούν, ή όλες.",
+         "μετατόπιση και τις σκηνές που υπάρχουν μόνο στο ένα. Διαλέγεις ποιες θα κοπούν, ή όλες, "
+         "και η λίστα μένει για να διαλέξεις κι άλλες μετά.",
          "<b>Compare scenes</b>: when the dub is a video too, finds the speed, the offset and the scenes that only "
-         "one of them has, from the pictures. You choose which ones to cut, or all."),
+         "one of them has, from the pictures. You choose which ones to cut, or all, and the list stays so you can "
+         "choose others later."),
+        ("<b>Κομμάτια</b>: κάθε κόψιμο χωρίζει την κυματομορφή σε κομμάτια που σύρονται, διαγράφονται και επανέρχονται "
+         "ξεχωριστά. Όπου πέφτουν το ένα πάνω στο άλλο φαίνονται ρίγες.",
+         "<b>Parts</b>: every cut splits the waveform into parts that can be moved, deleted and brought back one by "
+         "one. Stripes show where they overlap."),
         ("<b>Εικόνα της μεταγλώττισης</b>: το βίντεό της στη γωνία ή διάφανο μπροστά από το αρχικό.",
          "<b>The dub's video</b>: in the corner, or see-through over the original."),
         ("<b>Νέες λειτουργίες με εικόνες</b>: μετά από κάθε ενημέρωση δείχνει βήμα βήμα τι καινούριο υπάρχει. "
          "Ανοίγει και από τη Βοήθεια.",
          "<b>New features in pictures</b>: after an update, shows what is new step by step. Also in the Help menu."),
+        ("Εργαλεία → <b>Μαζική μετατροπή ήχου</b>: πολλά αρχεία σε άλλον codec, με την εικόνα ή μόνο ο ήχος.",
+         "Tools → <b>Batch audio conversion</b>: many files to another codec, with the picture or audio only."),
         ("Μεγάλο όνομα αρχείου χωρίς κενά: το δεξί πάνελ δεν κόβεται πια στην άκρη και το όνομα φαίνεται ολόκληρο.",
          "A long file name without spaces no longer makes the right panel run off the edge, and all of it is shown."),
+        ("Στο Mac οι <b>διακόπτες</b> στο δεξί πάνελ είναι πλέον στην ίδια ευθεία.",
+         "On the Mac the <b>switches</b> in the right panel now line up."),
+        ("Στα Windows δεν αναβοσβήνει πια ένα μαύρο παράθυρο όταν διαλέγεις αρχείο.",
+         "On Windows a black window no longer flashes when you choose a file."),
     ]),
     ("2.2.0", [
         ("<b>Νέα εμφάνιση</b>: καθαρότερο παράθυρο με κάρτες, νέα εικονίδια, διακόπτες και ομαλές μεταβάσεις. "
@@ -250,8 +273,6 @@ CHANGELOG = [
          "The video's and the dub's waveform show <b>“Loading…”</b> while the file is being read."),
         ("Κενό <b>bitrate</b> στην εξαγωγή = ίδια ποιότητα με τη μεταγλώττιση σε κάθε codec (π.χ. AAC 256k → AC3 448k).",
          "An empty export <b>bitrate</b> = the same quality as the dub in any codec (e.g. AAC 256k → AC3 448k)."),
-        ("Εργαλεία → <b>Μαζική μετατροπή ήχου</b>: πολλά αρχεία σε άλλον codec, με την εικόνα ή μόνο ο ήχος.",
-         "Tools → <b>Batch audio conversion</b>: many files to another codec, with the picture or audio only."),
         ("Στο Mac το εικονίδιο στο Dock και στην εναλλαγή εφαρμογών έχει πλέον το ίδιο μέγεθος με των άλλων "
          "εφαρμογών.",
          "On the Mac the icon in the Dock and the app switcher is now the same size as other apps' icons."),

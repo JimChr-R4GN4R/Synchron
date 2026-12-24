@@ -42,6 +42,27 @@ class Feature:
 # Newest first. "next" is renamed at a release, together with the one in help.CHANGELOG.
 TOURS: list[tuple[str, tuple[Feature, ...]]] = [
     ("next", (
+        Feature(("Κομμάτια της μεταγλώττισης", "The dub in parts"), (
+            Step("parts_1", (
+                "Πήγαινε στο σημείο που θέλεις και πάτησε <b>Κόψιμο εδώ</b> ή το πλήκτρο <b>C</b>. Η κυματομορφή της "
+                "μεταγλώττισης χωρίζεται σε αριθμημένα κομμάτια.",
+                "Go to the point you want and press <b>Cut here</b> or the <b>C</b> key. The dub's waveform is split "
+                "into numbered parts.")),
+            Step("parts_2", (
+                "<b>Σύρε</b> ένα κομμάτι: μετακινείται μόνο αυτό. Με <b>Alt</b> (Option στο Mac) μετακινούνται και όλα "
+                "τα επόμενα.",
+                "<b>Drag</b> a part to move only that one. With <b>Alt</b> (Option on the Mac), everything after it "
+                "moves too.")),
+            Step("parts_3", (
+                "Οι <b>πορτοκαλί ρίγες</b> δείχνουν ότι ένα κομμάτι έπεσε πάνω στο επόμενο, και για πόσο. Εκεί "
+                "ακούγεται το προηγούμενο κομμάτι.",
+                "<b>Orange stripes</b> show that a part lies over the next one, and for how long. The earlier part is "
+                "heard there.")),
+            Step("parts_4", (
+                "<b>Delete</b> ή δεξί κλικ διαγράφει ένα κομμάτι και τα άλλα μένουν στη θέση τους. Μένει ένα "
+                "περίγραμμα, για να το επαναφέρεις όποτε θέλεις.",
+                "<b>Delete</b> or a right click deletes a part, and the others stay where they are. An outline stays, "
+                "so you can bring it back whenever you want.")))),
         Feature(("Σύγκριση σκηνών", "Compare scenes"), (
             Step("scenes_1", (
                 "Διάλεξε μεταγλώττιση που είναι και αυτή βίντεο, π.χ. εγγραφή από την τηλεόραση. Στα «Κοψίματα» πάτησε "
@@ -57,9 +78,9 @@ TOURS: list[tuple[str, tuple[Feature, ...]]] = [
                 "Click a difference to see both scenes together: the video, and the dub in the corner.")),
             Step("scenes_4", (
                 "Διάλεξε ποιες σκηνές θα κοπούν, ή όλες, και πάτησε <b>Εφαρμογή</b>: η ταχύτητα, η μετατόπιση και τα "
-                "κοψίματα μπαίνουν μόνα τους. Αν δεν σου αρέσει, κάνε αναίρεση.",
+                "κοψίματα μπαίνουν μόνα τους. Η λίστα μένει, για να διαλέξεις κι άλλες μετά.",
                 "Tick the scenes to cut, or all of them, and press <b>Apply</b>: the speed, the offset and the cuts "
-                "are set for you. If you don't like the result, undo it.")))),
+                "are set for you. The list stays, so you can choose others later.")))),
         Feature(("Εικόνα της μεταγλώττισης", "The dub's video"), (
             Step("dubpic_1", (
                 "Άνοιξε την <b>Εικόνα της μεταγλώττισης</b> κάτω από το βίντεο. Το βίντεό της φαίνεται στη γωνία, "

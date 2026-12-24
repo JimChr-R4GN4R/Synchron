@@ -161,6 +161,13 @@ class Photographer:
         end = time.monotonic() + seconds
         self.wait(lambda: time.monotonic() > end, "", seconds + 5)
 
+    def move_part(self, index: int, seconds: float) -> None:
+        """As with the mouse."""
+        dub = self.w._dub()
+        self.w.parts.press(dub.at(dub.parts()[index].start + 1), with_rest=False)
+        self.w.parts.drag(seconds, 0.0)
+        self.rest(0.6)
+
     def save(self, name: str, image: QImage) -> None:
         image.save(str(self.out / f"{name}_{self.code}_{self.look}.png"))
 
@@ -201,6 +208,27 @@ class Photographer:
         w.offset_spin.setValue(w.offset_spin.value() + 1500)        # a little wrong: two boats
         self.rest(1.5)
         self.save("dubpic_2", shot(picture, [w.dub_bar.slider]))
+        # the parts
+        w._clear_cuts()
+        w.player.view.set_over(False)
+        w.offset_spin.setValue(0)
+        wave = w.waveform.canvas
+        wave.setFixedSize(760, 260)
+        for second in (25.0, 50.0, 75.0):
+            w.seek_to(second)
+            w.cut_here()
+        self.rest(0.6)
+        self.save("parts_1", shot(wave, []))
+        self.move_part(3, 6.0)
+        self.save("parts_2", shot(wave, []))
+        self.move_part(3, -6.0)
+        self.move_part(1, 11.0)
+        self.save("parts_3", shot(wave, []))
+        self.move_part(1, -11.0)
+        w.parts.choose(2)
+        w.parts.delete()
+        self.rest(0.6)
+        self.save("parts_4", shot(wave, []))
         os._exit(0)                         # nothing to save, and no waiting for the players
 
 
