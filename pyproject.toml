@@ -27,7 +27,7 @@ version = {attr = "synchron.__version__"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-synchron = ["../config/*.toml", "ui/images/*.png"]
+synchron = ["../config/*.toml", "ui/images/*.png", "ui/images/tour/*.png"]
 
 [tool.ruff]
 line-length = 120

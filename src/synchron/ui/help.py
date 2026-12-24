@@ -70,6 +70,11 @@ E-AC3, AC3, TrueHD, DTS, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack, TTA, PCM.<
 το υπόλοιπο μετακινείται όσο κρατάει η παύση. Ή κόψε χειροκίνητα στη θέση αναπαραγωγής με
 <b>✂ Κόψιμο εδώ</b> (πλήκτρο C) και γράψε το κενό. Αρνητικό κενό αφαιρεί ήχο. Με κοψίματα ο ήχος
 ξαναγράφεται (στον ίδιο codec στο «αυτόματα»).</p>
+<p>Αν και η μεταγλώττιση είναι βίντεο (π.χ. εγγραφή από την τηλεόραση), η <b>Σύγκριση σκηνών</b> συγκρίνει τις
+εικόνες και βρίσκει ταχύτητα, μετατόπιση και τις σκηνές που υπάρχουν μόνο στο ένα. Σημεία με ⚠ έχουν άλλη ταχύτητα
+από το υπόλοιπο και δεν διορθώνονται πλήρως. Κλικ σε μια διαφορά δείχνει και τις δύο σκηνές.</p>
+<p>Η <b>Εικόνα της μεταγλώττισης</b> (κάτω από το βίντεο) δείχνει το βίντεό της πάνω δεξιά. Κλικ πάνω του το βάζει
+διάφανο μπροστά από το αρχικό, με όση <b>αδιαφάνεια</b> ορίσεις· ξανά κλικ το επιστρέφει στη γωνία.</p>
 
 <h3>Κυματομορφή = timeline</h3>
 <ul>
@@ -144,6 +149,11 @@ acceleration (VideoToolbox), CRF quality.</li>
 <b>Add as cuts</b> — the dub is cut there and the rest moves by the length of the pause. Or cut manually at the
 playhead with <b>✂ Cut here</b> (key C) and type the gap. A negative gap removes audio. With cuts the audio is
 re-encoded (same codec with “auto”).</p>
+<p>If the dub is a video too (e.g. a TV recording), <b>Compare scenes</b> compares the pictures and finds the speed,
+the offset and the scenes that only one of them has. Parts marked ⚠ have another speed than the rest and can't be
+fully corrected. Click a difference to see both scenes.</p>
+<p><b>Show the dub's video</b> (under the video) shows its picture at the top right. Click it to lay it see-through
+over the original, with the <b>opacity</b> you set; click again to put it back in the corner.</p>
 
 <h3>Waveform = timeline</h3>
 <ul>
@@ -185,9 +195,24 @@ KEYS = [
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
     ("next", [
+        ("Μεταγλώττιση <b>από βίντεο με πολλά κομμάτια ήχου</b>: διαλέγεις ποιο είναι η μεταγλώττιση (αρχικά αυτό στη "
+         "γλώσσα της). Πριν έπαιρνε πάντα το πρώτο.",
+         "Dub <b>from a video with several audio tracks</b>: choose which one is the dub (at first, the one in its "
+         "language). Before, it always took the first."),
+    ]),
+    ("next", [
         ("<b>Άδεια χρήσης</b>: το Synchron είναι ελεύθερο για μη εμπορική χρήση, με αναφορά στους δημιουργούς "
          "(PolyForm Noncommercial 1.0.0).",
          "<b>License</b>: Synchron is free for noncommercial use, with attribution (PolyForm Noncommercial 1.0.0)."),
+        ("<b>Σύγκριση σκηνών</b>: όταν και η μεταγλώττιση είναι βίντεο, βρίσκει από τις εικόνες ταχύτητα, "
+         "μετατόπιση και τις σκηνές που υπάρχουν μόνο στο ένα.",
+         "<b>Compare scenes</b>: when the dub is a video too, finds the speed, the offset and the scenes that only "
+         "one of them has, from the pictures."),
+        ("<b>Εικόνα της μεταγλώττισης</b>: το βίντεό της στη γωνία ή διάφανο μπροστά από το αρχικό.",
+         "<b>The dub's video</b>: in the corner, or see-through over the original."),
+        ("<b>Νέες λειτουργίες με εικόνες</b>: μετά από κάθε ενημέρωση δείχνει βήμα βήμα τι καινούριο υπάρχει. "
+         "Ανοίγει και από τη Βοήθεια.",
+         "<b>New features in pictures</b>: after an update, shows what is new step by step. Also in the Help menu."),
         ("Μεγάλο όνομα αρχείου χωρίς κενά: το δεξί πάνελ δεν κόβεται πια στην άκρη και το όνομα φαίνεται ολόκληρο.",
          "A long file name without spaces no longer makes the right panel run off the edge, and all of it is shown."),
         ("Στο Mac οι <b>διακόπτες</b> στο δεξί πάνελ είναι πλέον στην ίδια ευθεία.",
