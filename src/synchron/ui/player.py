@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor
+from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QLabel, QStyle, QStyleOptionSlider
 
 from synchron.gui.anim import Transition
@@ -10,8 +11,16 @@ from synchron.gui.player_widget import PreviewPlayer, SeekSlider
 from synchron.i18n import tr
 
 from . import icons
+from .dub_picture import PictureView
 from .style import color
 from .widgets import Button, painter, set_label_icon
+
+
+def fmt_pos(sec: float) -> str:
+    sec = max(0.0, sec or 0.0)
+    m, s = divmod(sec, 60)
+    h, m = divmod(int(m), 60)
+    return f"{h}:{m:02d}:{s:04.1f}" if h else f"{m}:{s:04.1f}"
 
 
 def fmt_dur(sec: float) -> str:
@@ -75,6 +84,9 @@ class Player(PreviewPlayer):
         root, bar = self.layout(), self.controls
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
+        self.view = PictureView()                # instead of the video widget while the dub's picture is shown
+        self.view.setVisible(False)
+        root.insertWidget(1, self.view, 1)
         bar.setSpacing(12)
         self._playing = False
         play = Button()
@@ -100,6 +112,24 @@ class Player(PreviewPlayer):
         self._video.durationChanged.connect(lambda ms: self._total.setText(fmt_dur(ms / 1000)))
         self.positionChanged.connect(lambda sec: self._now.setText(fmt_dur(int(sec))))
         self.refresh()
+
+    def show_two_pictures(self, on: bool) -> None:
+        """Draw the video in ``view``, which can show the dub's picture too, or in the usual widget."""
+        if on == self.view.isVisibleTo(self):
+            return
+        self.view.setVisible(on)
+        self._video_widget.setVisible(not on)
+        if on:
+            self._video.setVideoSink(self.view.video_sink)
+        else:
+            self._video.setVideoOutput(self._video_widget)
+        if self._video.playbackState() == QMediaPlayer.PlaybackState.PausedState:
+            self._video.setPosition(self._video.position())      # the new place has no picture yet
+
+    def show_still(self, ms: int) -> None:
+        """Pause at ``ms`` and show that picture, also when nothing was played yet."""
+        self.pause()
+        self.seek_ms(ms)
 
     def _show_playing(self, playing: bool) -> None:
         self._playing = playing

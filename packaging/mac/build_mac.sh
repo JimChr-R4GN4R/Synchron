@@ -13,12 +13,12 @@ VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$ROOT/src/synchron/__init__.
 PY_TAG="20260718"; PY_VER="3.14.6"   # python-build-standalone; hash = its release's SHA256SUMS
 PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/$PY_TAG/cpython-$PY_VER%2B$PY_TAG-aarch64-apple-darwin-install_only_stripped.tar.gz"
 PY_SHA="5e8e0746cb0108d138f510cfbb28c4b031b9ed63bbbe3e43a34c77d4663c4fa1"
-# Static FFmpeg for Apple Silicon. To use another build (e.g. a newer one from the builds linked on
-# ffmpeg.org), set FFMPEG_URL / FFMPEG_SHA256 (a gzip of the binary, or the plain binary).
-FFMPEG_URL="${FFMPEG_URL:-https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-arm64.gz}"
-FFMPEG_SHA="${FFMPEG_SHA256:-8923876afa8db5585022d7860ec7e589af192f441c56793971276d450ed3bbfa}"
-FFPROBE_URL="https://registry.npmjs.org/@ffprobe-installer/darwin-arm64/-/darwin-arm64-5.0.1.tgz"
-FFPROBE_SHA="27069fc32879761968823c3ce5353d3c6573f5df7d83d40b60bc2d878e886d39"
+# Static FFmpeg 7.1.1 for Apple Silicon (macOS 12+), GPL, by Martin Riedl; the same version as on Windows (8.1.2, 9.0.2
+# and 9.1 failed the export matrix: Opus / Vorbis). It must not be a "nonfree" build: those may not be redistributed.
+# Changing it? Update FFMPEG-LICENSE.txt and .github/workflows/matrix.yml too.
+FF_URL="https://ffmpeg.martin-riedl.de/download/macos/arm64/1741000090_7.1.1"
+FFMPEG_SHA="e18c39a330ad783c33d6d7b47784e82a42f8acdbb497a1f73550f1bc0e830d44"
+FFPROBE_SHA="4eeb4644703bed221eec72107fbe2cc1e1180a3605c53136866cf43886d0499a"
 
 rm -rf "$WORK"; mkdir -p "$WORK/dl" "$DIST"
 cd "$WORK/dl"
@@ -41,10 +41,10 @@ for m in PySide6 shiboken6 numpy soundfile.py cffi ffmpeg future past; do
 done
 
 # 3) FFmpeg + ffprobe (static, arm64)
-fetch "$FFMPEG_URL" ffmpeg.dl "$FFMPEG_SHA"
-if gzip -t ffmpeg.dl 2>/dev/null; then gunzip -c ffmpeg.dl > ffmpeg; else mv ffmpeg.dl ffmpeg; fi
-fetch "$FFPROBE_URL" ffprobe.tgz "$FFPROBE_SHA"
-tar xzf ffprobe.tgz
+fetch "$FF_URL/ffmpeg.zip" ffmpeg.zip "$FFMPEG_SHA"
+fetch "$FF_URL/ffprobe.zip" ffprobe.zip "$FFPROBE_SHA"
+unzip -q -o ffmpeg.zip ffmpeg -d ff; unzip -q -o ffprobe.zip ffprobe -d ff
+check_redistributable ff/ffmpeg ff/ffprobe
 
 # 4) Assemble the bundle
 APP="$WORK/Synchron.app"; C="$APP/Contents"; R="$C/Resources"
@@ -53,7 +53,8 @@ tar xzf py.tar.gz -C "$R"
 L="$R/python/lib/python3.14"
 rm -rf "$L/test" "$L/idlelib" "$L/tkinter" "$L/turtledemo" "$L/ensurepip" "$R/python/include" "$R/python/share"
 cp -a sp/. "$L/site-packages/"
-cp ffmpeg "$R/bin/ffmpeg"; cp package/ffprobe "$R/bin/ffprobe"; chmod 755 "$R/bin/"*
+cp ff/ffmpeg ff/ffprobe "$R/bin/"; chmod 755 "$R/bin/"*
+cp "$ROOT/packaging/mac/FFMPEG-LICENSE.txt" "$R/bin/"
 mkdir -p "$R/app"; cp -a "$ROOT/src/synchron" "$R/app/synchron"; cp "$ROOT/packaging/launch.py" "$R/app/"
 cp -a "$ROOT/config" "$R/config"; cp "$ROOT/logo.png" "$ROOT/logo.ico" "$ROOT/LICENSE.md" "$R/"
 find "$R/app" -name __pycache__ -prune -exec rm -rf {} +

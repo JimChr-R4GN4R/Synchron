@@ -11,3 +11,15 @@ fetch() {
     exit 1
   fi
 }
+
+# Stop if an FFmpeg program was built with --enable-nonfree: its license doesn't allow us to share it.
+# usage: check_redistributable FILE...
+check_redistributable() {
+  local f
+  for f in "$@"; do
+    if LC_ALL=C grep -a -q "nonfree and unredistributable" "$f"; then
+      echo "$f is a nonfree FFmpeg build: it may not be redistributed" >&2
+      exit 1
+    fi
+  done
+}
