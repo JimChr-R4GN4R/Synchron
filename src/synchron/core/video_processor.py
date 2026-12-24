@@ -210,7 +210,9 @@ class Exporter:
         try:
             self._check_cancelled()
             cmd = self.build_command(profile, output, prepared)
-            self._run_with_progress(cmd, progress_cb, total_duration)
+            # the picture is copied: about as large as the video
+            size = Path(profile.video_path).stat().st_size if "-c:s" in cmd and not profile.export.transcode_video else 0
+            self._run_with_progress(cmd, progress_cb, total_duration, size)
         finally:
             if tmpdir:
                 shutil.rmtree(tmpdir, ignore_errors=True)

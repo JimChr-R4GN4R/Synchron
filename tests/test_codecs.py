@@ -269,3 +269,17 @@ def test_apples_aac_profiles_are_numbers():
     """FFmpeg 7 and newer refuse their names ("aac_he") for aac_at; the numbers work in every version."""
     profiles = {c.key: c.extra[c.extra.index("-profile:a:0") + 1] for c in C.CODECS if "-profile:a:0" in c.extra}
     assert profiles == {"aac-he": "4", "aac-hev2": "28", "aac-ld": "22", "aac-eld": "38"}
+
+
+@pytest.mark.parametrize("subs, transcode, by_size", [(["subrip"], False, True), ([], False, False),
+                                                      (["subrip"], True, False)])
+def test_the_bar_of_an_export_with_subtitles_goes_by_size(
+        tmp_path, monkeypatch, exporter, dub, subs, transcode, by_size):
+    video, sizes = tmp_path / "v.mkv", []
+    video.write_bytes(b"x" * 500)
+    dub(info())
+    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe: {"vcodec": "h264", "audio": [], "subs": subs})
+    monkeypatch.setattr(exporter, "_run_with_progress", lambda cmd, cb, total, size: sizes.append(size))
+    exporter._export_base(SyncProfile(video_path=str(video), audio_path="d.ac3", export=ExportSettings(
+        container="mkv", audio_codec="ac3", transcode_video=transcode)), "out.mkv")
+    assert sizes == [500 if by_size else 0]
