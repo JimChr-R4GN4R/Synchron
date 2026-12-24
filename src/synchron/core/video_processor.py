@@ -14,7 +14,7 @@ from synchron.core import codecs, sync_engine
 from synchron.core.audio_processor import rubberband_available, stretch_rubberband
 from synchron.core.ffmpeg_utils import (
     ExportCancelled, FFTools, _no_window_kwargs, error_from_stderr, ffprobe_json,
-    pick_hwaccel, progress_seconds,
+    pick_hwaccel, progress_bytes, progress_seconds,
 )
 from synchron.models import ExportSettings, MediaInfo, SyncProfile
 
@@ -237,21 +237,29 @@ class Exporter:
             raise error_from_stderr(err)
 
     def _run_with_progress(self, cmd: list[str], cb: ProgressCb | None,
-                           total: float) -> None:
+                           total: float, size: int = 0) -> None:
+        """``size``: about how many bytes it writes. With subtitles or a cover in the output it is needed instead of
+        ``total``: ffmpeg's time stands still until the next subtitle, and never starts with a cover."""
+        self._check_cancelled()
         proc = subprocess.Popen(
             cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8", errors="replace", **_no_window_kwargs(),
         )
         self._proc = proc
+        if self._cancelled:                # cancel() came while ffmpeg was starting and didn't see it
+            proc.kill()
         assert proc.stdout is not None and proc.stderr is not None
         err_lines: list[str] = []
         drain = threading.Thread(target=lambda: err_lines.extend(proc.stderr), daemon=True)
         drain.start()                      # read stderr meanwhile so a full pipe can't block ffmpeg
         try:
             for line in proc.stdout:
-                secs = progress_seconds(line.strip())
-                if cb and total > 0 and secs is not None:
-                    cb(min(secs / total, 0.999))
+                if size:
+                    done, whole = progress_bytes(line.strip()), size
+                else:
+                    done, whole = progress_seconds(line.strip()), total
+                if cb and whole > 0 and done is not None:
+                    cb(min(done / whole, 0.999))
             proc.wait()
             drain.join(timeout=5)
         finally:

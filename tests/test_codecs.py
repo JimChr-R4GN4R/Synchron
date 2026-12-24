@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from synchron.core import codecs as C
-from synchron.core.ffmpeg_utils import FFTools, encoder_failed, error_from_stderr, progress_seconds
+from synchron.core.ffmpeg_utils import FFTools, encoder_failed, error_from_stderr, progress_bytes, progress_seconds
 from synchron.core.sync_engine import build_plan
 from synchron.core.video_processor import Exporter
 from synchron.models import ExportSettings, SyncProfile, SyncSettings
@@ -258,9 +258,11 @@ def test_encoder_failed():
 
 def test_error_from_stderr_and_progress():
     e = error_from_stderr("line one\n[aac_at @ 1] Error while opening encoder\nConversion failed!\n")
-    assert str(e) == "[aac_at @ 1] Error while opening encoder" and "line one" in e.details
+    assert str(e) == "Error while opening encoder" and "line one" in e.details
     assert progress_seconds("out_time_ms=1500000") == 1.5
     assert progress_seconds("frame=10") is None
+    assert progress_bytes("total_size=2048") == 2048
+    assert progress_bytes("total_size=N/A") is None and progress_bytes("out_time_ms=5") is None
 
 
 def test_apples_aac_profiles_are_numbers():
