@@ -128,7 +128,7 @@ def shot(area: QWidget, marked: list[QWidget]) -> QImage:
 class Photographer:
     def __init__(self, code: str, look: str, films: Path, out: Path) -> None:
         self.app = QApplication(["tour"])
-        self.code, self.look, self.out = code, look, out
+        self.code, self.look, self.out, self.films = code, look, out, films
         tmp = Path(tempfile.mkdtemp(prefix="synchron_tour_"))
         ini = QSettings(str(tmp / "s.ini"), QSettings.Format.IniFormat)
         ini.setValue("theme", look)
@@ -204,6 +204,15 @@ class Photographer:
         w.seek_to(20.0)
         self.rest(2.5)
         self.save("dubpic_1", shot(picture, [w.dub_bar.switch]))
+        # the window
+        for section in w.sections:
+            section.set_expanded(section is w.files_section)
+        w.statusBar().clearMessage()
+        self.rest(0.8)
+        self.save("look_1", shot(w, []))
+        bar = shot(w.theme_btn.parentWidget(), [w.theme_btn])
+        self.save("theme_1", bar.copy(bar.width() // 2, 0, bar.width() // 2, bar.height()))
+        # the dub's picture, over the original
         w.player.view.set_over(True)
         w.offset_spin.setValue(w.offset_spin.value() + 1500)        # a little wrong: two boats
         self.rest(1.5)
@@ -229,6 +238,47 @@ class Photographer:
         w.parts.delete()
         self.rest(0.6)
         self.save("parts_4", shot(wave, []))
+        # the export
+        from synchron.core import sync_engine
+        from synchron.ui.export_dialog import ExportDialog, outcome
+        p = w.collect_profile()
+        plan = sync_engine.build_plan(p.sync)
+        dialog = ExportDialog(p.export, False, lambda ex: outcome(ex, plan, p, bool(p.sync.cuts), w.tools.ffprobe), w)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.show()
+        self.rest(0.3)
+        self.save("export_1", shot(dialog, []))
+        dialog.close()
+        area, menu = w.export_btn.parentWidget(), w.export_arrow.menu_
+        menu.resize(menu.sizeHint())
+        image = shot(area, [w.export_arrow])
+        k = image.devicePixelRatio()
+        p = QPainter(image)                 # the menu is a window of its own
+        p.drawPixmap(QPoint(round(image.width() / k) - menu.width() - 26,
+                            round(image.height() / k) - menu.height() - 76), menu.grab())
+        p.end()
+        self.save("sound_1", image.copy(0, image.height() - round(170 * k), image.width(), round(170 * k)))
+        # the updates
+        from synchron.updater import Release
+        w.statusBar().clearMessage()
+        w.updates.show_notice(Release("3.0.0", "", ""))
+        self.rest(0.3)
+        self.save("notice_1", shot(w.updates.notice, []))
+        w.m_help.resize(w.m_help.sizeHint())
+        w.m_help.setActiveAction(w.a_tour)
+        self.save("tour_1", shot(w.m_help, []))
+        # the speed
+        for section in w.sections:
+            section.set_expanded(section in (w.files_section, w.speed_section))
+        w.fps_enable.setChecked(True)
+        w.audio_fps.setCurrentText("25")
+        w.video_fps.setCurrentText("23.976")
+        self.rest(0.8)
+        self.save("fps_1", shot(w.speed_section, [w.audio_fps, w.video_fps]))
+        # the audio tracks
+        w.set_dub((self.films / "Two languages.mkv").as_posix())
+        self.rest(0.8)
+        self.save("track_1", shot(w.files_section, [w.dub_card]))
         os._exit(0)                         # nothing to save, and no waiting for the players
 
 
@@ -245,6 +295,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="synchron_films_") as films:
         with ProcessPoolExecutor(2) as pool:
             list(pool.map(write_film, [Path(films) / "Film.mkv", Path(films) / "TV recording.mkv"], [VIDEO, DUB]))
+        subprocess.run(["ffmpeg", "-v", "error", "-i", str(Path(films) / "TV recording.mkv"),
+                        "-map", "0:v", "-map", "0:a", "-map", "0:a", "-c", "copy",
+                        "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=gre",
+                        str(Path(films) / "Two languages.mkv")], check=True)
         jobs = [subprocess.Popen([sys.executable, __file__, str(args.out), "--one", code, look, films])
                 for code in LANGS for look in LOOKS]
         if any([j.wait() for j in jobs]):

@@ -58,7 +58,7 @@ class SyncSettings:
 class ExportSettings:
     """Output/encoding parameters."""
 
-    container: str = "mp4"            # mp4 | mkv | mka (the dub audio only)
+    container: str = "mp4"            # mp4 | mkv | mka, wav, mp3 (the dub audio only)
     audio_codec: str = "aac"
     audio_bitrate: str = ""            # "" = the same quality as the dub (codecs.same_quality)
     keep_original_audio: bool = False

@@ -83,6 +83,9 @@ T: dict[str, tuple[str, str]] = {
     "act.dub.tip": ("Επιλογή ήχου μεταγλώττισης (αρχείο ήχου ή βίντεο)", "Choose the dub audio (audio or video file)"),
     "act.export": ("Εξαγωγή…", "Export…"),
     "act.export.tip": ("Δημιουργία νέου αρχείου με τη μεταγλώττιση", "Create a new file with the dub"),
+    "act.export_sound": ("Μόνο ο ήχος της μεταγλώττισης…", "Only the dub's sound…"),
+    "act.export_sound.tip": ("Αρχείο ήχου με τη μεταγλώττιση συγχρονισμένη, όπως θα ήταν μέσα στο βίντεο",
+                             "A sound file with the synced dub, as it would be in the video"),
     "act.help": ("Βοήθεια", "Help"),
 
     # welcome page
@@ -99,9 +102,7 @@ T: dict[str, tuple[str, str]] = {
     "sec.offset": ("Μετατόπιση (offset)", "Offset"),
     "sec.speed": ("Ταχύτητα / fps", "Speed / fps"),
     "sec.cuts": ("Κοψίματα (παύσεις)", "Cuts (pauses)"),
-    "sec.export": ("Εξαγωγή", "Export"),
     "sec.summary": ("Σύνοψη", "Summary"),
-    "sec.advanced": ("Προχωρημένα", "Advanced"),
     "sec.stretch": ("Χειροκίνητη ρύθμιση ταχύτητας", "Manual speed adjustment"),
 
     # files
@@ -201,15 +202,16 @@ T: dict[str, tuple[str, str]] = {
     "sum.none": ("—", "—"),
 
     # export
+    "exp.title": ("Εξαγωγή", "Export"),
+    "exp.title_sound": ("Εξαγωγή μόνο του ήχου", "Export only the sound"),
+    "exp.next": ("Αποθήκευση ως…", "Save as…"),
+    "exp.remembered": ("Οι επιλογές μένουν για την επόμενη εξαγωγή.", "These choices are kept for the next export."),
     "exp.container": ("Μορφή αρχείου", "File format"),
     "exp.mp4": ("MP4 — παίζει παντού", "MP4 — plays everywhere"),
     "exp.mkv": ("MKV — δέχεται κάθε ήχο", "MKV — takes any audio"),
-    "exp.mka": ("MKA — μόνο ο ήχος της μεταγλώττισης", "MKA — the dub audio only"),
     "exp.codec": ("Ήχος", "Audio"),
     "exp.auto": ("Ίδιος με τη μεταγλώττιση (αυτόματα)", "Same as dub (auto)"),
     "exp.copy": ("Αντιγραφή αν αλλάζει μόνο η μετατόπιση", "Copy if only the offset changes"),
-    "exp.copy.hint": ("Ο ήχος δεν ξαναγράφεται — όπως το delay στο MKVToolNix.",
-                      "The audio is not re-encoded — like a delay in MKVToolNix."),
     "exp.copy.tip": ("Ο ήχος αντιγράφεται αυτούσιος και απλώς μετατοπίζεται (όπως το delay στο MKVToolNix).\n"
                      "Ο codec που επέλεξες χρησιμοποιείται μόνο όταν αλλάζει η ταχύτητα.",
                      "The audio is copied untouched and just shifted (like MKVToolNix delay).\n"
@@ -240,6 +242,7 @@ T: dict[str, tuple[str, str]] = {
     "exp.quality": ("Ποιότητα βίντεο (CRF)", "Video quality (CRF)"),
     "exp.quality.tip": ("Μικρότερο = καλύτερη ποιότητα, μεγαλύτερο αρχείο. 18–23 είναι καλές τιμές.",
                         "Lower = better quality, bigger file. 18–23 are good values."),
+    "exp.more": ("Άλλες επιλογές εξαγωγής", "More ways to export"),
     "exp.button": ("Εξαγωγή…", "Export…"),
 
     # dub handling descriptions
@@ -251,7 +254,6 @@ T: dict[str, tuple[str, str]] = {
     "how.because_unknown": ("άγνωστος codec μεταγλώττισης", "unknown dub codec"),
     "how.lossless": (" (χωρίς απώλειες)", " (lossless)"),
     "how.apple_br": (" (η Apple διαλέγει το κοντινότερο επιτρεπτό bitrate)", " (Apple picks the nearest allowed bitrate)"),
-    "how.need_dub": ("Διάλεξε μεταγλώττιση για να δεις τι θα γίνει.", "Choose a dub to see what will happen."),
     "warn.no_mp4": ("Ο {c} δεν μπαίνει σε MP4 — διάλεξε MKV.", "{c} cannot go in MP4 — choose MKV."),
     "warn.video_mp4": ("Το βίντεο ({v}) δεν μπαίνει σε MP4 όπως είναι. Διάλεξε MKV ή άναψε «Επανακωδικοποίηση βίντεο (αργό)».",
                        "The video ({v}) can't go into MP4 as it is. Choose MKV or turn on “Re-encode video (slow)”."),
@@ -362,6 +364,11 @@ T: dict[str, tuple[str, str]] = {
     "dlg.filter_project": ("Έργο Synchron", "Synchron project"),
     "dlg.filter_preset": ("Πρότυπο ρυθμίσεων Synchron", "Synchron settings preset"),
     "dlg.export_title": ("Αποθήκευση νέου αρχείου", "Save the new file"),
+    "sound.wav": ("WAV — ανοίγει παντού, μεγάλο αρχείο", "WAV — opens everywhere, big file"),
+    "sound.mp3": ("MP3 — μικρό αρχείο, στερεοφωνικό", "MP3 — small file, stereo"),
+    "sound.mka": ("MKA — ίδιος ήχος με του βίντεο", "MKA — the same audio as in the video"),
+    "err.export_over": ("Αυτό είναι το αρχικό βίντεο ή η αρχική μεταγλώττιση. Διάλεξε άλλο όνομα.",
+                        "That is the original video or dub. Choose another name."),
     "dlg.export_suffix": ("μεταγλώττιση", "dub"),
     "err.title": ("Κάτι πήγε στραβά", "Something went wrong"),
     "err.probe": ("Δεν μπόρεσα να διαβάσω το αρχείο:\n{file}\n\n{err}", "Could not read the file:\n{file}\n\n{err}"),

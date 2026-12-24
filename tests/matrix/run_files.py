@@ -72,8 +72,8 @@ for kind in ("dubs", "videos"):
             else:
                 w.set_video(p)
             pump(2.5)
-            lbl = w.info_lbl.text()
-            if kind == "dubs" and "?" in lbl.split("→")[0]:
+            lbl = E.describe_audio(w.dub_detail) or "?"
+            if kind == "dubs" and "?" in lbl:
                 prob.append("export line can't name the dub: " + lbl[:80])
         except Exception:
             prob.append("crash: " + traceback.format_exc().strip().splitlines()[-1][:200])
