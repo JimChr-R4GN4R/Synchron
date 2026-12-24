@@ -53,7 +53,7 @@ Both run on Linux (the Mac one also on macOS). They need `python3` with `pip ins
 `curl` and `zip` (`unzip` for Windows); the Windows one also MinGW (`x86_64-w64-mingw32-gcc`, `windres`).
 Every download is pinned to an exact version and checked against its SHA-256 (the build stops on a
 mismatch): python-build-standalone, FFmpeg (Windows: gyan.dev 7.1.1 build, Mac: Martin Riedl's static
-arm64 9.1 build; both GPL v3, and the build stops if FFmpeg is a "nonfree" one, which may not be redistributed) and the Python libraries, which are listed with their
+arm64 7.1.1 build; both GPL, and the build stops if FFmpeg is a "nonfree" one, which may not be redistributed) and the Python libraries, which are listed with their
 hashes in `packaging/<os>/requirements.lock` and installed with `pip --require-hashes`. The scripts keep only
 the Qt parts the app uses and write a small `Synchron.exe` launcher (no console window). The version comes
 from `src/synchron/__init__.py`.

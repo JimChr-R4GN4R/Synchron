@@ -13,11 +13,12 @@ VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$ROOT/src/synchron/__init__.
 PY_TAG="20260718"; PY_VER="3.14.6"   # python-build-standalone; hash = its release's SHA256SUMS
 PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/$PY_TAG/cpython-$PY_VER%2B$PY_TAG-aarch64-apple-darwin-install_only_stripped.tar.gz"
 PY_SHA="5e8e0746cb0108d138f510cfbb28c4b031b9ed63bbbe3e43a34c77d4663c4fa1"
-# Static FFmpeg 9.1 for Apple Silicon (macOS 12+), GPL v3, by Martin Riedl. It must not be a "nonfree" build:
-# those may not be redistributed. Changing it? Update FFMPEG-LICENSE.txt and .github/workflows/matrix.yml too.
-FF_URL="https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1"
-FFMPEG_SHA="1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1"
-FFPROBE_SHA="6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd"
+# Static FFmpeg 7.1.1 for Apple Silicon (macOS 12+), GPL, by Martin Riedl; the same version as on Windows (8.1.2, 9.0.2
+# and 9.1 failed the export matrix: Opus / Vorbis). It must not be a "nonfree" build: those may not be redistributed.
+# Changing it? Update FFMPEG-LICENSE.txt and .github/workflows/matrix.yml too.
+FF_URL="https://ffmpeg.martin-riedl.de/download/macos/arm64/1741000090_7.1.1"
+FFMPEG_SHA="e18c39a330ad783c33d6d7b47784e82a42f8acdbb497a1f73550f1bc0e830d44"
+FFPROBE_SHA="4eeb4644703bed221eec72107fbe2cc1e1180a3605c53136866cf43886d0499a"
 
 rm -rf "$WORK"; mkdir -p "$WORK/dl" "$DIST"
 cd "$WORK/dl"

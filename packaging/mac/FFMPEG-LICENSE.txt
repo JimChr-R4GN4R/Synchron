@@ -1,10 +1,10 @@
-The ffmpeg and ffprobe programs in this folder are FFmpeg 9.1, built by Martin Riedl
+The ffmpeg and ffprobe programs in this folder are FFmpeg 7.1.1, built by Martin Riedl
 (https://ffmpeg.martin-riedl.de) and not changed by Synchron. They are free software under the
-GNU General Public License, version 3 or later. The license follows below.
+GNU General Public License, version 2 or any later version. Version 3 follows below.
 
-Source code of FFmpeg 9.1:  https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+Source code of FFmpeg 7.1.1:  https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
 Build settings and the versions of the libraries inside:
-  https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/versions.txt
+  https://ffmpeg.martin-riedl.de/download/macos/arm64/1741000090_7.1.1/versions.txt
 
 -------------------------------------------------------------------------------
 
