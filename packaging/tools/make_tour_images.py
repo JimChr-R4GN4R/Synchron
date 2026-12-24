@@ -229,6 +229,16 @@ class Photographer:
         w.parts.delete()
         self.rest(0.6)
         self.save("parts_4", shot(wave, []))
+        # only the sound
+        area, menu = w.export_btn.parentWidget(), w.export_arrow.menu_
+        menu.resize(menu.sizeHint())
+        image = shot(area, [w.export_arrow])
+        k = image.devicePixelRatio()
+        p = QPainter(image)                 # the menu is a window of its own
+        p.drawPixmap(QPoint(round(image.width() / k) - menu.width() - 26,
+                            round(image.height() / k) - menu.height() - 76), menu.grab())
+        p.end()
+        self.save("sound_1", image.copy(0, image.height() - round(170 * k), image.width(), round(170 * k)))
         os._exit(0)                         # nothing to save, and no waiting for the players
 
 

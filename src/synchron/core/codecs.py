@@ -111,6 +111,8 @@ MP4_COPY = {"aac", "mp3", "mp2", "ac3", "eac3", "dts", "opus", "flac", "alac"}
 MP4_VIDEO_OK = {"h264", "hevc", "mpeg4", "mpeg2video", "mpeg1video", "av1", "vp9", "mjpeg", "vc1"}
 TEXT_SUBS = {"subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"}
 FALLBACK = "eac3"
+# Files with only the dub's sound -> the one codec they hold (None: any, as chosen for the video).
+SOUND_FILES = {"wav": "pcm24", "mp3": "mp3", "mka": None}
 
 
 # --- small helpers -----------------------------------------------------------------------------
@@ -120,8 +122,8 @@ def is_mp4(container: str | None) -> bool:
 
 
 def is_audio_only(container: str | None) -> bool:
-    """MKA: only the dub, as it ends up in the video (no video, original tracks or subtitles)."""
-    return (container or "").lower() == "mka"
+    """Only the dub, as it ends up in the video (no video, original tracks or subtitles)."""
+    return (container or "").lower() in SOUND_FILES
 
 
 def kbps(value) -> int | None:
@@ -267,6 +269,9 @@ def describe_audio(info: dict | None) -> str | None:
 def can_copy(info: dict | None, container: str) -> bool:
     if not info:
         return False
+    only = SOUND_FILES.get(container)
+    if only:
+        return info["codec"] == only if only == "mp3" else info["codec"] in ("pcm_s16le", "pcm_s24le")
     return not is_mp4(container) or info["codec"] in MP4_COPY
 
 
@@ -352,7 +357,7 @@ def audio_decision(path: str, ex, plan, cuts_on: bool, ffprobe: str, override: s
                    track: int = 0) -> Decision:
     """The one place that decides what happens to the dub (used by the export and the window)."""
     info = probe_audio(path, ffprobe, track)
-    choice = override or ex.audio_codec
+    choice = override or SOUND_FILES.get(ex.container) or ex.audio_codec
     if choice != "auto" and choice not in BY_KEY:
         return Decision("legacy", info=info)
     shift = is_audio_only(ex.container) and plan.needs_offset     # without the video there's nothing to shift against

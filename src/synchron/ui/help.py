@@ -23,7 +23,8 @@ GUIDE_EL = """
 για άλλο fps (συνήθως 25 αντί για 23.976). Ενεργοποίησε τη διόρθωση και διάλεξε τα fps — ή πάτα
 <i>Εφαρμογή</i> στην πρόταση που εμφανίζεται όταν το πρόγραμμα το καταλάβει μόνο του.</li>
 <li><b>Έλεγχος.</b> Πάτα αναπαραγωγή (ή Space) και άκου σε 2–3 σημεία: αρχή, μέση, τέλος.</li>
-<li><b>Εξαγωγή.</b> Πάτα <i>Εξαγωγή…</i>, διάλεξε όνομα — έτοιμο. Το αρχικό βίντεο δεν αλλάζει.</li>
+<li><b>Εξαγωγή.</b> Πάτα <i>Εξαγωγή…</i>, διάλεξε όνομα — έτοιμο. Το αρχικό βίντεο δεν αλλάζει.
+Το βέλος δίπλα σώζει μόνο τον ήχο της μεταγλώττισης (WAV, MP3 ή MKA).</li>
 </ol>
 
 <h3>Προεπισκόπηση</h3>
@@ -109,7 +110,8 @@ lower waveform, or use the buttons / arrow keys. <b>Positive</b> = the dub start
 different fps (usually 25 instead of 23.976). Turn on the correction and pick the fps — or press
 <i>Apply</i> on the suggestion that appears when the program detects it.</li>
 <li><b>Check.</b> Press play (or Space) and listen at 2–3 points: start, middle, end.</li>
-<li><b>Export.</b> Press <i>Export…</i>, choose a name — done. The original video is not changed.</li>
+<li><b>Export.</b> Press <i>Export…</i>, choose a name — done. The original video is not changed. The arrow next to it
+saves only the dub's sound (WAV, MP3 or MKA).</li>
 </ol>
 
 <h3>Preview</h3>
@@ -187,6 +189,7 @@ KEYS = [
     ("⌘1", "Επιλογή βίντεο", "Choose video"),
     ("⌘2", "Επιλογή μεταγλώττισης", "Choose dub"),
     ("⌘E", "Εξαγωγή", "Export"),
+    ("⌘⇧E", "Εξαγωγή μόνο του ήχου", "Export only the sound"),
     ("⌘Z", "Αναίρεση", "Undo"),
     ("⌘⇧Z", "Επανάληψη", "Redo"),
     ("Space", "Αναπαραγωγή / παύση", "Play / pause"),
@@ -226,6 +229,10 @@ CHANGELOG = [
          "ξεχωριστά. Όπου πέφτουν το ένα πάνω στο άλλο φαίνονται ρίγες.",
          "<b>Parts</b>: every cut splits the waveform into parts that can be moved, deleted and brought back one by "
          "one. Stripes show where they overlap."),
+        ("<b>Εξαγωγή μόνο του ήχου</b>: το βέλος δίπλα στην Εξαγωγή σώζει τη συγχρονισμένη μεταγλώττιση χωρίς το "
+         "βίντεο, σε WAV, MP3 ή MKA.",
+         "<b>Export only the sound</b>: the arrow next to Export saves the synced dub without the video, as WAV, MP3 "
+         "or MKA."),
         ("<b>Εικόνα της μεταγλώττισης</b>: το βίντεό της στη γωνία ή διάφανο μπροστά από το αρχικό.",
          "<b>The dub's video</b>: in the corner, or see-through over the original."),
         ("<b>Νέες λειτουργίες με εικόνες</b>: μετά από κάθε ενημέρωση δείχνει βήμα βήμα τι καινούριο υπάρχει. "
