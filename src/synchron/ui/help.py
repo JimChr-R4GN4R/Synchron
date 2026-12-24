@@ -214,6 +214,8 @@ CHANGELOG = [
         ("<b>Νέες λειτουργίες με εικόνες</b>: μετά από κάθε ενημέρωση δείχνει βήμα βήμα τι καινούριο υπάρχει. "
          "Ανοίγει και από τη Βοήθεια.",
          "<b>New features in pictures</b>: after an update, shows what is new step by step. Also in the Help menu."),
+        ("Μεγάλο όνομα αρχείου χωρίς κενά: το δεξί πάνελ δεν κόβεται πια στην άκρη και το όνομα φαίνεται ολόκληρο.",
+         "A long file name without spaces no longer makes the right panel run off the edge, and all of it is shown."),
     ]),
     ("2.2.0", [
         ("<b>Νέα εμφάνιση</b>: καθαρότερο παράθυρο με κάρτες, νέα εικονίδια, διακόπτες και ομαλές μεταβάσεις. "
