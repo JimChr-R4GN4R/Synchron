@@ -49,8 +49,8 @@ def _blockmax(a: np.ndarray, k: int) -> np.ndarray:
     return a.reshape(-1, k).max(axis=1)
 
 
-def decode(ffmpeg: str, path: str, rate: int, on_video_time: bool = False) -> HD:
-    s = decode_mono(ffmpeg, path, rate, on_video_time)
+def decode(ffmpeg: str, path: str, rate: int, on_video_time: bool = False, track: int | None = None) -> HD:
+    s = decode_mono(ffmpeg, path, rate, on_video_time, track)
     peak = float(np.max(np.abs(s))) if len(s) else 0.0
     if peak > 0:
         s /= peak  # normalise like the original (loudest point = full height)
@@ -61,9 +61,10 @@ class HDWorker(QThread):
     done = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, ffmpeg: str, path: str, rate: int, on_video_time: bool = False):
+    def __init__(self, ffmpeg: str, path: str, rate: int, on_video_time: bool = False,
+                 track: int | None = None):
         super().__init__()
-        self.args = (ffmpeg, path, rate, on_video_time)
+        self.args = (ffmpeg, path, rate, on_video_time, track)
 
     def run(self) -> None:
         try:

@@ -32,6 +32,7 @@ pip download -q --dest whl --only-binary=:all: --python-version 3.14 --implement
 fetch "$FF_URL" ffmpeg.zip "$FF_SHA"
 unzip -q -j -o ffmpeg.zip "ffmpeg-$FF_VER-essentials_build/bin/ffmpeg.exe" "ffmpeg-$FF_VER-essentials_build/bin/ffprobe.exe" \
   "ffmpeg-$FF_VER-essentials_build/LICENSE" -d ff
+check_redistributable ff/ffmpeg.exe ff/ffprobe.exe
 
 # 4) Assemble the portable folder
 D="$WORK/Synchron"; RT="$D/runtime"

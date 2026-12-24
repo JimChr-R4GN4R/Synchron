@@ -104,6 +104,8 @@ class Exporter:
         ex = profile.export
         plan = sync_engine.build_plan(profile.sync)
         audio_input = prepared_audio or profile.audio_path
+        track = 0 if prepared_audio else profile.audio_track
+        dub = f"1:a:{track}"
         apply_tempo = prepared_audio is None  # pre-stretched audio already has tempo baked in
         copy_dub = audio is not None and audio.copy
         audio_only = codecs.is_audio_only(ex.container)
@@ -119,18 +121,18 @@ class Exporter:
         cmd += ["-i", audio_input]
 
         if copy_dub:
-            cmd += [*video, "-map", "1:a:0"]
+            cmd += [*video, "-map", dub]
         else:
             rate = 0
             if apply_tempo and plan.needs_stretch and not plan.preserve_pitch:
-                rate = (codecs.probe_audio(audio_input, self._tools.ffprobe) or {}).get("rate") or 0
+                rate = (codecs.probe_audio(audio_input, self._tools.ffprobe, track) or {}).get("rate") or 0
                 if not rate:
                     log.warning("Sample rate of the dub unknown: the speed change keeps the pitch")
-            afilter = sync_engine.audio_filter(plan, apply_tempo=apply_tempo, sample_rate=rate)
+            afilter = sync_engine.audio_filter(plan, apply_tempo=apply_tempo, input_label=dub, sample_rate=rate)
             if audio is not None and audio.reset_pts:
                 # the dub's time starts at its first sample, like the waveform and the preview
                 # (WMA, MP3 in AVI, audio delayed inside a video would otherwise add 25-500 ms)
-                afilter = afilter.replace("[1:a]", f"[1:a]{sync_engine.FIRST_SAMPLE},", 1)
+                afilter = afilter.replace(f"[{dub}]", f"[{dub}]{sync_engine.FIRST_SAMPLE},", 1)
             cmd += ["-filter_complex", afilter]
             # Stream mapping: dubbed track first (default), optional original second.
             cmd += [*video, "-map", "[a]"]
