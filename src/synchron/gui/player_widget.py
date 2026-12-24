@@ -69,7 +69,8 @@ class PreviewPlayer(QWidget):
         self._audio = QMediaPlayer(self)
         self._audio_out = QAudioOutput(self)
         self._audio.setAudioOutput(self._audio_out)
-        self._dub_track = self._video_track = 0
+        self._dub_track = 0
+        self._video_track: int | None = None    # None: the one the player takes by itself
         # keep the voice's pitch when the preview plays faster / slower (Qt 6.10+, where available)
         self.pitch_compensation = False
         self._can_compensate = False
@@ -134,7 +135,7 @@ class PreviewPlayer(QWidget):
             self._audio.setActiveAudioTrack(self._dub_track)
 
     def _choose_video_track(self) -> None:
-        if self._video_track < len(self._video.audioTracks()):
+        if self._video_track is not None and self._video_track < len(self._video.audioTracks()):
             self._video.setActiveAudioTrack(self._video_track)
 
     def set_video_track(self, track: int) -> None:

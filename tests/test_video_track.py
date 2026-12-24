@@ -37,6 +37,8 @@ def test_the_player_plays_the_chosen_track(window, monkeypatch):  # noqa: F811
     p, chosen = PreviewPlayer(), []
     monkeypatch.setattr(p._video, "audioTracks", lambda: [1, 2])
     monkeypatch.setattr(p._video, "setActiveAudioTrack", chosen.append)
+    p._video.tracksChanged.emit()                   # none chosen (the classic interface): left as it is
+    assert chosen == []
     p.set_video_track(1)
     p._video.tracksChanged.emit()                   # the file is ready only now
     p.set_video_track(5)                            # not in the file: left as it is
