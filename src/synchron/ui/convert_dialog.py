@@ -37,6 +37,7 @@ class ConvertWorker(QThread):
 
     def run(self) -> None:
         for row, m in self._jobs:
+            self.progress.emit(row, 0.0)
             s = self._settings
             out = _free_name(convert.output_path(m, s, convert.plan(m, s)[1]))
             c = codecs.BY_KEY[s.codec]
@@ -45,9 +46,8 @@ class ConvertWorker(QThread):
                 for key in (s.codec, fallback):
                     try:
                         cmd = convert.command(self._ffmpeg, m, dataclasses.replace(s, codec=key), out)
-                        size = Path(m.path).stat().st_size if s.with_picture and m.subs else 0   # the picture is copied
                         self._exporter._run_with_progress(cmd, lambda f, r=row: self.progress.emit(r, f), m.duration,
-                                                          size)
+                                                          m.size if s.with_picture else 0)     # the picture is copied
                         break
                     except FFmpegError as exc:
                         if key == fallback or not (c.apple or c.windows) or not encoder_failed(exc.details,
