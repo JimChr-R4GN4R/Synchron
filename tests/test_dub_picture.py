@@ -126,11 +126,12 @@ def test_a_10_bit_video_has_the_right_colours(tmp_path):
     assert seen[-1].width() == 64 and c.red() > 240 and c.green() < 15 and c.blue() < 15
 
 
-def test_an_hdr_video_is_not_washed_out(tmp_path):
+@pytest.mark.parametrize("colours", ["", ":color_primaries=bt2020:colorspace=bt2020nc"])     # not every file has them
+def test_an_hdr_video_is_not_washed_out(tmp_path, colours):
     path = tmp_path / "hdr.mkv"         # white at 100 nits, as HDR10 writes it
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=white:s=64x36:r=30:d=1,format=yuv420p10le,"
-                    "geq=lum=509:cb=512:cr=512", "-c:v", "ffv1", "-color_primaries", "bt2020", "-color_trc",
-                    "smpte2084", "-colorspace", "bt2020nc", str(path)], check=True)
+                    "geq=lum=509:cb=512:cr=512,setparams=color_trc=smpte2084" + colours, "-c:v", "ffv1", str(path)],
+                   check=True)
     assert probe(SimpleNamespace(ffprobe="ffprobe"), str(path)).hdr
     levels = []
     for hdr in (False, True):

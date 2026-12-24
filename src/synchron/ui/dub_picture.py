@@ -29,8 +29,10 @@ _PREPARE_S = 1.5            # how early the place after a cut is read
 _JUMP_WAIT_MS = 150
 _KEY_PICTURES_S = 6.0       # recordings have one every 0.5-4 s
 _MARGIN = 10
-_HDR = ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=709,tonemap=mobius:desat=0,"
-        "zscale=t=709:m=709:r=tv,")             # to the colours of a normal screen: else they look washed out
+# HDR to the colours of a normal screen: else they look washed out. (setparams: some files name only the brightness
+# curve, and zscale stops without the rest)
+_HDR = ("format=yuv420p10,setparams=color_primaries=bt2020:colorspace=bt2020nc,"
+        "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=709,tonemap=mobius:desat=0,zscale=t=709:m=709:r=tv,")
 
 
 # ---------------------------------------------------------------- which picture belongs where
