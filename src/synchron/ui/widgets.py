@@ -1,10 +1,10 @@
 """Small reusable widgets of the window."""
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSettings, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFrame,
-                               QHBoxLayout, QLabel, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+                               QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from synchron.gui.anim import Transition
 
@@ -76,6 +76,7 @@ class ExportButton(_HoverFade, QPushButton):
     """The main button. While exporting it is its own progress bar."""
 
     radius = 10
+    joined = Qt.Edge(0)             # the side where another button continues this one
 
     def __init__(self):
         super().__init__()
@@ -92,6 +93,10 @@ class ExportButton(_HoverFade, QPushButton):
     def paintEvent(self, e) -> None:  # noqa: N802
         p = painter(self)
         r = QRectF(self.rect())
+        if self.joined == Qt.Edge.RightEdge:        # round corners outside the widget: not seen
+            r.setRight(r.right() + self.radius)
+        elif self.joined == Qt.Edge.LeftEdge:
+            r.setLeft(r.left() - self.radius)
         shown = self.isEnabled() or self._busy
         p.setBrush(_with_alpha(color("accent"), 1.0 if shown else 0.45))
         p.drawRoundedRect(r, self.radius, self.radius)
@@ -106,14 +111,44 @@ class ExportButton(_HoverFade, QPushButton):
         if self.hasFocus():
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor("white"), 2))
-            p.drawRoundedRect(r.adjusted(4, 4, -4, -4), self.radius - 4, self.radius - 4)
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(4, 4, -4, -4), self.radius - 4, self.radius - 4)
+        self._paint_name(p)
+        p.end()
+
+    def _paint_name(self, p: QPainter) -> None:
         f = QFont(self.font())
         f.setPixelSize(15)
         f.setWeight(QFont.Weight.DemiBold)
         p.setFont(f)
         p.setPen(QColor("white"))
         p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
-        p.end()
+
+
+class ExportArrow(ExportButton):
+    """The arrow that continues ``button``: opens a menu with other ways to export. Hidden while exporting."""
+
+    joined = Qt.Edge.LeftEdge
+
+    def __init__(self, button: ExportButton, menu: QMenu):
+        super().__init__()
+        self.setFixedWidth(44)
+        self._button, self.menu_ = button, menu
+        self.clicked.connect(self.open_menu)
+        self.set_exporting(False)
+
+    def set_exporting(self, on: bool) -> None:
+        self.setVisible(not on)
+        self._button.joined = Qt.Edge(0) if on else Qt.Edge.RightEdge
+        self._button.update()
+
+    def open_menu(self) -> None:
+        """Above the button, which is at the bottom of the window."""
+        size = self.menu_.sizeHint()
+        self.menu_.popup(self.mapToGlobal(QPoint(self.width() - size.width(), -size.height() - 4)))
+
+    def _paint_name(self, p: QPainter) -> None:
+        at = self.rect().center() - QPoint(icons.GRID // 2 - 1, icons.GRID // 2 - 1)
+        p.drawPixmap(at, icons.pixmap("down", QColor("white"), ratio=self.devicePixelRatioF()))
 
 
 class Switch(QCheckBox):

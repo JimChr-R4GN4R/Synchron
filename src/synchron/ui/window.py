@@ -6,13 +6,14 @@ import json
 import logging
 import os
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSettings, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog,
                                QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QMainWindow, QMessageBox, QProgressBar,
+                               QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressBar,
                                QScrollArea, QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QToolBar,
                                QVBoxLayout, QWidget)
 
@@ -35,6 +36,7 @@ from .icons import icon
 from .parts import Dub, PartBox, PartEditor, part_note
 from .player import Player, fmt_dur, fmt_pos
 from .scenes import SceneBox, SceneMatchWorker, chosen_settings, look_at
+from .sound_export import ask_sound_file, is_same_file
 from .starts import StartLock, StartsBox, matching_offset_ms
 from .style import color, use, wave_colors
 from .theme import SCHEMES, Theme
@@ -42,8 +44,8 @@ from .tour import TOURS, TourDialog, take_unseen
 from .timeline import TimelineFilter
 from .updates import Updates
 from synchron.i18n import IS_MAC, IS_WIN, LANGS, lang, relabel, tr
-from .widgets import (Button, CutRow, ElidedLabel, ExportButton, FadeAway, FileCard, Section, SpeedSpin, Switch,
-                      ToolButton, hint, set_label_icon)
+from .widgets import (Button, CutRow, ElidedLabel, ExportArrow, ExportButton, FadeAway, FileCard, Section, SpeedSpin,
+                      Switch, ToolButton, hint, set_label_icon)
 
 log = logging.getLogger(__name__)
 
@@ -229,6 +231,7 @@ class MainWindow(QMainWindow):
         self.a_video = act("act.video", "film", self.choose_video, "Ctrl+1", "act.video.tip")
         self.a_dub = act("act.dub", "mic", self.choose_dub, "Ctrl+2", "act.dub.tip")
         self.a_export = act("act.export", "export", self.export, "Ctrl+E", "act.export.tip")
+        self.a_export_sound = act("act.export_sound", "mic", self.export_sound, "Ctrl+Shift+E", "act.export_sound.tip")
         self.a_help = act("act.help", "help", lambda: self.show_help(0), "Ctrl+?")
         self.a_about = act("menu.about", None, lambda: self.show_help(2))
         self.a_whatsnew = act("menu.whatsnew", None, lambda: self.show_help(3))
@@ -275,6 +278,7 @@ class MainWindow(QMainWindow):
             self.m_file.addAction(a)
         self.m_file.addSeparator()
         self.m_file.addAction(self.a_export)
+        self.m_file.addAction(self.a_export_sound)
         self.m_edit = self._t(mb.addMenu(""), "menu.edit", "setTitle")
         self.m_edit.addAction(self.a_undo)
         self.m_edit.addAction(self.a_redo)
@@ -370,13 +374,19 @@ class MainWindow(QMainWindow):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.export_btn = self._t(ExportButton(), "exp.button")
         self.export_btn.clicked.connect(self.export)
+        more = QMenu(self)
+        more.addAction(self.a_export_sound)
+        self.export_arrow = self._t(ExportArrow(self.export_btn, more), "exp.more", "setToolTip")
+        self._t(self.export_arrow, "exp.more", "setAccessibleName")
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 10)
         rv.addWidget(scroll, 1)
         btn_row = QHBoxLayout()
         btn_row.setContentsMargins(6, 2, 14, 0)
-        btn_row.addWidget(self.export_btn)
+        btn_row.setSpacing(1)
+        btn_row.addWidget(self.export_btn, 1)
+        btn_row.addWidget(self.export_arrow)
         rv.addLayout(btn_row)
         right.setMinimumWidth(400)
 
@@ -941,7 +951,7 @@ class MainWindow(QMainWindow):
         self._update_notes()
         self._update_export_info(plan, ex)
         self._update_suggestion()
-        self.export_btn.setEnabled(bool(self.profile.video_path and self.profile.audio_path))
+        self._update_export_buttons()
         if mark and not self._loading:
             self.setWindowModified(True)
             self._autosave.start()
@@ -1770,7 +1780,7 @@ class MainWindow(QMainWindow):
         self._update_dub_picture()
         has = bool(self.profile.video_path or self.profile.audio_path)
         self.pages.setCurrentIndex(1 if has else 0)
-        self.a_export.setEnabled(bool(self.profile.video_path and self.profile.audio_path))
+        self._update_export_buttons()
 
     # ------------------------------------------------------------------ drag & drop
     def dragEnterEvent(self, e) -> None:
@@ -2130,13 +2140,30 @@ class MainWindow(QMainWindow):
             self._clear_session()
 
     # ------------------------------------------------------------------ export
-    def export(self) -> None:
+    def _update_export_buttons(self) -> None:
+        can = bool(self.profile.video_path and self.profile.audio_path) and not self._exporting()
+        for x in (self.export_btn, self.export_arrow, self.a_export, self.a_export_sound):
+            x.setEnabled(can)
+
+    def _profile_to_export(self) -> SyncProfile | None:
+        """The profile, if there is something to export; else says what is missing."""
         p = self.collect_profile()
-        if not (p.video_path and p.audio_path):
-            self._error(tr("err.need_both"))
-            return
-        if not self.exporter:
-            self._error(tr("err.ffmpeg"))
+        if p.video_path and p.audio_path and self.exporter:
+            return p
+        self._error(tr("err.ffmpeg" if p.video_path and p.audio_path else "err.need_both"))
+        return None
+
+    def export_sound(self) -> None:
+        """Only the dub's sound, as it would be in the video."""
+        p = self._profile_to_export()
+        target = ask_sound_file(self, p.video_path) if p else None
+        if target:
+            out, container = target
+            self._start_export(replace(p, export=replace(p.export, container=container)), out)
+
+    def export(self) -> None:
+        p = self._profile_to_export()
+        if not p:
             return
         d = self._decision(sync_engine.build_plan(p.sync), p.export)
         if d.mode == "refused":
@@ -2154,6 +2181,12 @@ class MainWindow(QMainWindow):
             return
         if not out.lower().endswith(suffix):
             out += suffix
+        self._start_export(p, out)
+
+    def _start_export(self, p: SyncProfile, out: str) -> None:
+        if is_same_file(out, p.video_path) or is_same_file(out, p.audio_path):
+            self._error(tr("err.export_over"))
+            return
         self.player.stop()
         total = self.video_info.duration if self.video_info else 0.0
         w = ExportWorker(self.exporter, p, out, total)    # works on its own copy of the profile
@@ -2161,10 +2194,10 @@ class MainWindow(QMainWindow):
         w.done.connect(self._on_export_done)
         w.failed.connect(self._on_export_failed)
         self._export_worker = w
-        self.export_btn.setEnabled(False)
+        self.export_arrow.set_exporting(True)
         self._on_progress(0)
-        self.a_export.setEnabled(False)
         self._start_worker(w)
+        self._update_export_buttons()
 
     def _exporting(self) -> bool:
         return self._export_worker is not None and self._export_worker.isRunning()
@@ -2177,9 +2210,10 @@ class MainWindow(QMainWindow):
     def _export_finished(self) -> None:
         self.export_btn.set_progress(None)
         self.export_btn.setText(tr("exp.button"))
+        self.export_arrow.set_exporting(False)
         self.statusBar().clearMessage()
-        self.export_btn.setEnabled(True)
-        self.a_export.setEnabled(True)
+        self._export_worker = None
+        self._update_export_buttons()
 
     def _on_export_done(self, out: str) -> None:
         self._export_finished()
