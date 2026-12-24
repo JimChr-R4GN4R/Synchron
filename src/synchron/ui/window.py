@@ -34,7 +34,7 @@ from .help import HelpDialog
 from .icons import icon
 from .parts import Dub, PartBox, PartEditor, part_note
 from .player import Player, fmt_dur, fmt_pos
-from .scenes import SceneBox, SceneMatchWorker, look_at, matched_settings
+from .scenes import SceneBox, SceneMatchWorker, chosen_settings, look_at
 from .starts import StartLock, StartsBox, matching_offset_ms
 from .style import color, use, wave_colors
 from .theme import SCHEMES, Theme
@@ -1541,10 +1541,10 @@ class MainWindow(QMainWindow):
         self.scene_box.watch(w)
         self._start_worker(w)
 
-    def _apply_scenes(self, match) -> None:
+    def _apply_scenes(self, match, chosen: list, again: bool) -> None:
         self._hold = None
         self._hist_flush()
-        sync = matched_settings(self.sync_settings(), match, self.video_info.fps)
+        sync = chosen_settings(self.sync_settings(), match, chosen, self.video_info.fps, again)
         self._restore({"sync": sync.to_dict(), "export": self.export_settings().to_dict()})
         self._hist_push()               # one undo step
 
