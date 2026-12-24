@@ -174,6 +174,36 @@ def test_startup_shows_a_notice_and_skip_remembers_the_version(updates):
     assert up.notice is not None and up.notice.release.version == "99.1.0"
 
 
+def test_the_notice_comes_back_at_every_start_until_skipped(updates):
+    up, started, settings, win = updates
+
+    def start_again():
+        settings.sync()
+        again = UI.Updates(win, started.append, QSettings(settings.fileName(), QSettings.Format.IniFormat))
+        again.check_at_startup()
+        return again
+
+    r = U.Release("99.0.0", "page", "dl")
+    up._startup_newer(r)
+    again = start_again()
+    assert again.notice.release == r and not started                     # without asking GitHub again today
+    shown = again.notice
+    shown.hide()                                                         # closed with x
+    again._startup_newer(r)                                              # the daily check finds the same one
+    assert again.notice is shown and shown.isHidden()
+    up._skip(r.version)
+    assert start_again().notice is None
+
+
+def test_a_release_that_was_withdrawn_is_forgotten(updates):
+    up, _started, _settings, _win = updates
+    up._startup_newer(U.Release("99.0.0", "page", "dl"))
+    up.notice = None
+    up._mark_checked()                                                   # now nothing newer is published
+    up.check_at_startup()
+    assert up.notice is None
+
+
 def test_help_menu_check_starts_even_when_turned_off_or_done_today(updates):
     up, started, settings, _win = updates
     up.set_enabled(False)

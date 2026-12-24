@@ -229,7 +229,17 @@ class Photographer:
         w.parts.delete()
         self.rest(0.6)
         self.save("parts_4", shot(wave, []))
-        # only the sound
+        # the export
+        from synchron.core import sync_engine
+        from synchron.ui.export_dialog import ExportDialog, outcome
+        p = w.collect_profile()
+        plan = sync_engine.build_plan(p.sync)
+        dialog = ExportDialog(p.export, False, lambda ex: outcome(ex, plan, p, bool(p.sync.cuts), w.tools.ffprobe), w)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.show()
+        self.rest(0.3)
+        self.save("export_1", shot(dialog, []))
+        dialog.close()
         area, menu = w.export_btn.parentWidget(), w.export_arrow.menu_
         menu.resize(menu.sizeHint())
         image = shot(area, [w.export_arrow])
