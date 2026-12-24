@@ -17,7 +17,7 @@ import numpy as np
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QWheelEvent
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QPushButton, QScrollBar, QSpinBox, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QPushButton, QScrollBar, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from synchron.core.cuts import Part
@@ -457,7 +457,9 @@ class _GainBox(QSpinBox):
         super().__init__()
         self.setRange(-20, 30)
         self.setSuffix(" dB")
-        self.setFixedWidth(92)
+        self.setMinimumWidth(66)            # narrower only when the window is: it must still fit in half a screen
+        self.setMaximumWidth(92)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setToolTip(ui_text("Louder / quieter, only here: the export doesn't change"))
 
     def textFromValue(self, value: int) -> str:  # noqa: N802
@@ -514,7 +516,7 @@ class WaveformWidget(QWidget):
             gain.valueChanged.connect(lambda db, lane=lane: self._on_gain(lane, db))
             bar.addWidget(button)
             bar.addWidget(gain)
-        bar.addSpacing(16)
+        bar.addSpacing(8)
         bar.addWidget(QLabel(ui_text("Zoom:")))
         bar.addWidget(zoom_out)
         bar.addWidget(zoom_in)
