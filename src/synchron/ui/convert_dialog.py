@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QThread, Signal
-from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
+from PySide6.QtWidgets import (QDialog, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QMessageBox, QProgressBar, QRadioButton, QStyledItemDelegate,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
@@ -16,7 +16,7 @@ from synchron.core.video_processor import Exporter
 from synchron.i18n import IS_MAC, IS_WIN, tr
 
 from .style import color
-from .widgets import Button, Section, Switch, hint
+from .widgets import Button, ComboBox, Section, Switch, hint
 
 log = logging.getLogger(__name__)
 
@@ -118,17 +118,17 @@ class ConvertDialog(QDialog):
         self.with_picture = self._t(QRadioButton(), "conv.with_picture")
         self.audio_only = self._t(QRadioButton(), "conv.audio_only")
         self.with_picture.setChecked(True)
-        self.codec = QComboBox()
+        self.codec = ComboBox()
         for c in codecs.CODECS:
             if not (c.apple and not IS_MAC or c.windows and not IS_WIN):
                 self.codec.addItem(c.label, c.key)
         self.codec.setCurrentIndex(self.codec.findData("ac3"))
         self.bitrate = QLineEdit()
         self._t(self.bitrate, "conv.bitrate.auto", "setPlaceholderText")
-        self.language = QComboBox()
+        self.language = ComboBox()
         for code in ("", *langs):
             self.language.addItem("", code)
-        self.channels = QComboBox()
+        self.channels = ComboBox()
         self._fill_channels()
         self.keep = self._t(Switch(), "conv.keep")
         self.out_dir = Button()
