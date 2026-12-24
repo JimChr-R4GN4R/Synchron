@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import subprocess
 import threading
@@ -41,7 +42,8 @@ def error_from_stderr(stderr: str, default: str = "ffmpeg failed") -> FFmpegErro
     """An FFmpegError whose message is ffmpeg's last meaningful line, with the full tail as details."""
     lines = [ln.strip() for ln in (stderr or "").splitlines()
              if ln.strip() and ln.strip() != "Conversion failed!"]
-    return FFmpegError(lines[-1] if lines else default, (stderr or "")[-4000:])
+    message = re.sub(r"^(\[[^\]]* @ [^\]]*\] *)+", "", lines[-1]) if lines else default     # no "[mp4 @ 0x6000020c43c0]"
+    return FFmpegError(message, (stderr or "")[-4000:])
 
 
 def progress_seconds(line: str) -> float | None:
@@ -52,6 +54,12 @@ def progress_seconds(line: str) -> float | None:
         return int(line.split("=", 1)[1]) / 1_000_000
     except ValueError:
         return None
+
+
+def progress_bytes(line: str) -> int | None:
+    """Bytes written, from a ``-progress`` line such as ``total_size=1234567`` (else None)."""
+    key, _, value = line.partition("=")
+    return int(value) if key == "total_size" and value.isdigit() else None
 
 
 # What ffmpeg says when an encoder (or the hardware behind it) can't be opened.
