@@ -23,7 +23,7 @@ GUIDE_EL = """
 για άλλο fps (συνήθως 25 αντί για 23.976). Ενεργοποίησε τη διόρθωση και διάλεξε τα fps — ή πάτα
 <i>Εφαρμογή</i> στην πρόταση που εμφανίζεται όταν το πρόγραμμα το καταλάβει μόνο του.</li>
 <li><b>Έλεγχος.</b> Πάτα αναπαραγωγή (ή Space) και άκου σε 2–3 σημεία: αρχή, μέση, τέλος.</li>
-<li><b>Εξαγωγή.</b> Πάτα <i>Εξαγωγή…</i>, διάλεξε όνομα — έτοιμο. Το αρχικό βίντεο δεν αλλάζει.
+<li><b>Εξαγωγή.</b> Πάτα <i>Εξαγωγή…</i>, διάλεξε μορφή και όνομα — έτοιμο. Το αρχικό βίντεο δεν αλλάζει.
 Το βέλος δίπλα σώζει μόνο τον ήχο της μεταγλώττισης (WAV, MP3 ή MKA).</li>
 </ol>
 
@@ -34,8 +34,8 @@ GUIDE_EL = """
 Για ακρίβεια καρέ, εμπιστεύσου την κυματομορφή.</p>
 
 <h3>Αναίρεση / Επανάληψη</h3>
-<p><b>⌘Z</b> αναιρεί και <b>⌘⇧Z</b> επαναλαμβάνει κάθε αλλαγή σε μετατόπιση, fps, ταχύτητα, κοψίματα και
-ρυθμίσεις εξαγωγής (και από το μενού <i>Επεξεργασία</i> ή τα βελάκια στη γραμμή εργαλείων). Γρήγορες
+<p><b>⌘Z</b> αναιρεί και <b>⌘⇧Z</b> επαναλαμβάνει κάθε αλλαγή σε μετατόπιση, fps, ταχύτητα και
+κοψίματα (και από το μενού <i>Επεξεργασία</i> ή τα βελάκια στη γραμμή εργαλείων). Γρήγορες
 διαδοχικές αλλαγές — π.χ. ένα σύρσιμο της κυματομορφής — μετράνε ως ένα βήμα.</p>
 
 <h3>Έργα — συνέχεια από εκεί που έμεινες</h3>
@@ -46,7 +46,9 @@ fps, ρυθμίσεις εξαγωγής. Το ανοίγεις με <b>Άνοι
 <p><b>Πρότυπο ρυθμίσεων</b> (μενού Αρχείο): σώζει μόνο τις ρυθμίσεις, χωρίς αρχεία — ιδανικό για
 σειρές όπου όλα τα επεισόδια θέλουν την ίδια μετατόπιση/fps.</p>
 
-<h3>Εξαγωγή — ο ήχος</h3>
+<h3>Εξαγωγή — οι ρυθμίσεις</h3>
+<p>Εμφανίζονται όταν πατάς <i>Εξαγωγή…</i> και μένουν ίδιες για τις επόμενες εξαγωγές. Ένα αποθηκευμένο έργο κρατά τις
+δικές του.</p>
 <ul>
 <li><b>Ίδιος με τη μεταγλώττιση (αυτόματα)</b>: αναγνωρίζει codec, bitrate και (για AAC) προφίλ.
 Αν αλλάζει μόνο η μετατόπιση, ο ήχος <b>αντιγράφεται αυτούσιος</b>· αν αλλάζει η ταχύτητα,
@@ -58,11 +60,12 @@ E-AC3, AC3, TrueHD, DTS, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack, TTA, PCM.<
 Με αρνητική μετατόπιση η ακρίβεια είναι ένα «κομμάτι» ήχου (20–30 ms, κάτω από ένα καρέ).</li>
 <li>Η γκρι γραμμή κάτω από τις επιλογές λέει πάντα τι ακριβώς θα γίνει. Πορτοκαλί προειδοποίηση =
 λίγα προγράμματα το παίζουν σε MP4· κόκκινη = δεν γίνεται σε MP4, διάλεξε MKV.</li>
-<li><b>MP4</b> παίζει παντού· <b>MKV</b> δέχεται οποιονδήποτε ήχο· <b>MKA</b> = μόνο η
-μεταγλώττιση, συγχρονισμένη, χωρίς το βίντεο (με μετατόπιση ο ήχος ξαναγράφεται).</li>
+<li><b>MP4</b> παίζει παντού· <b>MKV</b> δέχεται οποιονδήποτε ήχο. Μόνο η συγχρονισμένη
+μεταγλώττιση, από το βέλος: <b>WAV</b>, <b>MP3</b>, ή <b>MKA</b> με όποιον codec θέλεις (με μετατόπιση ο ήχος
+ξαναγράφεται).</li>
 <li><b>Κράτα και τον αρχικό ήχο</b>: το νέο αρχείο έχει 2 κανάλια ήχου, αλλάζεις από τον player.</li>
-<li><b>Προχωρημένα</b>: bitrate (κενό = ίδια ποιότητα με τη μεταγλώττιση), επανακωδικοποίηση βίντεο (κανονικά το βίντεο αντιγράφεται χωρίς
-απώλεια), επιτάχυνση υλικού (VideoToolbox), ποιότητα CRF.</li>
+<li><b>Ακόμη</b>: bitrate (κενό = ίδια ποιότητα με τη μεταγλώττιση), επανακωδικοποίηση βίντεο (κανονικά
+το βίντεο αντιγράφεται χωρίς απώλεια), επιτάχυνση υλικού (VideoToolbox), ποιότητα CRF.</li>
 </ul>
 
 <h3>Κοψίματα (παύσεις)</h3>
@@ -110,8 +113,8 @@ lower waveform, or use the buttons / arrow keys. <b>Positive</b> = the dub start
 different fps (usually 25 instead of 23.976). Turn on the correction and pick the fps — or press
 <i>Apply</i> on the suggestion that appears when the program detects it.</li>
 <li><b>Check.</b> Press play (or Space) and listen at 2–3 points: start, middle, end.</li>
-<li><b>Export.</b> Press <i>Export…</i>, choose a name — done. The original video is not changed. The arrow next to it
-saves only the dub's sound (WAV, MP3 or MKA).</li>
+<li><b>Export.</b> Press <i>Export…</i>, choose the format and a name — done. The original video is not changed.
+The arrow next to it saves only the dub's sound (WAV, MP3 or MKA).</li>
 </ol>
 
 <h3>Preview</h3>
@@ -120,7 +123,7 @@ with Bluetooth / AirPods the sound is heard slightly after the picture, set the 
 (Offset → Preview) — it does not affect the export. For frame accuracy, trust the waveform.</p>
 
 <h3>Undo / Redo</h3>
-<p><b>⌘Z</b> undoes and <b>⌘⇧Z</b> redoes every change to the offset, fps, speed, cuts and export settings
+<p><b>⌘Z</b> undoes and <b>⌘⇧Z</b> redoes every change to the offset, fps, speed and cuts
 (also from the <i>Edit</i> menu or the arrows in the toolbar). Quick successive changes — e.g. one drag of
 the waveform — count as one step.</p>
 
@@ -132,7 +135,8 @@ continue where you left off.</p>
 <p><b>Settings preset</b> (File menu): stores only the settings, without files — ideal for a series
 where every episode needs the same offset/fps.</p>
 
-<h3>Export — the audio</h3>
+<h3>Export — the settings</h3>
+<p>They appear when you press <i>Export…</i> and stay the same for the next exports. A saved project keeps its own.</p>
 <ul>
 <li><b>Same as dub (auto)</b>: detects codec, bitrate and (for AAC) profile. If only the offset
 changes, the audio is <b>copied untouched</b>; if the speed changes, it is re-encoded with the same
@@ -144,11 +148,11 @@ ms change the audio is not re-encoded — like a delay in MKVToolNix. With a neg
 precision is one audio frame (20–30 ms, below one video frame).</li>
 <li>The grey line under the options always says exactly what will happen. Orange warning = few
 players play it in MP4; red = not possible in MP4, choose MKV.</li>
-<li><b>MP4</b> plays everywhere; <b>MKV</b> takes any audio; <b>MKA</b> = only the synced dub,
-without the video (with an offset the audio is re-encoded).</li>
+<li><b>MP4</b> plays everywhere; <b>MKV</b> takes any audio. Only the synced dub, from the arrow: <b>WAV</b>,
+<b>MP3</b>, or <b>MKA</b> with any codec (with an offset the audio is re-encoded).</li>
 <li><b>Keep the original audio</b>: the new file has 2 audio tracks; switch in your player.</li>
-<li><b>Advanced</b>: bitrate (empty = the same quality as the dub), video re-encoding (normally the video is copied losslessly), hardware
-acceleration (VideoToolbox), CRF quality.</li>
+<li><b>Also</b>: bitrate (empty = the same quality as the dub), video re-encoding (normally the video is
+copied losslessly), hardware acceleration (VideoToolbox), CRF quality.</li>
 </ul>
 
 <h3>Cuts (pauses)</h3>
@@ -229,6 +233,10 @@ CHANGELOG = [
          "ξεχωριστά. Όπου πέφτουν το ένα πάνω στο άλλο φαίνονται ρίγες.",
          "<b>Parts</b>: every cut splits the waveform into parts that can be moved, deleted and brought back one by "
          "one. Stripes show where they overlap."),
+        ("<b>Ρυθμίσεις εξαγωγής</b>: εμφανίζονται όταν πατάς Εξαγωγή, μόνο όσες χρειάζονται, και μένουν για την "
+         "επόμενη φορά.",
+         "<b>Export settings</b>: they appear when you press Export, only the ones that matter, and are kept for the "
+         "next time."),
         ("<b>Εξαγωγή μόνο του ήχου</b>: το βέλος δίπλα στην Εξαγωγή σώζει τη συγχρονισμένη μεταγλώττιση χωρίς το "
          "βίντεο, σε WAV, MP3 ή MKA.",
          "<b>Export only the sound</b>: the arrow next to Export saves the synced dub without the video, as WAV, MP3 "

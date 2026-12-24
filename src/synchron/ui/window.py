@@ -12,9 +12,9 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QSettings, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog,
-                               QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressBar,
-                               QScrollArea, QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QToolBar,
+                               QScrollArea, QSpinBox, QSplitter, QStackedWidget, QToolBar,
                                QVBoxLayout, QWidget)
 
 from synchron.core import codecs as ext
@@ -31,12 +31,13 @@ from .cuts import (BlackDetectWorker, CutPreviewWorker, cleanup_previews, player
                    src_at_video)
 from synchron.gui.hdwave import HDWorker
 from .dub_picture import DubPicture, DubPictureBar, DubPlace, Hold, dub_place
+from .export_dialog import (DUB_LANGS, ask_file, ask_settings, is_same_file, last_choice, outcome, remember_choice,
+                            video_settings)
 from .help import HelpDialog
 from .icons import icon
 from .parts import Dub, PartBox, PartEditor, part_note
 from .player import Player, fmt_dur, fmt_pos
 from .scenes import SceneBox, SceneMatchWorker, chosen_settings, look_at
-from .sound_export import ask_sound_file, is_same_file
 from .starts import StartLock, StartsBox, matching_offset_ms
 from .style import color, use, wave_colors
 from .theme import SCHEMES, Theme
@@ -56,7 +57,7 @@ VIDEO_EXT = "*.mp4 *.mkv *.mov *.avi *.m4v *.ts *.m2ts *.webm *.wmv *.mpg *.mpeg
 DUB_EXT = ("*.mp3 *.wav *.aac *.m4a *.ac3 *.eac3 *.dts *.thd *.flac *.opus *.ogg *.mka *.wv *.tta "
            "*.mp2 *.aiff *.aif *.wma " + VIDEO_EXT)
 MAX_RECENT = 8
-DUB_LANGS = ("gre", "eng", "fre", "ger", "ita", "spa", "tur", "und")   # ISO 639-2 codes
+
 
 
 def fps_value(text: str) -> float:
@@ -111,6 +112,7 @@ class MainWindow(QMainWindow):
         audio_cfg = config.section("audio") or {}
         self.exporter = Exporter(self.tools, stretch_backend=audio_cfg.get("stretch_backend", "auto")) \
             if self.tools else None
+        self._export = last_choice(self.settings)
         self.wf_rate = int(audio_cfg.get("waveform_sample_rate", 8000))
 
         self.profile = SyncProfile(name="")
@@ -364,7 +366,6 @@ class MainWindow(QMainWindow):
         pv.addWidget(self._build_offset_section())
         pv.addWidget(self._build_speed_section())
         pv.addWidget(self._build_cuts_section())
-        pv.addWidget(self._build_export_section())
         pv.addWidget(self._build_summary_section())
         pv.addStretch(1)
         scroll = QScrollArea()
@@ -684,97 +685,6 @@ class MainWindow(QMainWindow):
         s.add(g)
         return s
 
-    def _build_export_section(self) -> Section:
-        s = self.export_section = self._section("export", "sec.export")
-        form = QFormLayout()
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.container = QComboBox()
-        self.container.addItem("", "mp4")
-        self.container.addItem("", "mkv")
-        self.container.addItem("", "mka")
-        self.container.currentIndexChanged.connect(lambda _: self._on_change())
-        self.codec = QComboBox()
-        self.codec.addItem("", "auto")
-        fam = None
-        for c in ext.CODECS:
-            if c.apple and not IS_MAC:
-                continue  # Apple CoreAudio encoders exist only on macOS
-            if c.windows and not IS_WIN:
-                continue  # Windows Media Foundation encoders exist only in the Windows build
-            if c.family != fam:
-                self.codec.insertSeparator(self.codec.count())
-                fam = c.family
-            self.codec.addItem(c.label, c.key)
-        self.codec.setMaxVisibleItems(self.codec.count())
-        for cb in (self.codec, self.container):
-            cb.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            cb.setMinimumContentsLength(14)
-            cb.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.codec.currentIndexChanged.connect(lambda _: self._on_change())
-        self.codec.setMinimumWidth(150)
-        self.lbl_container = self._t(QLabel(), "exp.container")
-        self.lbl_codec = self._t(QLabel(), "exp.codec")
-        form.addRow(self.lbl_container, self.container)
-        form.addRow(self.lbl_codec, self.codec)
-        self.dub_lang = QComboBox()
-        for code in DUB_LANGS:
-            self.dub_lang.addItem("", code)
-        self._t(self.dub_lang, "exp.lang.tip", "setToolTip")
-        self.dub_lang.currentIndexChanged.connect(lambda _: self._on_change())
-        self.lbl_dub_lang = self._t(QLabel(), "exp.lang")
-        form.addRow(self.lbl_dub_lang, self.dub_lang)
-        s.add(form)
-        self.copy_chk = self._t(Switch(), "exp.copy")
-        self._t(self.copy_chk, "exp.copy.tip", "setToolTip")
-        self.copy_chk.setChecked(True)
-        self.copy_chk.toggled.connect(lambda _: self._on_change())
-        self.keep_chk = self._t(Switch(), "exp.keep")
-        self.keep_chk.toggled.connect(lambda _: self._on_change())
-        s.add(self.copy_chk)
-        self.copy_hint = self._t(hint(), "exp.copy.hint")
-        s.add(self.copy_hint)
-        s.add(self.keep_chk)
-        self.info_lbl = QLabel()
-        self.info_lbl.setObjectName("Info")
-        self.info_lbl.setWordWrap(True)
-        self.warn_lbl = QLabel()
-        self.warn_lbl.setWordWrap(True)
-        self.warn_lbl.setVisible(False)
-        s.add(self.info_lbl)
-        s.add(self.warn_lbl)
-
-        adv = self._section("advanced", "sec.advanced", expanded=False, nested=True)
-        f2 = QFormLayout()
-        self.bitrate = QLineEdit()
-        self._t(self.bitrate, "exp.bitrate.auto", "setPlaceholderText")
-        self._t(self.bitrate, "exp.bitrate.tip", "setToolTip")
-        self.bitrate.editingFinished.connect(self._on_change)
-        self.transcode = self._t(Switch(), "exp.transcode")
-        self._t(self.transcode, "exp.transcode.tip", "setToolTip")
-        self.transcode.toggled.connect(lambda _: self._on_change())
-        self.hwaccel = QComboBox()
-        for v in (("auto", "videotoolbox", "none") if IS_MAC else ("auto", "nvenc", "qsv", "amf", "none")):
-            self.hwaccel.addItem(v, v)
-        self.hwaccel.currentIndexChanged.connect(lambda _: self._on_change())
-        self.quality = QSpinBox()
-        self.quality.setRange(0, 51)
-        self.quality.setValue(20)
-        self._t(self.quality, "exp.quality.tip", "setToolTip")
-        self.quality.valueChanged.connect(lambda _: self._on_change())
-        self.lbl_bitrate = self._t(QLabel(), "exp.bitrate")
-        self.lbl_hw = self._t(QLabel(), "exp.hwaccel")
-        self.lbl_quality = self._t(QLabel(), "exp.quality")
-        f2.addRow(self.lbl_bitrate, self.bitrate)
-        adv.add(f2)
-        adv.add(self.transcode)
-        f3 = QFormLayout()
-        f3.addRow(self.lbl_hw, self.hwaccel)
-        f3.addRow(self.lbl_quality, self.quality)
-        adv.add(f3)
-        s.add(adv)
-        self.sub_adv = adv
-        return s
-
     def _build_shortcuts(self) -> None:
         def sc(key, fn):
             QShortcut(QKeySequence(key), self, activated=fn)
@@ -794,12 +704,6 @@ class MainWindow(QMainWindow):
     def retranslate(self) -> None:
         for obj, key, method in self._tr:
             getattr(obj, method)(tr(key))
-        self.container.setItemText(0, tr("exp.mp4"))
-        self.container.setItemText(1, tr("exp.mkv"))
-        self.container.setItemText(2, tr("exp.mka"))
-        self.codec.setItemText(0, tr("exp.auto"))
-        for i, code in enumerate(DUB_LANGS):
-            self.dub_lang.setItemText(i, tr("dublang." + code))
         self.lang_combo.blockSignals(True)
         self.lang_combo.setCurrentIndex(self.lang_combo.findData(lang.code))
         self.lang_combo.blockSignals(False)
@@ -857,16 +761,7 @@ class MainWindow(QMainWindow):
             locked_start=self._start_lock.src)
 
     def export_settings(self) -> ExportSettings:
-        return ExportSettings(
-            container=self.container.currentData(),
-            audio_codec=self.codec.currentData(),
-            audio_bitrate=self.bitrate.text().strip(),
-            keep_original_audio=self.keep_chk.isChecked(),
-            transcode_video=self.transcode.isChecked(),
-            hwaccel=self.hwaccel.currentData(),
-            video_quality=str(self.quality.value()),
-            copy_offset_only=self.copy_chk.isChecked(),
-            dub_language=self.dub_lang.currentData())
+        return replace(self._export)
 
     def collect_profile(self) -> SyncProfile:
         p = self.profile
@@ -886,26 +781,7 @@ class MainWindow(QMainWindow):
             self.str_enable.setChecked(sync.enable_time_stretch)
             self.str_factor.setValue(sync.stretch_factor)
             self.str_pitch.setChecked(sync.preserve_pitch)
-            i = self.container.findData(export.container)
-            self.container.setCurrentIndex(max(0, i))
-            key = ext.BY_KEY[export.audio_codec].key if export.audio_codec in ext.BY_KEY else export.audio_codec
-            i = self.codec.findData(key)
-            # files from the original app always say "aac" (it had no choice) -> auto
-            self.codec.setCurrentIndex(i if (i >= 0 and export.audio_codec != "aac") else 0)
-            self.bitrate.setText(export.audio_bitrate)
-            self.keep_chk.setChecked(export.keep_original_audio)
-            self.transcode.setChecked(export.transcode_video)
-            i = self.hwaccel.findData(export.hwaccel)
-            self.hwaccel.setCurrentIndex(max(0, i))
-            try:
-                self.quality.setValue(int(float(export.video_quality)))
-            except (TypeError, ValueError):
-                pass
-            self.copy_chk.setChecked(export.copy_offset_only)
-            code = export.dub_language or "und"
-            if self.dub_lang.findData(code) < 0:          # a code from elsewhere (e.g. "jpn"): keep it
-                self.dub_lang.addItem(code, code)
-            self.dub_lang.setCurrentIndex(self.dub_lang.findData(code))
+            self._export = video_settings(export)
         finally:
             self._loading = False
         self._on_change(mark=False)
@@ -915,7 +791,6 @@ class MainWindow(QMainWindow):
         if not getattr(self, "_ready", False):
             return
         s = self.sync_settings()
-        ex = self.export_settings()
         plan = sync_engine.build_plan(s)
         if self._loading:
             self._start_lock.forget()       # the settings are being filled in one by one
@@ -949,7 +824,6 @@ class MainWindow(QMainWindow):
         self.frames_lbl.setText(tr("off.frames", f=f"{frames:+.2f}", fps=fps_name(vfps)))
         self._update_summary(plan)
         self._update_notes()
-        self._update_export_info(plan, ex)
         self._update_suggestion()
         self._update_export_buttons()
         if mark and not self._loading:
@@ -983,71 +857,6 @@ class MainWindow(QMainWindow):
         self.offset_section.set_note(self.sum_rows["sum.offset"].text())
         self.speed_section.set_note(self.sum_rows["sum.tempo"].text())
         self.cuts_section.set_note(self.sum_rows["sum.cuts"].text())
-        self.export_section.set_note(self.container.currentData().upper())
-
-    def _decision(self, plan, ex: ExportSettings):
-        """What the export will do with the dub — the same function the export itself uses."""
-        cuts_on = bool(active_cuts(self.cuts))
-        return ext.audio_decision(self.profile.audio_path, ex, plan, cuts_on, self._ffprobe,
-                                  track=self.profile.audio_track)
-
-    def _update_export_info(self, plan, ex: ExportSettings) -> None:
-        c = ext.BY_KEY.get(ex.audio_codec)
-        self.bitrate.setEnabled(c is not None and not c.lossless)
-        self.lbl_bitrate.setEnabled(self.bitrate.isEnabled())
-        video = not ext.is_audio_only(ex.container)       # MKA: only the dub, no video or original tracks
-        self.keep_chk.setEnabled(video)
-        self.transcode.setEnabled(video)
-        self.hwaccel.setEnabled(video and ex.transcode_video)
-        self.quality.setEnabled(video and ex.transcode_video)
-        warn, level = None, "Warn"
-        if not self.profile.audio_path:
-            text = tr("how.need_dub")
-            d = None
-        else:
-            d = self._decision(plan, ex)
-            src = self._dub_src(d.info)
-            if d.mode == "copy":
-                text = f"{src}  →  " + tr("how.copy", ms=plan.offset_ms)
-            elif d.mode == "legacy":
-                text = f"{src}  →  " + self._how_encode(ext.BY_KEY["aac-forced"], ex.audio_bitrate or "192k")
-            else:
-                text = f"{src}  →  " + self._how_encode(d.codec, d.bitrate)
-                reason = {"speed": tr("how.because_speed"), "cuts": tr("how.because_cuts"),
-                          "offset": tr("how.because_offset"),
-                          "unknown": tr("how.because_unknown"),
-                          "container": tr("how.because_container", c=ex.container.upper())}.get(d.why)
-                if reason and not (d.why == "container" and c is not None):
-                    text += " — " + reason
-                if d.mode == "refused":
-                    warn, level = tr("warn.no_mp4", c=d.codec.short), "Error"
-                elif ext.is_mp4(ex.container) and d.codec.mp4 == "exp":
-                    warn = tr("warn.exp_mp4", c=d.codec.short)
-        vc = ext.video_problem(self.profile.video_path, ex, self._ffprobe) if self.profile.video_path else None
-        if vc and level != "Error":
-            warn, level = tr("warn.video_mp4", v=vc.upper()), "Error"
-        if d is not None and d.mode == "encode" and d.info and not warn:
-            _, out_ch = ext.channel_plan(d.codec, d.info)
-            if out_ch and out_ch < (d.info.get("channels") or 0):
-                alt = "AAC, Opus, FLAC" if d.info["channels"] > 6 else "AAC, E-AC3, AC3, Opus, FLAC"
-                warn = tr("warn.downmix", c=d.codec.short, max=ext.layout_name(out_ch),
-                          src=ext.layout_name(d.info["channels"]), alt=alt)
-        self.info_lbl.setText(text)
-        self.warn_lbl.setVisible(bool(warn))
-        if warn:
-            self.warn_lbl.setObjectName(level)
-            self.warn_lbl.setText("⚠ " + warn)
-            self.warn_lbl.style().unpolish(self.warn_lbl)
-            self.warn_lbl.style().polish(self.warn_lbl)
-
-    def _how_encode(self, c, br) -> str:
-        s = tr("how.encode", codec=c.short, br=(f" {br}" if br else tr("how.lossless")))
-        if c.apple and br:
-            s += tr("how.apple_br")
-        return s
-
-    def _dub_src(self, info) -> str:
-        return ext.describe_audio(info) or tr("files.dub")
 
     # ------------------------------------------------------------------ fps suggestion
     def _real_video_fps(self) -> float:
@@ -1133,8 +942,7 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ undo / redo
     def _snapshot(self) -> dict:
-        return {"sync": self.sync_settings().to_dict(),       # includes the cuts
-                "export": self.export_settings().to_dict()}   # includes copy-only
+        return {"sync": self.sync_settings().to_dict()}       # includes the cuts
 
     def _hist_reset(self) -> None:
         self._hist_timer.stop()
@@ -1184,7 +992,7 @@ class MainWindow(QMainWindow):
         self._restoring = True
         try:
             sync = SyncSettings.from_dict(snap["sync"])
-            self.apply_settings(sync, ExportSettings.from_dict(snap["export"]))
+            self.apply_settings(sync, self._export)
             cuts_changed = sync.cuts != self.cuts
             self.cuts = copy.deepcopy(sync.cuts)
             if cuts_changed:
@@ -1555,7 +1363,7 @@ class MainWindow(QMainWindow):
         self._hold = None
         self._hist_flush()
         sync = chosen_settings(self.sync_settings(), match, chosen, self.video_info.fps, again)
-        self._restore({"sync": sync.to_dict(), "export": self.export_settings().to_dict()})
+        self._restore({"sync": sync.to_dict()})
         self._hist_push()               # one undo step
 
     def _on_lock(self, locked: bool) -> None:
@@ -1666,7 +1474,7 @@ class MainWindow(QMainWindow):
         self._fill_dub_fps()
         self.dub_tracks = ext.probe_video(path, self._ffprobe)["audio"]
         if track is None or track >= len(self.dub_tracks):
-            track = ext.dub_track(self.dub_tracks, self.dub_lang.currentData())
+            track = ext.dub_track(self.dub_tracks, self._export.dub_language)
         self.dub_detail = ext.probe_audio(path, self._ffprobe, track)
         self.profile.audio_path = path
         self.profile.audio_track = track
@@ -1988,10 +1796,7 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
         self._new_waveform()
-        self.apply_settings(SyncSettings(), ExportSettings(audio_codec=self.codec.currentData() or "auto",
-                                                           container=self.container.currentData() or "mp4",
-                                                           copy_offset_only=self.copy_chk.isChecked(),
-                                                           dub_language=self.dub_lang.currentData()))
+        self.apply_settings(SyncSettings(), last_choice(self.settings))
         self.offset_spin.setValue(0)
         self._update_cards()
         self._update_pages()
@@ -2153,35 +1958,30 @@ class MainWindow(QMainWindow):
         self._error(tr("err.ffmpeg" if p.video_path and p.audio_path else "err.need_both"))
         return None
 
+    def export(self) -> None:
+        self._export_with_settings(sound=False)
+
     def export_sound(self) -> None:
         """Only the dub's sound, as it would be in the video."""
-        p = self._profile_to_export()
-        target = ask_sound_file(self, p.video_path) if p else None
-        if target:
-            out, container = target
-            self._start_export(replace(p, export=replace(p.export, container=container)), out)
+        self._export_with_settings(sound=True)
 
-    def export(self) -> None:
+    def _export_with_settings(self, sound: bool) -> None:
+        """Ask for the settings, remember them for the next export, ask for the file and start."""
         p = self._profile_to_export()
         if not p:
             return
-        d = self._decision(sync_engine.build_plan(p.sync), p.export)
-        if d.mode == "refused":
-            self._error(tr("warn.no_mp4", c=d.codec.short))
+        plan, cuts_on = sync_engine.build_plan(p.sync), bool(active_cuts(self.cuts))
+        before = last_choice(self.settings, sound=True) if sound else self._export
+        ex = ask_settings(before, sound, lambda e: outcome(e, plan, p, cuts_on, self._ffprobe), self)
+        if ex is None:
             return
-        vc = ext.video_problem(p.video_path, p.export, self._ffprobe)
-        if vc:
-            self._error(tr("warn.video_mp4", v=vc.upper()))
-            return
-        suffix = "." + p.export.container
-        default = Path(p.video_path).with_name(f"{Path(p.video_path).stem} [{tr('dlg.export_suffix')}]{suffix}")
-        out, _ = QFileDialog.getSaveFileName(self, tr("dlg.export_title"), str(default),
-                                             f"{p.export.container.upper()} (*{suffix})")
-        if not out:
-            return
-        if not out.lower().endswith(suffix):
-            out += suffix
-        self._start_export(p, out)
+        remember_choice(self.settings, ex, sound)
+        if not sound and ex != self._export:
+            self._export = ex
+            self._on_change()                   # they are saved in the project too
+        out = ask_file(self, p.video_path, ex.container)
+        if out:
+            self._start_export(replace(p, export=ex), out)
 
     def _start_export(self, p: SyncProfile, out: str) -> None:
         if is_same_file(out, p.video_path) or is_same_file(out, p.audio_path):
