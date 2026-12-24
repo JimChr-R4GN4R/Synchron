@@ -57,6 +57,7 @@ cp ff/ffmpeg ff/ffprobe "$R/bin/"; chmod 755 "$R/bin/"*
 cp "$ROOT/packaging/mac/FFMPEG-LICENSE.txt" "$R/bin/"
 mkdir -p "$R/app"; cp -a "$ROOT/src/synchron" "$R/app/synchron"; cp "$ROOT/packaging/launch.py" "$R/app/"
 cp -a "$ROOT/config" "$R/config"; cp "$ROOT/logo.png" "$ROOT/logo.ico" "$ROOT/LICENSE.md" "$R/"
+cp "$ROOT/packaging/QT-LICENSE.txt" "$R/"
 find "$R/app" -name __pycache__ -prune -exec rm -rf {} +
 find "$R/app" -name __pycache__ -prune -exec rm -rf {} +
 cp "$ROOT/packaging/mac/Synchron-launcher.sh" "$C/MacOS/Synchron"; chmod 755 "$C/MacOS/Synchron"
