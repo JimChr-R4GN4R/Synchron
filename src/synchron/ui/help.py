@@ -218,8 +218,6 @@ CHANGELOG = [
          "γλώσσα της). Πριν έπαιρνε πάντα το πρώτο.",
          "Dub <b>from a video with several audio tracks</b>: choose which one is the dub (at first, the one in its "
          "language). Before, it always took the first."),
-    ]),
-    ("next", [
         ("<b>Άδεια χρήσης</b>: το Synchron είναι ελεύθερο για μη εμπορική χρήση, με αναφορά στους δημιουργούς "
          "(PolyForm Noncommercial 1.0.0).",
          "<b>License</b>: Synchron is free for noncommercial use, with attribution (PolyForm Noncommercial 1.0.0)."),
