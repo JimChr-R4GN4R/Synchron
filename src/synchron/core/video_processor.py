@@ -166,6 +166,8 @@ class Exporter:
 
         if ex.container == "mp4":
             cmd += ["-movflags", "+faststart"]
+        elif ex.container == "wav":
+            cmd += ["-rf64", "auto"]                # a plain WAV stops at 4 GB
         cmd += ["-progress", "pipe:1", "-nostats", output]
         return cmd
 

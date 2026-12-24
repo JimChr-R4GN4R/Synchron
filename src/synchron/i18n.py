@@ -82,6 +82,9 @@ T: dict[str, tuple[str, str]] = {
     "act.dub.tip": ("Επιλογή ήχου μεταγλώττισης (αρχείο ήχου ή βίντεο)", "Choose the dub audio (audio or video file)"),
     "act.export": ("Εξαγωγή…", "Export…"),
     "act.export.tip": ("Δημιουργία νέου αρχείου με τη μεταγλώττιση", "Create a new file with the dub"),
+    "act.export_sound": ("Μόνο ο ήχος της μεταγλώττισης…", "Only the dub's sound…"),
+    "act.export_sound.tip": ("Αρχείο ήχου με τη μεταγλώττιση συγχρονισμένη, όπως θα ήταν μέσα στο βίντεο",
+                             "A sound file with the synced dub, as it would be in the video"),
     "act.help": ("Βοήθεια", "Help"),
 
     # welcome page
@@ -239,6 +242,7 @@ T: dict[str, tuple[str, str]] = {
     "exp.quality": ("Ποιότητα βίντεο (CRF)", "Video quality (CRF)"),
     "exp.quality.tip": ("Μικρότερο = καλύτερη ποιότητα, μεγαλύτερο αρχείο. 18–23 είναι καλές τιμές.",
                         "Lower = better quality, bigger file. 18–23 are good values."),
+    "exp.more": ("Άλλες επιλογές εξαγωγής", "More ways to export"),
     "exp.button": ("Εξαγωγή…", "Export…"),
 
     # dub handling descriptions
@@ -361,6 +365,12 @@ T: dict[str, tuple[str, str]] = {
     "dlg.filter_project": ("Έργο Synchron", "Synchron project"),
     "dlg.filter_preset": ("Πρότυπο ρυθμίσεων Synchron", "Synchron settings preset"),
     "dlg.export_title": ("Αποθήκευση νέου αρχείου", "Save the new file"),
+    "dlg.sound_title": ("Αποθήκευση του ήχου", "Save the sound"),
+    "sound.wav": ("WAV — ανοίγει παντού, μεγάλο αρχείο", "WAV — opens everywhere, big file"),
+    "sound.mp3": ("MP3 — μικρό αρχείο, στερεοφωνικό", "MP3 — small file, stereo"),
+    "sound.mka": ("MKA — ίδιος ήχος με του βίντεο", "MKA — the same audio as in the video"),
+    "err.export_over": ("Αυτό είναι το αρχικό βίντεο ή η αρχική μεταγλώττιση. Διάλεξε άλλο όνομα.",
+                        "That is the original video or dub. Choose another name."),
     "dlg.export_suffix": ("μεταγλώττιση", "dub"),
     "err.title": ("Κάτι πήγε στραβά", "Something went wrong"),
     "err.probe": ("Δεν μπόρεσα να διαβάσω το αρχείο:\n{file}\n\n{err}", "Could not read the file:\n{file}\n\n{err}"),

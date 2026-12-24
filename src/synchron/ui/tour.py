@@ -92,6 +92,12 @@ TOURS: list[tuple[str, tuple[Feature, ...]]] = [
                 "Αν τα βλέπεις διπλά, όπως εδώ, ο συγχρονισμός δεν είναι ακόμη σωστός.",
                 "Click the small picture to lay it see-through over the original, with the <b>opacity</b> you want. "
                 "If you see double, as here, the sync isn't right yet.")))),
+        Feature(("Εξαγωγή μόνο του ήχου", "Export only the sound"), (
+            Step("sound_1", (
+                "Πάτησε το <b>βέλος</b> δίπλα στην Εξαγωγή και διάλεξε <b>Μόνο ο ήχος της μεταγλώττισης</b>. Σώζεται "
+                "όπως θα ήταν μέσα στο βίντεο, σε WAV, MP3 ή MKA.",
+                "Press the <b>arrow</b> next to Export and choose <b>Only the dub's sound</b>. It is saved as it would "
+                "be in the video, as WAV, MP3 or MKA.")),)),
     )),
     ("2.2.0", (
         Feature(("Ταίριασμα των ενάρξεων", "Match the starts"), (
