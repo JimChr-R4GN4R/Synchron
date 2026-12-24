@@ -237,6 +237,7 @@ CHANGELOG = [
          "On the Mac the <b>switches</b> in the right panel now line up."),
         ("Στα Windows δεν αναβοσβήνει πια ένα μαύρο παράθυρο όταν διαλέγεις αρχείο.",
          "On Windows a black window no longer flashes when you choose a file."),
+        ("Το «Σχετικά με το Synchron» δείχνει και την άδεια χρήσης.", "“About Synchron” also shows the license."),
     ]),
     ("2.2.0", [
         ("<b>Νέα εμφάνιση</b>: καθαρότερο παράθυρο με κάρτες, νέα εικονίδια, διακόπτες και ομαλές μεταβάσεις. "
@@ -438,6 +439,8 @@ def about_html() -> str:
 <p style='font-size:22pt; font-weight:bold; margin:0'>Synchron</p>
 <p style='font-size:13pt; color:#888; margin:2px 0 0 0'>Συγχρονισμός μεταγλώττισης με βίντεο</p>
 <p style='color:#888; margin:6px 0 0 0'>Έκδοση {VERSION} · {system}</p>
+<p style='color:#888; margin:2px 0 0 0'>© 2026 · Ελεύθερο για μη εμπορική χρήση
+(<a href='https://polyformproject.org/licenses/noncommercial/1.0.0'>PolyForm Noncommercial 1.0.0</a>)</p>
 </td></tr></table>
 
 <p style='margin-top:16px'>Βάζει έναν ξεχωριστό ήχο μεταγλώττισης πάνω σε ένα βίντεο και τον ταιριάζει με
@@ -468,6 +471,8 @@ def about_html() -> str:
 <p style='font-size:22pt; font-weight:bold; margin:0'>Synchron</p>
 <p style='font-size:13pt; color:#888; margin:2px 0 0 0'>Dub-to-video synchronization</p>
 <p style='color:#888; margin:6px 0 0 0'>Version {VERSION} · {system}</p>
+<p style='color:#888; margin:2px 0 0 0'>© 2026 · Free for noncommercial use
+(<a href='https://polyformproject.org/licenses/noncommercial/1.0.0'>PolyForm Noncommercial 1.0.0</a>)</p>
 </td></tr></table>
 
 <p style='margin-top:16px'>Puts a separate dub track on a video and lines it up precisely: <b>offset</b>,

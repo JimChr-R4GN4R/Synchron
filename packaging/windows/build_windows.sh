@@ -68,6 +68,7 @@ rm "$P/pythonw.exe"
 x86_64-w64-mingw32-gcc -O2 -municode -mwindows -o "$D/Synchron.exe" launcher.c "$WORK/launcher.res" -s
 sed -e "s/SYNCHRON /SYNCHRON $VERSION /" -e "s/FFmpeg [0-9.]* (GPL)/FFmpeg $FF_VER (GPL)/" README.txt > "$D/README.txt"
 cp "$ROOT/LICENSE.md" "$D/LICENSE.txt"
+cp "$ROOT/packaging/QT-LICENSE.txt" "$D/"
 
 # 6) Zip
 find "$RT/python" -name direct_url.json -delete   # pip records local build paths there
