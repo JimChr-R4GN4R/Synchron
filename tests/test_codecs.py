@@ -169,45 +169,6 @@ def test_encoder_args():
     assert C.encoder_args(C.BY_KEY["pcm16"], None, info(), "mp4") == ["-strict", "-2"]
 
 
-# ------------------------------------------------------------------ cuts
-def test_clean_cuts_sorts_merges_and_drops():
-    cuts = [{"src": 5, "gap_ms": 100}, {"src": 2, "gap_ms": 0}, {"src": 5.0001, "gap_ms": 50},
-            {"src": 0, "gap_ms": 10}, {"src": 99, "gap_ms": 10}]
-    assert C.clean_cuts(cuts, dub_duration=60, drop_zero=True) == [{"src": 5.0, "gap_ms": 150.0}]
-
-
-def test_cut_segments_insert_and_remove():
-    assert C.cut_segments([{"src": 4, "gap_ms": 500}], 1.0) == [(0.0, 4.0, 0.5), (4.0, None, 0.0)]
-    assert C.cut_segments([{"src": 4, "gap_ms": -500}], 1.0) == [(0.0, 4.0, 0.0), (4.5, None, 0.0)]
-    # gaps are video time: at tempo 2 the dub runs twice as fast, so 1 s of video = 2 s of dub
-    assert C.cut_segments([{"src": 4, "gap_ms": 1000}], 2.0) == [(0.0, 4.0, 2.0), (4.0, None, 0.0)]
-
-
-def test_removal_stops_at_next_cut_and_is_reported():
-    # -30 s at 10 s with a cut at 20 s: removes 10 s (to the next cut) and keeps that cut's gap
-    cuts = [{"src": 10, "gap_ms": -30000}, {"src": 20, "gap_ms": 2000}]
-    assert C.effective_gaps(cuts, 1.0) == [-10.0, 2.0]
-    assert C.cut_segments(cuts, 1.0) == [(0.0, 10.0, 2.0), (20.0, None, 0.0)]
-    assert C.clipped_cuts(cuts, 1.0) == [0]
-    assert C.clipped_cuts([{"src": 50, "gap_ms": -20000}], 1.0, dub_duration=60) == [0]
-    assert C.clipped_cuts([{"src": 10, "gap_ms": -500}], 1.0, dub_duration=60) == []
-
-
-def test_cut_filter_shape():
-    f = C.cut_filter([{"src": 4, "gap_ms": 500}], 1.0)
-    assert f.startswith("[0:a]asplit=2[c0][c1];")
-    assert "apad=pad_dur=0.500000" in f and f.endswith("concat=n=2:v=0:a=1[out]")
-
-
-def test_cut_positions_agree_with_segments():
-    from synchron.ui.cuts import src_at_video, video_pos_of_cut
-    cuts = [{"src": 10, "gap_ms": -30000}, {"src": 20, "gap_ms": 2000}]
-    # second cut: video time = its place in the cut dub (10 s played before it), no offset, tempo 1
-    assert video_pos_of_cut(cuts, 1, 0.0, 1.0) == pytest.approx(10.0)
-    assert src_at_video(cuts, 11.0, 0.0, 1.0) == pytest.approx(20.0)     # inside the 2 s gap
-    assert src_at_video(cuts, 12.5, 0.0, 1.0) == pytest.approx(20.5)
-
-
 # ------------------------------------------------------------------ tracks
 VINFO = {"vcodec": "h264", "audio": [{"codec": "ac3", "channels": 6, "title": "English"},
                                      {"codec": "pcm_s16le", "channels": 8, "title": ""}],

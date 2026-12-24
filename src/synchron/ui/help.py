@@ -83,7 +83,11 @@ E-AC3, AC3, TrueHD, DTS, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack, TTA, PCM.<
 <li><b>Σύρσιμο στην πάνω λωρίδα</b> (βίντεο): κύλιση στον χρόνο.</li>
 <li><b>Σύρσιμο στην κάτω λωρίδα</b> (μεταγλώττιση): αλλαγή μετατόπισης — εκτός αν είναι πατημένο το
 <b>Κλείδωμα από το ποντίκι</b> (πλήκτρο L), οπότε το ποντίκι δεν αλλάζει τη μετατόπιση.</li>
-<li><b>⌥ Option + σύρσιμο</b> κάτω, μετά από ένα κόψιμο: αλλάζει το κενό του κοψίματος.</li>
+<li>Με κοψίματα, η μεταγλώττιση είναι χωρισμένη σε <b>κομμάτια</b>. Σύρε ένα για να μετακινηθεί μόνο αυτό· με
+<b>⌥ Option</b>, μαζί με όλα τα επόμενα· δίπλα στα κομμάτια, όλη η μεταγλώττιση. <b>Δεξί κλικ</b> ή <b>Delete</b>:
+διαγραφή κομματιού (τα άλλα μένουν στη θέση τους), επαναφορά, ένωση με το προηγούμενο.</li>
+<li>Οι <b>πορτοκαλί ρίγες</b> δείχνουν πού ένα κομμάτι πέφτει πάνω στο επόμενο και για πόσα δευτερόλεπτα. Εκεί ακούγεται
+το προηγούμενο και η αρχή του επόμενου δεν ακούγεται.</li>
 <li><b>Ροδέλα</b>: ζουμ · <b>⇧ + ροδέλα</b> ή οριζόντια κύλιση στο trackpad: αριστερά / δεξιά ·
 κουμπί <b>Επαναφορά</b>: επαναφορά ζουμ.</li>
 <li>Κατά την αναπαραγωγή η προβολή ακολουθεί αυτόματα.</li>
@@ -162,7 +166,11 @@ over the original, with the <b>opacity</b> you set; click again to put it back i
 <li><b>Drag in the top lane</b> (video): scrub through time.</li>
 <li><b>Drag in the bottom lane</b> (dub): change the offset — unless <b>Lock against the mouse</b> is on (key L), then the
 mouse does not change the offset.</li>
-<li><b>⌥ Option + drag</b> at the bottom, after a cut: changes the cut's gap.</li>
+<li>With cuts, the dub is split into <b>parts</b>. Drag one to move only that part; with <b>⌥ Option</b>, everything
+after it too; beside the parts, the whole dub. <b>Right click</b> or <b>Delete</b>: delete a part (the others stay where
+they are), bring it back, join it with the previous one.</li>
+<li><b>Orange stripes</b> show where a part lies over the next one, and for how many seconds. The earlier part is heard
+there, and the beginning of the later one isn't.</li>
 <li><b>Wheel</b>: zoom · <b>⇧ + wheel</b> or sideways trackpad scroll: left / right ·
 <b>Reset</b> button: reset zoom.</li>
 <li>While playing, the view follows the playhead.</li>
@@ -187,7 +195,9 @@ KEYS = [
     ("Κλικ / Click", "Μετάβαση σε εκείνο το σημείο", "Go to that point"),
     ("C", "Κόψιμο μεταγλώττισης στη θέση αναπαραγωγής", "Cut the dub at the playhead"),
     ("L", "Κλείδωμα / ξεκλείδωμα μετατόπισης για το ποντίκι", "Lock / unlock the offset against the mouse"),
-    ("⌥ + σύρσιμο / drag", "Αλλαγή κενού κοψίματος", "Change a cut's gap"),
+    ("Σύρσιμο / Drag", "Με κοψίματα: μετακίνηση ενός κομματιού", "With cuts: move one part"),
+    ("⌥ + σύρσιμο / drag", "Μαζί με όλα τα επόμενα κομμάτια", "Everything after it too"),
+    ("Delete", "Διαγραφή του επιλεγμένου κομματιού", "Delete the chosen part"),
     ("⇧ + ροδέλα / wheel", "Αριστερά / δεξιά στο timeline", "Left / right on the timeline"),
     ("⌘?", "Βοήθεια", "Help"),
 ]
@@ -209,6 +219,10 @@ CHANGELOG = [
          "μετατόπιση και τις σκηνές που υπάρχουν μόνο στο ένα. Διαλέγεις ποιες θα κοπούν, ή όλες.",
          "<b>Compare scenes</b>: when the dub is a video too, finds the speed, the offset and the scenes that only "
          "one of them has, from the pictures. You choose which ones to cut, or all."),
+        ("<b>Κομμάτια</b>: κάθε κόψιμο χωρίζει την κυματομορφή σε κομμάτια που σύρονται, διαγράφονται και επανέρχονται "
+         "ξεχωριστά. Όπου πέφτουν το ένα πάνω στο άλλο φαίνονται ρίγες.",
+         "<b>Parts</b>: every cut splits the waveform into parts that can be moved, deleted and brought back one by "
+         "one. Stripes show where they overlap."),
         ("<b>Εικόνα της μεταγλώττισης</b>: το βίντεό της στη γωνία ή διάφανο μπροστά από το αρχικό.",
          "<b>The dub's video</b>: in the corner, or see-through over the original."),
         ("<b>Νέες λειτουργίες με εικόνες</b>: μετά από κάθε ενημέρωση δείχνει βήμα βήμα τι καινούριο υπάρχει. "

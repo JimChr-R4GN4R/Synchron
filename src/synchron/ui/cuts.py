@@ -1,4 +1,4 @@
-"""Cuts in the dub: position maths, waveform display, preview audio and black-screen detection."""
+"""Cuts in the dub: position maths, preview audio and black-screen detection."""
 from __future__ import annotations
 
 import os
@@ -10,76 +10,26 @@ import tempfile
 import threading
 from dataclasses import dataclass
 
-import numpy as np
 from PySide6.QtCore import QThread, Signal
 
-from synchron.core import codecs as ext
+from synchron.core.cuts import active_cuts, cut_filter, place_parts
 from synchron.core.sync_engine import FIRST_SAMPLE
 from synchron.core.ffmpeg_utils import _no_window_kwargs, atempo_chain, progress_seconds, run
-from synchron.gui.hdwave import HD
 
 
 # ---------------------------------------------------------------- position maths
-def video_pos_of_cut(cuts: list[dict], index: int, offset_ms: float, tempo: float) -> float:
-    """Video time (s) where cut ``index`` happens (where its gap starts)."""
-    cuts = ext.clean_cuts(cuts)
-    gaps = ext.effective_gaps(cuts, tempo)
-    return offset_ms / 1000.0 + (cuts[index]["src"] + sum(gaps[:index])) / tempo
-
-
 def video_pos_of_src(cuts: list[dict], src: float, offset_ms: float, tempo: float) -> float:
     """Video time (s) where the dub plays its file's second ``src``."""
-    cuts = ext.clean_cuts(cuts)
-    before = sum(g for c, g in zip(cuts, ext.effective_gaps(cuts, tempo)) if c["src"] <= src)
-    return offset_ms / 1000.0 + (src + before) / tempo
+    part = next(p for p in reversed(place_parts(cuts, tempo)) if p.src <= src or p.index == 0)
+    return offset_ms / 1000.0 + (part.start + src - part.src) / tempo
 
 
 def src_at_video(cuts: list[dict], video_s: float, offset_ms: float, tempo: float) -> float:
-    """Dub-file time (s) that plays at video time ``video_s`` with the current cuts."""
-    cuts = ext.clean_cuts(cuts)
-    out_src = (video_s - offset_ms / 1000.0) * tempo   # position in the cut (concatenated) dub
-    shift = 0.0                                         # cut-dub time minus dub-file time so far
-    for c, g in zip(cuts, ext.effective_gaps(cuts, tempo)):
-        start_in_out = c["src"] + shift                 # where this cut happens in the cut dub
-        if out_src < start_in_out:
-            break
-        if g >= 0 and out_src < start_in_out + g:
-            return c["src"]                             # inside an inserted gap
-        shift += g
-    return max(0.0, out_src - shift)
-
-
-def cut_peaks(peaks: np.ndarray, duration: float, cuts: list[dict], tempo: float):
-    """Samples of the cut dub (gaps become flat), for the waveform display."""
-    cuts = ext.clean_cuts(cuts, duration)
-    if not cuts or duration <= 0 or len(peaks) == 0:
-        return peaks, duration
-    r = len(peaks) / duration
-    parts = []
-    for a, b, pad in ext.cut_segments(cuts, tempo):
-        i0 = int(round(a * r))
-        i1 = len(peaks) if b is None else int(round(b * r))
-        parts.append(peaks[i0:max(i0, i1)])
-        if pad > 0:
-            parts.append(np.zeros(int(round(pad * r)), dtype=peaks.dtype))
-    out = np.concatenate(parts) if parts else peaks[:0]
-    return out, len(out) / r
-
-
-class CutWaveWorker(QThread):
-    """Builds the waveform of the cut dub off the UI thread (it takes ~0.4 s for a 2-hour dub)."""
-    done = Signal(object, int)
-
-    def __init__(self, hd: HD, cuts: list[dict], tempo: float, token: int):
-        super().__init__()
-        self.hd, self.cuts, self.tempo, self.token = hd, [dict(c) for c in cuts], tempo, token
-
-    def run(self) -> None:
-        hd = self.hd
-        if self.cuts:
-            raw, _dur = cut_peaks(hd.raw, hd.dur, self.cuts, self.tempo)
-            hd = HD(raw, hd.rate)
-        self.done.emit(hd, self.token)
+    """Dub-file time (s) that is heard at video time ``video_s``; in a silence, where the dub goes on after it."""
+    at = (video_s - offset_ms / 1000.0) * tempo         # position in the cut dub
+    heard = [p for p in place_parts(cuts, tempo) if p.heard]
+    part = next((p for p in heard if at < p.stop), heard[-1])
+    return max(0.0, part.src + max(at - part.start, part.hidden if part.index else at - part.start))
 
 
 # ---------------------------------------------------------------- preview audio
@@ -87,7 +37,7 @@ def needs_preview_file(cuts: list[dict], tempo: float, player_handles_speed: boo
     """Whether the preview needs a rendered audio file. Without cuts the player plays the dub itself when
     it plays the speed the way the export will (pitch compensation from the Qt backend, or a pitch that is
     meant to change with the speed)."""
-    if any(abs(c["gap_ms"]) >= 0.5 for c in ext.clean_cuts(cuts)):
+    if active_cuts(cuts):
         return True
     return abs(tempo - 1.0) > 1e-6 and not player_handles_speed
 
@@ -129,12 +79,12 @@ def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str
     faster / slower itself (when the pitch is meant to change with the speed).
     """
     chain = ",".join(atempo_chain(tempo)) if bake_speed and abs(tempo - 1.0) > 1e-6 else "anull"
-    active = [c for c in ext.clean_cuts(cuts) if abs(c["gap_ms"]) >= 0.5]
+    active = active_cuts(cuts)
     # the dub's time starts at its first sample, as in the export and the waveform (a dub whose sound
     # starts later inside its file, e.g. a video, would otherwise put the cuts that much too early)
     first = f"[0:a:{track}]{FIRST_SAMPLE}[d];"
     if active:
-        fc = first + ext.cut_filter(active, tempo, "d") + f";[out]{chain}[p]"
+        fc = first + cut_filter(active, tempo, "d") + f";[out]{chain}[p]"
     else:
         fc = first + f"[d]{chain}[p]"
     run([ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex", fc, "-map", "[p]",

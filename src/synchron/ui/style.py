@@ -29,6 +29,7 @@ COLORS = {
     "tick": ("#7b8493", "#7d8694"),
     "mark": ("#d0432a", "#ff7f66"),
     "cross": ("#8a6a00", "#dcdc50"),
+    "overlap": ("#e07b00", "#ffa53a"),      # a part of the dub over the next one
     "warn": ("#96600a", "#f0a63a"),
     "error": ("#c0392b", "#ff7b6e"),
 }
@@ -49,7 +50,7 @@ def color(name: str) -> QColor:
 def wave_colors() -> WaveColors:
     return WaveColors(bg=color("wave"), grid=color("line"), tick=color("tick"), video=color("video"),
                       dub=color("dub"), offset=color("mark"), playhead=color("text"), hover=color("cross"),
-                      around=color("bg"))
+                      overlap=color("overlap"), around=color("bg"))
 
 
 def style(dark: bool) -> str:
