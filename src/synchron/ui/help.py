@@ -16,7 +16,9 @@ GUIDE_EL = """
 και βίντεο (MP4, MKV…) — χρησιμοποιείται το πρώτο κανάλι ήχου του.</li>
 <li><b>Μετατόπιση.</b> Ταίριαξε τις κορυφές της κάτω κυματομορφής (μεταγλώττιση) με της πάνω
 (βίντεο): σύρε την κάτω κυματομορφή, ή χρησιμοποίησε τα κουμπιά / τα βελάκια.
-<b>Θετικό</b> = η μεταγλώττιση ξεκινά αργότερα, <b>αρνητικό</b> = νωρίτερα.</li>
+<b>Θετικό</b> = η μεταγλώττιση ξεκινά αργότερα, <b>αρνητικό</b> = νωρίτερα.
+Το <i>Ταίριασμα των ενάρξεων</i> βάζει μαζί τον πρώτο ήχο των δύο, και το <i>Κλείδωμα της έναρξης</i> τα κρατά
+ταιριασμένα όταν αλλάζεις fps ή ταχύτητα.</li>
 <li><b>Ταχύτητα / fps.</b> Αν στην αρχή ταιριάζει αλλά σιγά σιγά «φεύγει», η μεταγλώττιση φτιάχτηκε
 για άλλο fps (συνήθως 25 αντί για 23.976). Ενεργοποίησε τη διόρθωση και διάλεξε τα fps — ή πάτα
 <i>Εφαρμογή</i> στην πρόταση που εμφανίζεται όταν το πρόγραμμα το καταλάβει μόνο του.</li>
@@ -68,6 +70,12 @@ E-AC3, AC3, TrueHD, DTS, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack, TTA, PCM.<
 το υπόλοιπο μετακινείται όσο κρατάει η παύση. Ή κόψε χειροκίνητα στη θέση αναπαραγωγής με
 <b>✂ Κόψιμο εδώ</b> (πλήκτρο C) και γράψε το κενό. Αρνητικό κενό αφαιρεί ήχο. Με κοψίματα ο ήχος
 ξαναγράφεται (στον ίδιο codec στο «αυτόματα»).</p>
+<p>Αν και η μεταγλώττιση είναι βίντεο (π.χ. εγγραφή από την τηλεόραση), η <b>Σύγκριση σκηνών</b> συγκρίνει τις
+εικόνες και βρίσκει ταχύτητα, μετατόπιση και τις σκηνές που υπάρχουν μόνο στο ένα. Σημεία με ⚠ έχουν άλλη ταχύτητα
+από το υπόλοιπο και δεν διορθώνονται πλήρως. Κλικ σε μια διαφορά δείχνει και τις δύο σκηνές. Με τα κουτάκια
+διαλέγεις ποιες θα κοπούν, ή όλες μαζί.</p>
+<p>Η <b>Εικόνα της μεταγλώττισης</b> (κάτω από το βίντεο) δείχνει το βίντεό της πάνω δεξιά. Κλικ πάνω του το βάζει
+διάφανο μπροστά από το αρχικό, με όση <b>αδιαφάνεια</b> ορίσεις· ξανά κλικ το επιστρέφει στη γωνία.</p>
 
 <h3>Κυματομορφή = timeline</h3>
 <ul>
@@ -91,7 +99,8 @@ The dub can be an audio file (MP3, AC3, AAC, FLAC, WAV…) or a video file (MP4,
 audio track is used.</li>
 <li><b>Offset.</b> Line up the peaks of the lower waveform (dub) with the upper one (video): drag the
 lower waveform, or use the buttons / arrow keys. <b>Positive</b> = the dub starts later,
-<b>negative</b> = earlier.</li>
+<b>negative</b> = earlier. <i>Match the starts</i> puts the first sound of the two together, and
+<i>Lock the start</i> keeps them so when you change the fps or the speed.</li>
 <li><b>Speed / fps.</b> If it matches at the start but drifts more and more, the dub was made for a
 different fps (usually 25 instead of 23.976). Turn on the correction and pick the fps — or press
 <i>Apply</i> on the suggestion that appears when the program detects it.</li>
@@ -141,6 +150,11 @@ acceleration (VideoToolbox), CRF quality.</li>
 <b>Add as cuts</b> — the dub is cut there and the rest moves by the length of the pause. Or cut manually at the
 playhead with <b>✂ Cut here</b> (key C) and type the gap. A negative gap removes audio. With cuts the audio is
 re-encoded (same codec with “auto”).</p>
+<p>If the dub is a video too (e.g. a TV recording), <b>Compare scenes</b> compares the pictures and finds the speed,
+the offset and the scenes that only one of them has. Parts marked ⚠ have another speed than the rest and can't be
+fully corrected. Click a difference to see both scenes. The tick boxes choose which ones are cut, or all of them.</p>
+<p><b>Show the dub's video</b> (under the video) shows its picture at the top right. Click it to lay it see-through
+over the original, with the <b>opacity</b> you set; click again to put it back in the corner.</p>
 
 <h3>Waveform = timeline</h3>
 <ul>
@@ -182,13 +196,50 @@ KEYS = [
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
     ("next", [
+        ("Μεταγλώττιση <b>από βίντεο με πολλά κομμάτια ήχου</b>: διαλέγεις ποιο είναι η μεταγλώττιση (αρχικά αυτό στη "
+         "γλώσσα της). Πριν έπαιρνε πάντα το πρώτο.",
+         "Dub <b>from a video with several audio tracks</b>: choose which one is the dub (at first, the one in its "
+         "language). Before, it always took the first."),
+    ]),
+    ("next", [
+        ("<b>Άδεια χρήσης</b>: το Synchron είναι ελεύθερο για μη εμπορική χρήση, με αναφορά στους δημιουργούς "
+         "(PolyForm Noncommercial 1.0.0).",
+         "<b>License</b>: Synchron is free for noncommercial use, with attribution (PolyForm Noncommercial 1.0.0)."),
+        ("<b>Σύγκριση σκηνών</b>: όταν και η μεταγλώττιση είναι βίντεο, βρίσκει από τις εικόνες ταχύτητα, "
+         "μετατόπιση και τις σκηνές που υπάρχουν μόνο στο ένα. Διαλέγεις ποιες θα κοπούν, ή όλες.",
+         "<b>Compare scenes</b>: when the dub is a video too, finds the speed, the offset and the scenes that only "
+         "one of them has, from the pictures. You choose which ones to cut, or all."),
+        ("<b>Εικόνα της μεταγλώττισης</b>: το βίντεό της στη γωνία ή διάφανο μπροστά από το αρχικό.",
+         "<b>The dub's video</b>: in the corner, or see-through over the original."),
+        ("<b>Νέες λειτουργίες με εικόνες</b>: μετά από κάθε ενημέρωση δείχνει βήμα βήμα τι καινούριο υπάρχει. "
+         "Ανοίγει και από τη Βοήθεια.",
+         "<b>New features in pictures</b>: after an update, shows what is new step by step. Also in the Help menu."),
+        ("Μεγάλο όνομα αρχείου χωρίς κενά: το δεξί πάνελ δεν κόβεται πια στην άκρη και το όνομα φαίνεται ολόκληρο.",
+         "A long file name without spaces no longer makes the right panel run off the edge, and all of it is shown."),
+    ]),
+    ("2.2.0", [
         ("<b>Νέα εμφάνιση</b>: καθαρότερο παράθυρο με κάρτες, νέα εικονίδια, διακόπτες και ομαλές μεταβάσεις. "
          "Μια κλειστή κάρτα δείχνει την τιμή της, και το κουμπί Εξαγωγής δείχνει την πρόοδο.",
          "<b>New look</b>: a cleaner window with cards, new icons, switches and smooth transitions. "
          "A closed card shows its value, and the Export button shows the progress."),
-        ("Πιο καθαρά ονόματα στην <b>Ταχύτητα / fps</b>: «Fps μεταγλώττισης», «Fps βίντεο» και κουμπιά που λένε "
-         "τα fps της μεταγλώττισης.",
-         "Clearer names in <b>Speed / fps</b>: “Dub fps”, “Video fps” and buttons that say the dub's fps."),
+        ("Πιο καθαρά ονόματα στην <b>Ταχύτητα / fps</b>: «Fps μεταγλώττισης» και «Fps βίντεο». Τα δύο "
+         "κουμπιά 25 / 23.976 αφαιρέθηκαν: διάλεξε την τιμή από τη λίστα.",
+         "Clearer names in <b>Speed / fps</b>: “Dub fps” and “Video fps”. The two 25 / 23.976 buttons are gone: "
+         "pick the value from the list."),
+        ("Τα <b>fps της μεταγλώττισης</b> υπολογίζονται αρχικά από τη διάρκειά της σε σχέση με το βίντεο "
+         "(πριν έδειχνε πάντα τα fps του βίντεο).",
+         "The <b>dub's fps</b> is first estimated from its length compared to the video's "
+         "(before, it always showed the video's fps)."),
+        ("Σωστά <b>fps βίντεο</b> και όταν λείπουν καρέ από το αρχείο: μια ταινία 23.976 έδειχνε π.χ. 23.884 "
+         "και η μεταγλώττιση έφευγε.",
+         "The right <b>video fps</b> also when the file has missing frames: a 23.976 film could show e.g. 23.884 "
+         "and the dub drifted."),
+        ("<b>Ταίριασμα των ενάρξεων</b>: βρίσκει πού αρχίζει ο ήχος του βίντεο και της μεταγλώττισης και τα "
+         "ταιριάζει. Με το <b>Κλείδωμα της έναρξης</b> μένουν ταιριασμένα όταν αλλάζεις fps ή ταχύτητα.",
+         "<b>Match the starts</b>: finds where the video's and the dub's sound start and lines them up. "
+         "With <b>Lock the start</b> they stay so when you change the fps or the speed."),
+        ("Η κυματομορφή είναι στη σωστή θέση και για βίντεο που ο ήχος τους αρχίζει αργότερα από την εικόνα.",
+         "The waveform is in the right place also for videos whose sound starts later than the picture."),
         ("<b>Σκούρα / φωτεινή εμφάνιση</b>: ακολουθεί το σύστημα ή αλλάζει με το κουμπί δίπλα στη γλώσσα "
          "(και από Προβολή → Εμφάνιση).",
          "<b>Dark / light theme</b>: follows the system, or switch it with the button next to the language "
@@ -204,6 +255,10 @@ CHANGELOG = [
         ("Στο Mac το εικονίδιο στο Dock και στην εναλλαγή εφαρμογών έχει πλέον το ίδιο μέγεθος με των άλλων "
          "εφαρμογών.",
          "On the Mac the icon in the Dock and the app switcher is now the same size as other apps' icons."),
+        ("Στα Windows η Διαχείριση Εργασιών γράφει <b>Synchron</b> αντί για «Python».",
+         "On Windows the Task Manager says <b>Synchron</b> instead of “Python”."),
+        ("Στο Mac το μενού της εφαρμογής γράφει <b>Synchron</b> αντί για «launch.py».",
+         "On the Mac the application menu says <b>Synchron</b> instead of “launch.py”."),
         ("Εξαγωγή σε <b>MKA</b>: μόνο ο ήχος της μεταγλώττισης, συγχρονισμένος, χωρίς το βίντεο.",
          "Export to <b>MKA</b>: only the dub audio, synced, without the video."),
         ("Ένα <b>κλικ στη μπάρα χρόνου</b> του βίντεο πηγαίνει εκεί (πριν έπρεπε να τη σύρεις).",

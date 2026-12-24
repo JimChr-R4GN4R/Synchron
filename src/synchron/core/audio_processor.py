@@ -10,10 +10,17 @@ from synchron.core.ffmpeg_utils import FFmpegError, FFTools, run_capture
 log = logging.getLogger(__name__)
 
 
-def decode_mono(ffmpeg: str, audio_path: str, sample_rate: int = 8000) -> np.ndarray:
-    """Decode the first audio stream of ``audio_path`` to mono float samples (-1..1)."""
+def decode_mono(ffmpeg: str, audio_path: str, sample_rate: int = 8000, on_video_time: bool = False,
+                track: int | None = None) -> np.ndarray:
+    """Decode audio track ``track`` of ``audio_path`` (None: the one FFmpeg prefers) to mono float samples (-1..1).
+
+    ``on_video_time``: silence is added where the file has no sound (a track that starts later than the picture),
+    so that the samples follow the video's time. Without it the first sample is time 0, as for the dub.
+    """
     cmd = [
         ffmpeg, "-v", "error", "-i", audio_path, "-vn", "-sn", "-dn",
+        *(["-map", f"0:a:{track}"] if track is not None else []),
+        *(["-af", "aresample=async=1:first_pts=0"] if on_video_time else []),
         "-ac", "1", "-ar", str(sample_rate), "-f", "s16le", "-",
     ]
     log.debug("Decoding waveform: %s", audio_path)
@@ -21,6 +28,22 @@ def decode_mono(ffmpeg: str, audio_path: str, sample_rate: int = 8000) -> np.nda
     if proc.returncode != 0 and not proc.stdout:
         raise FFmpegError(proc.stderr.decode("utf-8", "replace")[-500:] or "waveform decode failed")
     return np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def first_sound(envelope: np.ndarray, rate: float) -> float | None:
+    """Where the sound starts (seconds), however quiet: over -60 dB of the loudest point. None: only silence.
+
+    ``envelope`` is the maximum of |signal| per block, ``rate`` the blocks per second. A lone click doesn't
+    count: three blocks of the next 0.1 s must have sound.
+    """
+    if len(envelope) == 0 or not envelope.max() > 0:
+        return None
+    loud = envelope > envelope.max() * 0.001
+    window = max(3, round(rate * 0.1))
+    total = np.concatenate([[0], np.cumsum(loud)])
+    ends = np.minimum(np.arange(len(loud)) + window, len(loud))
+    starts = np.nonzero(loud & (total[ends] - total[:-1] >= 3))[0]
+    return float(starts[0] / rate) if len(starts) else None
 
 
 def extract_peaks(tools: FFTools, audio_path: str, *, sample_rate: int = 8000,

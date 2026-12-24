@@ -14,6 +14,8 @@ Desktop app (Windows and macOS) to synchronize a video with an external dubbing 
 - Timeline: click to jump, scrub, Shift + wheel to scroll, drag the dub to change the offset (with a lock),
   sharp waveform at every zoom level
 - Cuts in the dub for long pauses, with automatic black-screen detection
+- Scene comparison when the dub is a video too: finds the speed, the offset and the scenes only one of them has
+- The dub's own video can be shown in the corner of the preview, or see-through over the original
 - Audio codec choice: "same as the dub" or a specific encoder (AAC incl. Apple CoreAudio on macOS and Windows
   Media Foundation on Windows, HE-AAC, E-AC3, AC3, DTS, TrueHD, MP3, MP2, Opus, Vorbis, FLAC, ALAC, WavPack,
   TTA, PCM); automatic fallback if an encoder refuses
@@ -130,6 +132,13 @@ bash tests/matrix/make_media.sh /tmp/matrix/media         # test media (43 dubs,
 python tests/matrix/run_matrix.py src /tmp/matrix/media /tmp/matrix/out   # ~1000 real exports, checks timing ±25 ms
 python tests/matrix/run_files.py src /tmp/matrix/media    # waveform, preview, window, black-screen detection
 ```
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): you may use, change and share Synchron for any **noncommercial** purpose.
+Whoever shares it, changed or not, must include the license and its `Required Notice` line (the attribution).
+For commercial use, ask for permission first. Python, Qt / PySide6, FFmpeg and the other included components keep
+their own licenses.
 
 ## Credits
 

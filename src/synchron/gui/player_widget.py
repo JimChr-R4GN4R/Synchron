@@ -69,6 +69,7 @@ class PreviewPlayer(QWidget):
         self._audio = QMediaPlayer(self)
         self._audio_out = QAudioOutput(self)
         self._audio.setAudioOutput(self._audio_out)
+        self._dub_track = 0
         # keep the voice's pitch when the preview plays faster / slower (Qt 6.10+, where available)
         self.pitch_compensation = False
         self._can_compensate = False
@@ -85,7 +86,7 @@ class PreviewPlayer(QWidget):
         self._video.positionChanged.connect(self._on_video_position)
         self._video.durationChanged.connect(lambda d: self._seek_slider.setRange(0, d))
         # the dub is only heard: never decode its picture (a cover in an .mp4 can stop the sound)
-        self._audio.tracksChanged.connect(lambda: self._audio.setActiveVideoTrack(-1))
+        self._audio.tracksChanged.connect(self._choose_tracks)
 
         self._sync_timer = QTimer(self)
         self._sync_timer.setInterval(_SYNC_INTERVAL_MS)
@@ -125,11 +126,20 @@ class PreviewPlayer(QWidget):
         self._play_btn.setText(ui_text("Pause" if playing else "Play"))
 
     # -- public API ----------------------------------------------------------
-    def load(self, video_path: str, audio_path: str) -> None:
+    def _choose_tracks(self) -> None:
+        """The dub's player plays one audio track of its file and no picture."""
+        self._audio.setActiveVideoTrack(-1)
+        if self._dub_track < len(self._audio.audioTracks()):
+            self._audio.setActiveAudioTrack(self._dub_track)
+
+    def load(self, video_path: str, audio_path: str, track: int = 0) -> None:
+        """``track``: which audio track of ``audio_path`` is the dub."""
         self.stop()
+        self._dub_track = track
         # an empty path clears that source: a new project must not play the previous one's dub
         self._video.setSource(QUrl.fromLocalFile(video_path))
         self._audio.setSource(QUrl.fromLocalFile(audio_path))
+        self._choose_tracks()                     # the same file again: tracksChanged doesn't come
         self._audio.setPlaybackRate(self._tempo)  # source change can reset rate
 
     def set_video_muted(self, muted: bool) -> None:
@@ -198,11 +208,13 @@ class PreviewPlayer(QWidget):
         self._audio.stop()
         self._show_playing(False)
 
-    def swap_audio(self, path: str) -> None:
+    def swap_audio(self, path: str, track: int = 0) -> None:
         """Replace only the dub audio (e.g. a prepared preview file) without stopping the picture."""
         v_playing = self._video.playbackState() == QMediaPlayer.PlaybackState.PlayingState
         self._audio.stop()
+        self._dub_track = track
         self._audio.setSource(QUrl.fromLocalFile(path))
+        self._choose_tracks()                     # the same file again: tracksChanged doesn't come
         self._audio.setPlaybackRate(self._tempo)
         self._reset_sync_state()
         if v_playing:

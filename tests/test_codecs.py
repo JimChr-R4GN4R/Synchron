@@ -22,7 +22,7 @@ def info(codec="ac3", channels=2, layout="stereo", bitrate=192000, profile="", r
 def dub(monkeypatch):
     """Fake what ffprobe says about the dub: dub(info(...))."""
     def set_info(value):
-        monkeypatch.setattr(C, "probe_audio", lambda path, ffprobe: value)
+        monkeypatch.setattr(C, "probe_audio", lambda path, ffprobe, track=0: value)
     return set_info
 
 
@@ -254,7 +254,7 @@ def test_encode_command_with_tracks_and_subs(exporter):
                                        audio=audio, originals=originals,
                                        subtitle_args=C.subtitle_args(VINFO, "mkv"))
     fc = cmd[cmd.index("-filter_complex") + 1]
-    assert fc.startswith("[1:a]asetpts=N/SR/TB,adelay=300")
+    assert fc.startswith("[1:a:0]asetpts=N/SR/TB,adelay=300")
     assert cmd[cmd.index("-c:a:0"):cmd.index("-c:a:0") + 4] == ["-c:a:0", "eac3", "-b:a:0", "640k"]
     assert ["-map", "0:a:0?", "-map", "0:a:1?"] == cmd[cmd.index("0:a:0?") - 1:cmd.index("0:a:1?") + 1]
     assert "title=English" in cmd and "-c:s" in cmd and cmd[-1] == "out.mkv"
@@ -268,20 +268,20 @@ def test_classic_command_is_unchanged_without_audio(exporter):
 
 def test_build_command_refuses_what_mp4_cannot_hold(exporter, dub, monkeypatch):
     dub(info("ac3"))
-    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe: {"vcodec": "h264", "audio": [], "subs": []})
+    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe, track=0: {"vcodec": "h264", "audio": [], "subs": []})
     # offset only + copy allowed: the dub is copied, so the chosen codec doesn't matter
     C.build_command(exporter, profile(container="mp4", audio_codec="wavpack"), "o.mp4", None)
     with pytest.raises(ValueError, match="MP4"):
         C.build_command(exporter, profile(container="mp4", audio_codec="wavpack", copy_offset_only=False),
                         "o.mp4", None)
-    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe: {"vcodec": "wmv2", "audio": [], "subs": []})
+    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe, track=0: {"vcodec": "wmv2", "audio": [], "subs": []})
     with pytest.raises(ValueError, match="WMV2"):
         C.build_command(exporter, profile(container="mp4", audio_codec="auto"), "o.mp4", None)
 
 
 def test_build_command_copies_and_compensates_delay(exporter, dub, monkeypatch):
     dub(info("ac3", delay=0.5))
-    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe: {"vcodec": "h264", "audio": [], "subs": []})
+    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe, track=0: {"vcodec": "h264", "audio": [], "subs": []})
     cmd = C.build_command(exporter, profile(container="mkv", audio_codec="auto"), "o.mkv", None)
     assert ["-ss", "0.200"] == cmd[cmd.index("d.ac3") - 3:cmd.index("d.ac3") - 1]   # 300 ms - 500 ms
 
@@ -300,3 +300,9 @@ def test_error_from_stderr_and_progress():
     assert str(e) == "[aac_at @ 1] Error while opening encoder" and "line one" in e.details
     assert progress_seconds("out_time_ms=1500000") == 1.5
     assert progress_seconds("frame=10") is None
+
+
+def test_apples_aac_profiles_are_numbers():
+    """FFmpeg 7 and newer refuse their names ("aac_he") for aac_at; the numbers work in every version."""
+    profiles = {c.key: c.extra[c.extra.index("-profile:a:0") + 1] for c in C.CODECS if "-profile:a:0" in c.extra}
+    assert profiles == {"aac-he": "4", "aac-hev2": "28", "aac-ld": "22", "aac-eld": "38"}

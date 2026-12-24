@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSettings, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QDoubleSpinBox, QFrame, QHBoxLayout,
-                               QLabel, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFrame,
+                               QHBoxLayout, QLabel, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from synchron.gui.anim import Transition
 
@@ -129,6 +129,10 @@ class Switch(QCheckBox):
         self.setSizePolicy(policy)
         self._pos = Transition(self, self.update)
         self.toggled.connect(lambda on: self._pos.go(on))
+
+    def show_state(self) -> None:
+        """Move the knob after a change made with the signals blocked."""
+        self._pos.go(self.isChecked())
 
     def heightForWidth(self, w: int) -> int:  # noqa: N802
         room = QRect(0, 0, max(40, w - self.W - self.GAP), 10000)
@@ -329,6 +333,7 @@ class FileCard(QFrame):
     """Shows one chosen file (video or dub) with a button to choose/change it."""
 
     chooseRequested = Signal()
+    trackChosen = Signal(int)
 
     def __init__(self, icon: str, tone: str, parent=None):
         super().__init__(parent)
@@ -341,8 +346,13 @@ class FileCard(QFrame):
         self.title.setFont(tf)
         self.name = QLabel()
         self.name.setWordWrap(True)
-        self.name.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.name.setMinimumWidth(1)        # a long name must not widen the whole panel
         self.detail = hint()
+        self.track = QComboBox()            # only for a file with several audio tracks
+        self.track.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.track.setMinimumContentsLength(8)
+        self.track.activated.connect(self.trackChosen)
+        self.track.hide()
         self.button = Button()
         self.button.clicked.connect(self.chooseRequested)
         text = QVBoxLayout()
@@ -350,14 +360,25 @@ class FileCard(QFrame):
         text.addWidget(self.title)
         text.addWidget(self.name)
         text.addWidget(self.detail)
+        text.addWidget(self.track)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 2, 0, 2)
         row.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
         row.addLayout(text, 1)
         row.addWidget(self.button, 0, Qt.AlignmentFlag.AlignVCenter)
 
+    def set_tracks(self, names: list[str], current: int) -> None:
+        self.track.clear()
+        self.track.addItems(names)
+        self.track.setCurrentIndex(current)
+        self.track.setVisible(len(names) > 1)
+
     def refresh_icon(self) -> None:
         set_label_icon(self.icon, *self._look, 20)
+
+    def set_name(self, name: str) -> None:
+        """Show a file name that can also continue on the next line after a dot or an underscore."""
+        self.name.setText(name.replace(".", ".\u200b").replace("_", "_\u200b"))
 
 
 # ---------------------------------------------------------------------- the rest

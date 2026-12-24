@@ -27,6 +27,13 @@ def video_pos_of_cut(cuts: list[dict], index: int, offset_ms: float, tempo: floa
     return offset_ms / 1000.0 + (cuts[index]["src"] + sum(gaps[:index])) / tempo
 
 
+def video_pos_of_src(cuts: list[dict], src: float, offset_ms: float, tempo: float) -> float:
+    """Video time (s) where the dub plays its file's second ``src``."""
+    cuts = ext.clean_cuts(cuts)
+    before = sum(g for c, g in zip(cuts, ext.effective_gaps(cuts, tempo)) if c["src"] <= src)
+    return offset_ms / 1000.0 + (src + before) / tempo
+
+
 def src_at_video(cuts: list[dict], video_s: float, offset_ms: float, tempo: float) -> float:
     """Dub-file time (s) that plays at video time ``video_s`` with the current cuts."""
     cuts = ext.clean_cuts(cuts)
@@ -114,7 +121,7 @@ def preview_plan(cuts: list[dict], tempo: float, keep_pitch: bool, player_handle
 
 
 def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str,
-                 bake_speed: bool = True) -> str:
+                 bake_speed: bool = True, track: int = 0) -> str:
     """Audio-only WAV for the preview with cuts AND speed already applied (pitch preserved).
 
     The player then plays plain PCM at normal rate: exact seeking and no video decoding of a dub that
@@ -125,7 +132,7 @@ def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str
     active = [c for c in ext.clean_cuts(cuts) if abs(c["gap_ms"]) >= 0.5]
     # the dub's time starts at its first sample, as in the export and the waveform (a dub whose sound
     # starts later inside its file, e.g. a video, would otherwise put the cuts that much too early)
-    first = f"[0:a]{FIRST_SAMPLE}[d];"
+    first = f"[0:a:{track}]{FIRST_SAMPLE}[d];"
     if active:
         fc = first + ext.cut_filter(active, tempo, "d") + f";[out]{chain}[p]"
     else:
@@ -141,9 +148,9 @@ class CutPreviewWorker(QThread):
     failed = Signal(str)
 
     def __init__(self, ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str, token: int,
-                 bake_speed: bool = True):
+                 bake_speed: bool = True, track: int = 0):
         super().__init__()
-        self.args = (ffmpeg, src, [dict(c) for c in cuts], tempo, out, bake_speed)
+        self.args = (ffmpeg, src, [dict(c) for c in cuts], tempo, out, bake_speed, track)
         self.token = token
         self.baked_tempo = float(tempo) if bake_speed else 1.0   # the speed inside the file; the player plays the rest
 

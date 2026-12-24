@@ -137,6 +137,11 @@ QListWidget::item:hover { background: @hover; }
 QListWidget::item:selected, QTreeWidget::item:selected { background: @soft; color: @text; }
 QHeaderView { background: @card; border: none; }
 QHeaderView::section { background: @card; color: @muted; border: none; padding: 5px 7px; }
+QListWidget::indicator, QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid @off; border-radius: 4px;
+    background: @field; }
+QListWidget::indicator:checked, QCheckBox::indicator:checked { image: url("IMAGES/check.png"); background: @accent;
+    border-color: @accent; }
+QCheckBox::indicator:indeterminate { image: url("IMAGES/minus.png"); background: @accent; border-color: @accent; }
 QTabWidget::pane { border: none; }
 QTabBar::tab { background: transparent; color: @muted; padding: 8px 14px; border-bottom: 2px solid transparent; }
 QTabBar::tab:hover { color: @text; }

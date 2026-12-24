@@ -21,7 +21,7 @@ class FakeWorker(QObject):
     """Stands in for HDWorker: the test decides when the file has been read."""
     done, failed, finished = Signal(object), Signal(str), Signal()
 
-    def __init__(self, *_args):
+    def __init__(self, *_args, **_options):
         super().__init__()
 
     def start(self):

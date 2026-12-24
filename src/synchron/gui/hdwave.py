@@ -11,7 +11,7 @@ import numpy as np
 from PySide6.QtCore import QPointF, QThread, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
 
-from synchron.core.audio_processor import decode_mono
+from synchron.core.audio_processor import decode_mono, first_sound
 
 L1, L2 = 32, 512          # samples per bin of the two envelope levels
 
@@ -26,6 +26,10 @@ class HD:
         a = np.abs(self.raw)
         self.l1 = _blockmax(a, L1)
         self.l2 = _blockmax(self.l1, L2 // L1)
+
+    def first_sound(self) -> float | None:
+        """Where the sound starts (seconds), None if there is only silence."""
+        return first_sound(self.l1, self.rate / L1)
 
     def api_peaks(self, n: int) -> np.ndarray:
         """Peaks in the shape the original widgets expect (abs max, 0..1, n bins)."""
@@ -45,8 +49,8 @@ def _blockmax(a: np.ndarray, k: int) -> np.ndarray:
     return a.reshape(-1, k).max(axis=1)
 
 
-def decode(ffmpeg: str, path: str, rate: int) -> HD:
-    s = decode_mono(ffmpeg, path, rate)
+def decode(ffmpeg: str, path: str, rate: int, on_video_time: bool = False, track: int | None = None) -> HD:
+    s = decode_mono(ffmpeg, path, rate, on_video_time, track)
     peak = float(np.max(np.abs(s))) if len(s) else 0.0
     if peak > 0:
         s /= peak  # normalise like the original (loudest point = full height)
@@ -57,9 +61,10 @@ class HDWorker(QThread):
     done = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, ffmpeg: str, path: str, rate: int):
+    def __init__(self, ffmpeg: str, path: str, rate: int, on_video_time: bool = False,
+                 track: int | None = None):
         super().__init__()
-        self.args = (ffmpeg, path, rate)
+        self.args = (ffmpeg, path, rate, on_video_time, track)
 
     def run(self) -> None:
         try:

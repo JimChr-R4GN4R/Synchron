@@ -29,11 +29,15 @@ from .convert_dialog import ConvertDialog
 from .cuts import (BlackDetectWorker, CutPreviewWorker, CutWaveWorker, cleanup_previews, player_offset_ms,
                    preview_path, preview_plan, src_at_video, video_pos_of_cut)
 from synchron.gui.hdwave import HDWorker
+from .dub_picture import DubPicture, DubPictureBar, DubPlace, Hold, dub_place
 from .help import HelpDialog
 from .icons import icon
-from .player import Player, fmt_dur
+from .player import Player, fmt_dur, fmt_pos
+from .scenes import SceneBox, SceneMatchWorker, look_at, matched_settings
+from .starts import StartLock, StartsBox, matching_offset_ms
 from .style import color, use, wave_colors
 from .theme import SCHEMES, Theme
+from .tour import TOURS, TourDialog, take_unseen
 from .timeline import TimelineFilter
 from .updates import Updates
 from synchron.i18n import IS_MAC, IS_WIN, LANGS, lang, relabel, tr
@@ -84,13 +88,6 @@ def open_file(path: str) -> None:
         subprocess.Popen(["open" if IS_MAC else "xdg-open", path])
 
 
-def fmt_pos(sec: float) -> str:
-    sec = max(0.0, sec or 0.0)
-    m, s = divmod(sec, 60)
-    h, m = divmod(int(m), 60)
-    return f"{h}:{m:02d}:{s:04.1f}" if h else f"{m}:{s:04.1f}"
-
-
 def app_data_dir() -> Path:
     base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
     d = Path(base or Path.home()) / "Synchron"
@@ -130,6 +127,8 @@ class MainWindow(QMainWindow):
         self._preview_audio = None
         self._preview_tempo = 1.0
         self._last_tempo = 1.0
+        self.dub_tracks: list[dict] = []
+        self._start_lock = StartLock()
         self._last_keep_pitch = True
         self._black_worker = None
         self._convert: ConvertDialog | None = None
@@ -236,6 +235,7 @@ class MainWindow(QMainWindow):
         self.a_help = act("act.help", "help", lambda: self.show_help(0), "Ctrl+?")
         self.a_about = act("menu.about", None, lambda: self.show_help(2))
         self.a_whatsnew = act("menu.whatsnew", None, lambda: self.show_help(3))
+        self.a_tour = act("menu.tour", None, lambda: self.show_tour(TOURS))
         self.a_updates = act("menu.updates", None, lambda: self.updates.check_now())
         self.a_updates_auto = act("menu.updates_auto", None, lambda on: self.updates.set_enabled(on))
         self.a_updates_auto.setCheckable(True)
@@ -307,6 +307,7 @@ class MainWindow(QMainWindow):
         self.m_help = self._t(mb.addMenu(""), "menu.help", "setTitle")
         self.m_help.addAction(self.a_help)
         self.m_help.addAction(self.a_whatsnew)
+        self.m_help.addAction(self.a_tour)
         self.m_help.addSeparator()
         self.m_help.addAction(self.a_updates)
         self.m_help.addAction(self.a_updates_auto)
@@ -343,7 +344,7 @@ class MainWindow(QMainWindow):
         editor = QSplitter(Qt.Orientation.Vertical)
         editor.setHandleWidth(12)
         editor.setContentsMargins(14, 14, 6, 10)
-        editor.addWidget(self.player)
+        editor.addWidget(self._build_picture())
         self.editor_split = editor
         self.waveform = None
         self._new_waveform()
@@ -383,7 +384,7 @@ class MainWindow(QMainWindow):
         btn_row.setContentsMargins(6, 2, 14, 0)
         btn_row.addWidget(self.export_btn)
         rv.addLayout(btn_row)
-        right.setMinimumWidth(380)
+        right.setMinimumWidth(400)
 
         self.main_split = QSplitter(Qt.Orientation.Horizontal)
         self.main_split.addWidget(self.pages)
@@ -394,6 +395,26 @@ class MainWindow(QMainWindow):
 
         self.player.positionChanged.connect(self._on_position)
         self.player.set_video_muted(True)
+
+    def _build_picture(self) -> QWidget:
+        """The player, and under it the option to show the dub's own picture."""
+        try:
+            percent = int(self.settings.value("dub_picture_opacity", 40))
+        except (TypeError, ValueError):
+            percent = 40
+        self._hold: Hold | None = None
+        self.dub_bar = DubPictureBar(self.settings.value("dub_picture", "false") == "true", percent)
+        self.dub_bar.toggled.connect(self._on_dub_picture)
+        self.dub_bar.opacityChanged.connect(self._on_dub_opacity)
+        self.player.view.set_opacity(self.dub_bar.slider.value() / 100)
+        self.dub_picture = DubPicture(self.player._video, self.player.view, self._dub_place, self._start_worker,
+                                      self.tools.ffmpeg if self.tools else "", self)
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.addWidget(self.player, 1)
+        v.addWidget(self.dub_bar)
+        return box
 
     def _new_waveform(self) -> None:
         """(Re)create the waveform widget — the original has no way to clear the dub lane."""
@@ -484,6 +505,8 @@ class MainWindow(QMainWindow):
         self.video_card.chooseRequested.connect(self.choose_video)
         self.dub_card = FileCard("mic", "dub")
         self.dub_card.chooseRequested.connect(self.choose_dub)
+        self.dub_card.trackChosen.connect(self._choose_dub_track)
+        self._t(self.dub_card.track, "files.track.tip", "setToolTip")
         s.add(self.video_card)
         s.add(self.dub_card)
         s.add(self._t(hint(), "files.drop_hint"))
@@ -493,7 +516,7 @@ class MainWindow(QMainWindow):
         s = self.offset_section = self._section("offset", "sec.offset")
         self.offset_spin = QDoubleSpinBox()
         self.offset_spin.setObjectName("Big")
-        self.offset_spin.setRange(-3_600_000, 3_600_000)
+        self.offset_spin.setRange(-36_000_000, 36_000_000)
         self.offset_spin.setDecimals(1)
         self.offset_spin.setSingleStep(1)
         self.offset_spin.setSuffix(" ms")
@@ -536,6 +559,10 @@ class MainWindow(QMainWindow):
         row.addWidget(self._t(hint(), "off.hint"), 1)
         row.addWidget(reset, 0, Qt.AlignmentFlag.AlignTop)
         s.add(row)
+        self.starts = StartsBox()
+        self.starts.matchRequested.connect(self._match_starts)
+        self.starts.lockRequested.connect(self._lock_start)
+        s.add(self.starts)
         s.add(self.lock_btn)
         pv = self._section("preview", "sec.preview", expanded=False, nested=True)
         self.latency = QSpinBox()
@@ -604,14 +631,8 @@ class MainWindow(QMainWindow):
         form.addRow(self.lbl_audio_fps, self.audio_fps)
         form.addRow(self.lbl_video_fps, self.video_fps)
         s.add(form)
-        presets = QHBoxLayout()
-        p1 = self._t(Button(), "fps.preset_pal")
-        p1.clicked.connect(lambda: self._set_fps("25", None, True))
-        p2 = self._t(Button(), "fps.preset_rev")
-        p2.clicked.connect(lambda: self._set_fps("23.976", None, True))
-        presets.addWidget(p1)
-        presets.addWidget(p2)
-        s.add(presets)
+        self.fps_note = hint()          # where the dub's fps comes from
+        s.add(self.fps_note)
 
         st = self._section("stretch", "sec.stretch", expanded=False, nested=True)
         self.str_enable = self._t(Switch(), "str.enable")
@@ -779,6 +800,9 @@ class MainWindow(QMainWindow):
         self._update_cards()
         self.waveform.canvas.setToolTip(tr("wf.tip"))
         self.player.refresh()
+        self.starts.refresh()
+        self.scene_box.refresh()
+        self.dub_bar.refresh()
         self._timeline.offset_locked = self.lock_btn.isChecked()
         self._fill_recent_list()
         self._update_title()
@@ -822,7 +846,8 @@ class MainWindow(QMainWindow):
             enable_time_stretch=self.str_enable.isChecked(),
             stretch_factor=float(self.str_factor.value()),
             preserve_pitch=self.str_pitch.isChecked(),
-            cuts=[dict(c) for c in self.cuts])
+            cuts=[dict(c) for c in self.cuts],
+            locked_start=self._start_lock.src)
 
     def export_settings(self) -> ExportSettings:
         return ExportSettings(
@@ -845,6 +870,8 @@ class MainWindow(QMainWindow):
     def apply_settings(self, sync: SyncSettings, export: ExportSettings) -> None:
         self._loading = True
         try:
+            self._start_lock.set(sync.locked_start)
+            self.starts.set_locked(sync.locked_start is not None)
             self.offset_spin.setValue(sync.offset_ms)
             self.video_fps.setCurrentText(fps_name(sync.video_fps))
             self.audio_fps.setCurrentText(fps_name(sync.audio_fps))
@@ -883,6 +910,16 @@ class MainWindow(QMainWindow):
         s = self.sync_settings()
         ex = self.export_settings()
         plan = sync_engine.build_plan(s)
+        if self._loading:
+            self._start_lock.forget()       # the settings are being filled in one by one
+        else:
+            offset = self._start_lock.follow(s.offset_ms, plan.tempo, self.cuts)
+            if offset != s.offset_ms:       # a new speed with the starts locked
+                self.offset_spin.blockSignals(True)
+                self.offset_spin.setValue(offset)
+                self.offset_spin.blockSignals(False)
+                s = self.sync_settings()
+                plan = sync_engine.build_plan(s)
         if abs(plan.tempo - self._last_tempo) > 1e-9:
             if self.cuts:
                 self._refresh_dub_wave()
@@ -897,6 +934,7 @@ class MainWindow(QMainWindow):
         self.player.set_offset(self._preview_offset(s.offset_ms))
         self.waveform.set_tempo(plan.tempo)
         self.waveform.set_offset(s.offset_ms)
+        self.dub_picture.follow()
         for w in (self.audio_fps, self.video_fps, self.lbl_audio_fps, self.lbl_video_fps):
             w.setEnabled(self.fps_enable.isChecked())
         self.str_factor.setEnabled(self.str_enable.isChecked())
@@ -944,7 +982,8 @@ class MainWindow(QMainWindow):
     def _decision(self, plan, ex: ExportSettings):
         """What the export will do with the dub — the same function the export itself uses."""
         cuts_on = bool(ext.clean_cuts(self.cuts, drop_zero=True))
-        return ext.audio_decision(self.profile.audio_path, ex, plan, cuts_on, self._ffprobe)
+        return ext.audio_decision(self.profile.audio_path, ex, plan, cuts_on, self._ffprobe,
+                                  track=self.profile.audio_track)
 
     def _update_export_info(self, plan, ex: ExportSettings) -> None:
         c = ext.BY_KEY.get(ex.audio_codec)
@@ -1005,51 +1044,84 @@ class MainWindow(QMainWindow):
         return ext.describe_audio(info) or tr("files.dub")
 
     # ------------------------------------------------------------------ fps suggestion
+    def _real_video_fps(self) -> float:
+        """What the user says while the correction is on, else what the file says."""
+        if self.fps_enable.isChecked() or not self.video_info:
+            return fps_value(self.video_fps.currentText())
+        return self.video_info.fps or 25.0
+
+    def _guess_dub_fps(self) -> str | None:
+        """The dub's fps by comparing its length with the video's; None if they don't tell."""
+        if not (self.video_info and self.dub_info):
+            return None
+        guess = sync_engine.guess_dub_fps(self._real_video_fps(), self.video_info.duration, self.dub_info.duration, FPS_VALUES)
+        return fps_name(guess) if guess else None
+
+    def _fill_dub_fps(self) -> None:
+        """A new video or dub: start from the estimated fps, unless the correction is on (the user's choice)."""
+        if self.video_info and not self.fps_enable.isChecked():
+            self.audio_fps.setCurrentText(self._guess_dub_fps() or fps_name(self.video_info.fps))
+
     def _update_suggestion(self) -> None:
+        guess, video = self._guess_dub_fps(), fps_name(self._real_video_fps())
+        chosen = self.audio_fps.currentText()
         self._suggestion = None
-        if self.video_info and self.dub_info and self.video_info.duration > 60 and self.dub_info.duration > 60:
+        if guess and guess != video and not (self.fps_enable.isChecked() and chosen == guess):
+            self._suggestion = (guess, video)
+        self.suggest_box.setVisible(self._suggestion is not None)
+        if self._suggestion:
             r = self.dub_info.duration / self.video_info.duration
-            v = fps_value(self.video_fps.currentText()) if self.fps_enable.isChecked() \
-                else (self.video_info.fps or 25.0)
-            best = None
-            for name in FPS_NAMES:
-                a = fps_value(name)
-                expect = v / a
-                if abs(expect - 1) > 0.01 and abs(r - expect) < 0.004:
-                    if best is None or abs(r - expect) < best[1]:
-                        best = (name, abs(r - expect))
-            if best:
-                a_name = best[0]
-                already = (self.fps_enable.isChecked() and self.audio_fps.currentText() == a_name)
-                if not already:
-                    self._suggestion = (a_name, fps_name(v))
-        box_visible = self._suggestion is not None
-        self.suggest_box.setVisible(box_visible)
-        if box_visible:
-            r = self.dub_info.duration / self.video_info.duration
-            self.suggest_lbl.setText("💡 " + tr("fps.suggest", pct=(r - 1) * 100, a=self._suggestion[0],
-                                                 v=self._suggestion[1]))
+            self.suggest_lbl.setText("💡 " + tr("fps.suggest", pct=(r - 1) * 100, a=guess, v=video))
+        self.fps_note.setVisible(bool(self.video_info and self.dub_info) and guess in (None, chosen))
+        self.fps_note.setText(tr("fps.guessed" if guess else "fps.unknown"))
 
     def _apply_suggestion(self) -> None:
         if self._suggestion:
-            self._set_fps(self._suggestion[0], self._suggestion[1], True)
-
-    def _set_fps(self, audio: str | None, video: str | None, enable: bool) -> None:
-        if audio:
+            audio, video = self._suggestion         # a change below replaces the suggestion
             self.audio_fps.setCurrentText(audio)
-        if video:
             self.video_fps.setCurrentText(video)
-        elif self.video_info:
-            self.video_fps.setCurrentText(fps_name(self.video_info.fps))
-        self.fps_enable.setChecked(enable)
-        self._on_change()
+            self.fps_enable.setChecked(True)
 
     # ------------------------------------------------------------------ timeline
     def seek_to(self, sec: float) -> None:
         self.player.seek_ms(int(max(0.0, sec) * 1000))
         self.waveform.set_playhead(max(0.0, sec))
 
+    # the dub's picture
+    def _dub_place(self, video_s: float) -> DubPlace | None:
+        plan = self._plan()
+        return dub_place(video_s, plan.offset_ms, plan.tempo, self.cuts,
+                         (self.dub_detail or {}).get("delay") or 0.0, self._hold)
+
+    def _update_dub_picture(self) -> None:
+        """Offer the option when the dub is a video, and show its picture when it is on."""
+        there = bool(self.profile.video_path and self.dub_info and self.dub_info.has_video)
+        self.dub_bar.setVisible(there)
+        on = there and self.dub_bar.switch.isChecked()
+        self.player.show_two_pictures(on)
+        self.dub_picture.show(self.profile.audio_path if on else "")
+
+    def _on_dub_picture(self, on: bool) -> None:
+        self.settings.setValue("dub_picture", "true" if on else "false")
+        self._update_dub_picture()
+
+    def _on_dub_opacity(self, percent: int) -> None:
+        self.settings.setValue("dub_picture_opacity", percent)
+        self.player.view.set_opacity(percent / 100)
+
+    def _show_difference(self, hold: Hold) -> None:
+        """Show what the video and the dub have at a difference, next to each other."""
+        self.dub_bar.switch.setChecked(True)
+        self._hold = None
+        at = look_at(hold)
+        self.player.show_still(int(at * 1000))
+        self.waveform.set_playhead(at)
+        self._hold = hold                    # after the jump: the old position would drop it
+        self.dub_picture.follow()
+
     def _on_position(self, sec: float) -> None:
+        if self._hold and not self._hold.covers(sec):
+            self._hold = None               # left the difference that was clicked
         self.waveform.set_playhead(sec)
         self._timeline.follow(sec)
 
@@ -1132,6 +1204,15 @@ class MainWindow(QMainWindow):
         row.addWidget(self.cut_btn)
         row.addWidget(self.detect_btn)
         s.add(row)
+        self.scenes_btn = self._t(Button(), "scene.compare")
+        self._t(self.scenes_btn, "scene.compare.tip", "setToolTip")
+        self.scenes_btn.clicked.connect(self.compare_scenes)
+        s.add(self.scenes_btn)
+        self.scene_box = SceneBox()
+        self.scene_box.showRequested.connect(self._show_difference)
+        self.scene_box.applyRequested.connect(self._apply_scenes)
+        self.scene_box.runningChanged.connect(lambda on: self.scenes_btn.setEnabled(not on))
+        s.add(self.scene_box)
         # black-screen results
         self.black_box = QFrame()
         self.black_box.setObjectName("Suggest")
@@ -1346,13 +1427,13 @@ class MainWindow(QMainWindow):
                 self._preview_tempo = 1.0
                 self.player.set_tempo(plan.tempo)
                 self.player.set_offset(self._preview_offset(self.offset_spin.value()))
-                self.player.swap_audio(self.profile.audio_path)
+                self.player.swap_audio(self.profile.audio_path, self.profile.audio_track)
                 cleanup_previews()
             return
         self._preview_token += 1
         out = preview_path(self._preview_token)
         w = CutPreviewWorker(self.tools.ffmpeg, self.profile.audio_path, self.cuts, plan.tempo, out,
-                             self._preview_token, bake_speed=pv.bake_speed)
+                             self._preview_token, bake_speed=pv.bake_speed, track=self.profile.audio_track)
         w.done.connect(self._on_preview_ready)
         w.failed.connect(lambda err: self.statusBar().showMessage(err[:200], 8000))
         # keep every running thread referenced until it finishes: dropping a running QThread aborts the app
@@ -1492,9 +1573,50 @@ class MainWindow(QMainWindow):
         if added:
             self.cuts_section.set_expanded(True)
 
+    # scenes
+    def compare_scenes(self) -> None:
+        if not (self.tools and self.video_info and self.dub_info):
+            self._error(tr("err.need_both"))
+            return
+        if not (self.video_info.has_video and self.dub_info.has_video):
+            self._error(tr("scene.need_pictures"))
+            return
+        w = SceneMatchWorker(self.tools.ffmpeg, self.profile.video_path, self.profile.audio_path,
+                             self.video_info.duration, self.dub_info.duration,
+                             (self.dub_detail or {}).get("delay") or 0.0)
+        self.scene_box.watch(w)
+        self._start_worker(w)
+
+    def _apply_scenes(self, match) -> None:
+        self._hold = None
+        self._hist_flush()
+        sync = matched_settings(self.sync_settings(), match, self.video_info.fps)
+        self._restore({"sync": sync.to_dict(), "export": self.export_settings().to_dict()})
+        self._hist_push()               # one undo step
+
     def _on_lock(self, locked: bool) -> None:
         self.settings.setValue("offset_locked", "true" if locked else "false")
         self._timeline.offset_locked = locked
+
+    # ------------------------------------------------------------------ starts
+    def _match_starts(self) -> None:
+        video, dub = self.starts.found["video"], self.starts.found["dub"]
+        self.offset_spin.setValue(matching_offset_ms(video, dub, self.cuts, self._plan().tempo))
+        self.starts.lock.setChecked(True)
+
+    def _lock_start(self, on: bool) -> None:
+        self._start_lock.set(self.starts.found.get("dub") if on else None)
+        self.starts.refresh()
+        self._on_change()
+
+    def _new_file_starts(self, lane: str) -> None:
+        """Another video or dub: its start isn't known yet, and the lock was about the previous one."""
+        self.scene_box.clear()
+        self._hold = None
+        self.starts.clear(lane)
+        if not self._loading:
+            self._start_lock.set(None)
+            self.starts.set_locked(False)
 
     # ------------------------------------------------------------------ nudges
     def nudge_ms(self, ms: float) -> None:
@@ -1544,10 +1666,10 @@ class MainWindow(QMainWindow):
             return
         self._remember_dir("video", path)
         self.video_info = info
+        self._new_file_starts("video")
         self.profile.video_path = path
         self.video_fps.setCurrentText(fps_name(info.fps))
-        if not self.fps_enable.isChecked():
-            self.audio_fps.setCurrentText(fps_name(info.fps))
+        self._fill_dub_fps()
         if info.has_audio:
             self._load_waveform(path, video=True)
         else:
@@ -1560,7 +1682,12 @@ class MainWindow(QMainWindow):
         if mark and not self._loading:
             self._hist_reset()
 
-    def set_dub(self, path: str, mark: bool = True) -> None:
+    def _choose_dub_track(self, track: int) -> None:
+        if track != self.profile.audio_track:
+            self.set_dub(self.profile.audio_path, track=track)
+
+    def set_dub(self, path: str, mark: bool = True, track: int | None = None) -> None:
+        """``track``: which of the file's audio tracks; None: the one in the dub's language."""
         info = self._probe(path)
         if not info:
             return
@@ -1571,8 +1698,14 @@ class MainWindow(QMainWindow):
             self._rebuild_cut_rows()
         self._preview_audio = None
         self.dub_info = info
-        self.dub_detail = ext.probe_audio(path, self._ffprobe)
+        self._new_file_starts("dub")
+        self._fill_dub_fps()
+        self.dub_tracks = ext.probe_video(path, self._ffprobe)["audio"]
+        if track is None or track >= len(self.dub_tracks):
+            track = ext.dub_track(self.dub_tracks, self.dub_lang.currentData())
+        self.dub_detail = ext.probe_audio(path, self._ffprobe, track)
         self.profile.audio_path = path
+        self.profile.audio_track = track
         self._preview_tempo = 1.0
         self._schedule_preview()
         self._load_waveform(path, video=False)
@@ -1586,12 +1719,14 @@ class MainWindow(QMainWindow):
     def _load_waveform(self, path: str, video: bool) -> None:
         if not self.tools:
             return
-        w = HDWorker(self.tools.ffmpeg, path, self.wf_rate)
+        w = HDWorker(self.tools.ffmpeg, path, self.wf_rate, on_video_time=video,
+                     track=None if video else self.profile.audio_track)
         lane = "video" if video else "dub"
 
         def on_done(hd):
             if self._wave_loads.get(lane) is not w:
                 return                          # another file (or a new project) was chosen meanwhile
+            self.starts.set_found(lane, hd.first_sound())
             if video:
                 self.waveform.set_detail("video", hd)
                 self.waveform.set_video_waveform(hd.api_peaks(20000), hd.dur)
@@ -1621,12 +1756,12 @@ class MainWindow(QMainWindow):
 
     def _reload_preview(self) -> None:
         try:
-            audio = self.profile.audio_path or ""
+            audio, track = self.profile.audio_path or "", self.profile.audio_track
             if self._preview_audio and os.path.exists(self._preview_audio):
-                audio = self._preview_audio
+                audio, track = self._preview_audio, 0
             else:
                 self._preview_audio = None
-            self.player.load(self.profile.video_path or "", audio)
+            self.player.load(self.profile.video_path or "", audio, track)
         except Exception as exc:
             log.warning("Preview load failed: %s", exc)
         plan = sync_engine.build_plan(self.sync_settings())
@@ -1639,7 +1774,7 @@ class MainWindow(QMainWindow):
         dc.title.setText(tr("files.dub"))
         v = self.video_info
         if self.profile.video_path and v:
-            vc.name.setText(Path(self.profile.video_path).name)
+            vc.set_name(Path(self.profile.video_path).name)
             parts = [fmt_dur(v.duration)]
             if v.width:
                 parts.append(f"{v.width}×{v.height}")
@@ -1654,7 +1789,7 @@ class MainWindow(QMainWindow):
             vc.button.setText(tr("files.choose"))
         d = self.dub_info
         if self.profile.audio_path and d:
-            dc.name.setText(Path(self.profile.audio_path).name)
+            dc.set_name(Path(self.profile.audio_path).name)
             parts = [fmt_dur(d.duration)]
             det = self.dub_detail
             if det:
@@ -1662,13 +1797,23 @@ class MainWindow(QMainWindow):
                 if det.get("channels") and det["channels"] <= 2:
                     parts.append(tr("files.channels", n=det["channels"]))
             dc.detail.setText(" · ".join(parts))
+            dc.set_tracks([self._track_name(i, t) for i, t in enumerate(self.dub_tracks)], self.profile.audio_track)
             dc.button.setText(tr("files.change"))
         else:
             dc.name.setText(tr("files.none"))
             dc.detail.setText("")
+            dc.set_tracks([], 0)
             dc.button.setText(tr("files.choose"))
 
+    @staticmethod
+    def _track_name(index: int, track: dict) -> str:
+        """'2 · Greek · AC3 · 5.1 · Studio dub' in the list of a dub file with several audio tracks."""
+        code = ext.language_code(track)
+        parts = [str(index + 1), tr("dublang." + code) if code in DUB_LANGS else code, ext.describe_audio(track)]
+        return " · ".join(p for p in (*parts, track["title"]) if p)
+
     def _update_pages(self) -> None:
+        self._update_dub_picture()
         has = bool(self.profile.video_path or self.profile.audio_path)
         self.pages.setCurrentIndex(1 if has else 0)
         self.a_export.setEnabled(bool(self.profile.video_path and self.profile.audio_path))
@@ -1815,10 +1960,11 @@ class MainWindow(QMainWindow):
             if vpath:
                 self.set_video(vpath, mark=False)
             if apath:
-                self.set_dub(apath, mark=False)
+                self.set_dub(apath, mark=False, track=prof.audio_track)
             # set_video may have reset fps fields from the file; restore the saved ones
             self.video_fps.setCurrentText(fps_name(prof.sync.video_fps))
-            self.audio_fps.setCurrentText(fps_name(prof.sync.audio_fps))
+            if prof.sync.enable_fps_conversion or prof.sync.audio_fps != prof.sync.video_fps:   # else: never chosen
+                self.audio_fps.setCurrentText(fps_name(prof.sync.audio_fps))
             self.fps_enable.setChecked(prof.sync.enable_fps_conversion)
         finally:
             self._loading = False
@@ -1864,11 +2010,14 @@ class MainWindow(QMainWindow):
         self.video_info = self.dub_info = self.dub_detail = None
         self.cuts = []
         self._dub_hd = None
+        self.starts.clear("video")
+        self.starts.clear("dub")
         self._wave_loads.clear()
         self._preview_audio = None
         self._preview_token += 1        # a preview still being prepared belongs to the old project: ignore it
         if hasattr(self, "black_box"):
             self.black_box.setVisible(False)
+            self.scene_box.clear()
         self._rebuild_cut_rows()
         try:
             self.player.load("", "")
@@ -1972,7 +2121,7 @@ class MainWindow(QMainWindow):
             path += ps.PRESET_SUFFIX
         self._remember_dir("preset", path)
         sync = self.sync_settings()
-        sync.cuts = []                 # cuts belong to one dub file, not to a preset
+        sync.cuts, sync.locked_start = [], None      # they belong to one dub file, not to a preset
         ps.save_preset(sync, self.export_settings(), path, Path(path).stem)
 
     def load_preset(self) -> None:
@@ -2121,6 +2270,15 @@ class MainWindow(QMainWindow):
     def show_help(self, tab: int = 0) -> None:
         HelpDialog(self, tab).show()
 
+    def show_tour(self, tours) -> None:
+        TourDialog(tours, self.theme.dark, self).open()
+
+    def tour_after_update(self) -> None:
+        """The new features, the first time a new version starts."""
+        tours = take_unseen(self.settings)
+        if tours:
+            self.show_tour(tours)
+
     def _restore_geometry(self) -> None:
         g = self.settings.value("geometry")
         if g:
@@ -2171,6 +2329,8 @@ class MainWindow(QMainWindow):
             self._black_worker.stop()
         if self._convert:
             self._convert.reject()
+        self.scene_box.clear()
+        self.dub_picture.show("")
         stop_jobs(self._workers)     # the export was stopped above
         cleanup_previews()
         super().closeEvent(event)

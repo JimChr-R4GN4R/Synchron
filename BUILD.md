@@ -52,8 +52,8 @@ packaging/windows/build_windows.sh    # -> dist/Synchron-<version>-Windows.zip  
 Both run on Linux (the Mac one also on macOS). They need `python3` with `pip install macholib pefile pillow`,
 `curl` and `zip` (`unzip` for Windows); the Windows one also MinGW (`x86_64-w64-mingw32-gcc`, `windres`).
 Every download is pinned to an exact version and checked against its SHA-256 (the build stops on a
-mismatch): python-build-standalone, FFmpeg (Windows: gyan.dev 7.1.1 build, Mac: a static arm64 build — set
-`FFMPEG_URL` / `FFMPEG_SHA256` to use another one) and the Python libraries, which are listed with their
+mismatch): python-build-standalone, FFmpeg (Windows: gyan.dev 7.1.1 build, Mac: Martin Riedl's static
+arm64 7.1.1 build; both GPL, and the build stops if FFmpeg is a "nonfree" one, which may not be redistributed) and the Python libraries, which are listed with their
 hashes in `packaging/<os>/requirements.lock` and installed with `pip --require-hashes`. The scripts keep only
 the Qt parts the app uses and write a small `Synchron.exe` launcher (no console window). The version comes
 from `src/synchron/__init__.py`.
@@ -74,7 +74,8 @@ The user-facing steps are in the README (*Download*).
 real Windows machine (`packaging/tools/smoke_test.py`), and on a version tag puts them in a **draft** release.
 
 1. Set `__version__` in `src/synchron/__init__.py` (e.g. `2.0.0`) and, in `src/synchron/ui/help.py`, rename the
-   `"next"` list of "What's new" to that version. Merge to `main`.
+   `"next"` list of "What's new" to that version; the same for `"next"` in `src/synchron/ui/tour.py` (the pictures
+   shown once after an update; `python packaging/tools/make_tour_images.py` makes them again). Merge to `main`.
 2. Tag and push: `git tag v2.0.0 && git push origin v2.0.0` (the tag must match `__version__`).
 3. When the workflow is done, open the draft under **Releases**, check the notes (made from "What's new") and the
    two zips, and press **Publish**. Published releases are what the app's update check sees.

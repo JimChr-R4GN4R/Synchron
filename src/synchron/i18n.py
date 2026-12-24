@@ -47,8 +47,16 @@ T: dict[str, tuple[str, str]] = {
     "menu.save_as": ("Αποθήκευση ως…", "Save as…"),
     "menu.about": ("Σχετικά με το Synchron", "About Synchron"),
     "menu.whatsnew": ("Τι νέο υπάρχει", "What's new"),
+    "menu.tour": ("Νέες λειτουργίες με εικόνες…", "New features in pictures…"),
     "menu.updates": ("Έλεγχος για ενημερώσεις…", "Check for updates…"),
     "menu.updates_auto": ("Έλεγχος για ενημερώσεις στην εκκίνηση", "Check for updates at startup"),
+    # the new features, step by step
+    "tour.title": ("Νέες λειτουργίες", "New features"),
+    "tour.next": ("Επόμενη έκδοση", "Next version"),
+    "tour.step": ("Βήμα {i} από {n}", "Step {i} of {n}"),
+    "tour.back": ("Πίσω", "Back"),
+    "tour.next_step": ("Επόμενο", "Next"),
+    "tour.done": ("Τέλος", "Done"),
     "upd.title": ("Ενημερώσεις", "Updates"),
     "upd.checking": ("Έλεγχος για ενημερώσεις…", "Checking for updates…"),
     "upd.available": ("Υπάρχει νέα έκδοση του Synchron: <b>{v}</b> (έχεις την {cur}).",
@@ -105,6 +113,7 @@ T: dict[str, tuple[str, str]] = {
     "files.count": ("{n} από 2", "{n} of 2"),
     "files.drop_hint": ("Μπορείς και να σύρεις αρχεία πάνω στο παράθυρο.", "You can also drag files onto the window."),
     "files.channels": ("{n} κανάλια", "{n} ch"),
+    "files.track.tip": ("Ποιο κομμάτι ήχου του αρχείου είναι η μεταγλώττιση", "Which audio track of the file is the dub"),
     "files.no_audio": ("χωρίς ήχο", "no audio"),
     "files.loading": ("Φόρτωση κυματομορφής…", "Loading waveform…"),
 
@@ -125,6 +134,16 @@ T: dict[str, tuple[str, str]] = {
                "Drag bottom (dub): change the offset\n"
                "Wheel: zoom · Shift + wheel or sideways scroll: left / right\n"
                "Reset zoom: the “Reset” button under the waveform"),
+    "start.found": ("Πρώτος ήχος: βίντεο {v} · μεταγλώττιση {d}", "First sound: video {v} · dub {d}"),
+    "start.silent": ("κανένας", "none"),
+    "start.match": ("Ταίριασμα των ενάρξεων", "Match the starts"),
+    "start.match.tip": ("Βάζει τον πρώτο ήχο της μεταγλώττισης εκεί που αρχίζει ο ήχος του βίντεο",
+                        "Puts the dub's first sound where the video's sound starts"),
+    "start.lock": ("Κλείδωμα της έναρξης", "Lock the start"),
+    "start.lock.tip": ("Όταν αλλάζεις τα fps ή την ταχύτητα, η μετατόπιση διορθώνεται μόνη της\n"
+                       "ώστε η αρχή της μεταγλώττισης να μένει στο ίδιο σημείο του βίντεο.",
+                       "When you change the fps or the speed, the offset is corrected by itself\n"
+                       "so that the dub's start stays at the same point of the video."),
     "off.frame_back": ("−1 καρέ", "−1 frame"),
     "off.frame_fwd": ("+1 καρέ", "+1 frame"),
     "off.reset": ("Μηδενισμός", "Reset"),
@@ -151,8 +170,10 @@ T: dict[str, tuple[str, str]] = {
                  "Needed when sync is right at the start but drifts more and more."),
     "fps.audio": ("Fps μεταγλώττισης:", "Dub fps:"),
     "fps.video": ("Fps βίντεο:", "Video fps:"),
-    "fps.preset_pal": ("Μεταγλώττιση 25 fps", "Dub is 25 fps"),
-    "fps.preset_rev": ("Μεταγλώττιση 23.976 fps", "Dub is 23.976 fps"),
+    "fps.guessed": ("Τα fps της μεταγλώττισης υπολογίστηκαν από τη διάρκειά της σε σχέση με το βίντεο.",
+                    "The dub's fps is estimated from its length compared to the video's."),
+    "fps.unknown": ("Οι διάρκειες δεν δείχνουν τα fps της μεταγλώττισης. Αν ο συγχρονισμός φεύγει, διάλεξέ τα.",
+                    "The lengths don't show the dub's fps. If the sync drifts, choose it yourself."),
     "fps.suggest": ("Η μεταγλώττιση είναι {pct:+.1f}% σε διάρκεια σε σχέση με το βίντεο — "
                     "μάλλον φτιάχτηκε για {a} fps ενώ το βίντεο είναι {v} fps.",
                     "The dub is {pct:+.1f}% in length compared to the video — "
@@ -263,6 +284,40 @@ T: dict[str, tuple[str, str]] = {
     "cut.found_none": ("Δεν βρέθηκαν μαύρες οθόνες στη μέση του βίντεο.", "No black screens found inside the video."),
     "cut.black_item": ("■  {a} – {b}   ({d:.1f} s)", "■  {a} – {b}   ({d:.1f} s)"),
     "cut.add_selected": ("Προσθήκη ως κοψίματα", "Add as cuts"),
+    # comparing the scenes
+    "scene.compare": ("Σύγκριση σκηνών", "Compare scenes"),
+    "scene.compare.tip": ("Όταν και η μεταγλώττιση είναι βίντεο: συγκρίνει τις εικόνες και βρίσκει ταχύτητα, "
+                          "μετατόπιση και σκηνές που υπάρχουν μόνο στο ένα",
+                          "When the dub is a video too: compares the pictures and finds the speed, the offset and "
+                          "the scenes that only one of them has"),
+    "scene.comparing": ("Σύγκριση σκηνών… {p}%", "Comparing scenes… {p}%"),
+    "scene.found": ("Διαφορές: {n}. Ταχύτητα μεταγλώττισης {speed:.1f}%, μετατόπιση {off:+.2f} s. "
+                    "Κλικ σε μία δείχνει και τις δύο σκηνές.",
+                    "Differences: {n}. Dub speed {speed:.1f}%, offset {off:+.2f} s. Click one to see both scenes."),
+    "scene.only_video": ("{at}   +{d:.1f} s μόνο στο βίντεο", "{at}   +{d:.1f} s only in the video"),
+    "scene.only_dub": ("{at}   −{d:.1f} s μόνο στη μεταγλώττιση", "{at}   −{d:.1f} s only in the dub"),
+    "scene.other_speed": ("⚠  {a} – {b}   άλλη ταχύτητα ({pct:+.1f}%)", "⚠  {a} – {b}   another speed ({pct:+.1f}%)"),
+    "scene.other_speed.note": ("Τα σημεία με ⚠ έχουν άλλη ταχύτητα και δεν διορθώνονται πλήρως.",
+                               "The parts marked ⚠ have another speed and can't be fully corrected."),
+    "scene.all": ("Όλα τα κοψίματα ({k} από {n})", "All cuts ({k} of {n})"),
+    "scene.skipped": ("Μετά από μια σκηνή που δεν κόβεται, η μεταγλώττιση μένει εκτός συγχρονισμού όσο διαρκεί η σκηνή.",
+                      "After a scene that isn't cut, the dub stays out of sync by the length of the scene."),
+    "scene.apply": ("Εφαρμογή", "Apply"),
+    "scene.apply.tip": ("Ορίζει ταχύτητα, μετατόπιση και τα επιλεγμένα κοψίματα (αντικαθιστά τα τωρινά· αναιρείται)",
+                        "Sets the speed, the offset and the ticked cuts (replaces the current ones; can be undone)"),
+    "scene.need_pictures": ("Η σύγκριση σκηνών χρειάζεται μεταγλώττιση που είναι βίντεο, όχι μόνο ήχος.",
+                            "Comparing scenes needs a dub that is a video, not only audio."),
+    "scene.no_match": ("Τα δύο βίντεο δεν δείχνουν τις ίδιες εικόνες.",
+                       "The two videos don't show the same pictures."),
+    # the dub's own picture
+    "dubpic.show": ("Εικόνα της μεταγλώττισης", "Show the dub's video"),
+    "dubpic.show.tip": ("Δείχνει το βίντεο της μεταγλώττισης πάνω δεξιά. Κλικ πάνω του: μπαίνει διάφανο μπροστά από "
+                        "το αρχικό· ξανά κλικ: επιστρέφει στη γωνία",
+                        "Shows the dub's video at the top right. Click it to lay it see-through over the original; "
+                        "click again to put it back in the corner"),
+    "dubpic.opacity": ("Αδιαφάνεια", "Opacity"),
+    "dubpic.opacity.tip": ("Πόσο φαίνεται η εικόνα της μεταγλώττισης όταν είναι μπροστά από το αρχικό",
+                           "How strongly the dub's video shows when it lies over the original"),
     "cut.none": ("Δεν υπάρχουν κοψίματα.", "No cuts yet."),
     "cut.gap": ("Κενό", "Gap"),
     "cut.goto": ("Μετάβαση σε αυτό το σημείο", "Go to this point"),

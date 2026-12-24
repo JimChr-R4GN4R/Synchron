@@ -7,6 +7,7 @@ name = "synchron"
 dynamic = ["version"]          # from synchron.__version__ (src/synchron/__init__.py)
 description = "Video/Voice Sync - synchronize an MP4 video with an external MP3 dubbing track"
 requires-python = ">=3.12"
+license = { text = "PolyForm-Noncommercial-1.0.0" }
 dependencies = [
     "PySide6>=6.8",
     "numpy>=1.26",
@@ -26,7 +27,7 @@ version = {attr = "synchron.__version__"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-synchron = ["../config/*.toml", "ui/images/*.png"]
+synchron = ["../config/*.toml", "ui/images/*.png", "ui/images/tour/*.png"]
 
 [tool.ruff]
 line-length = 120

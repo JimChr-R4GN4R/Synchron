@@ -63,7 +63,7 @@ def _start_update_check(window):
 
 
 def _classic_main() -> int:
-    app = QApplication(sys.argv)
+    app = QApplication(["Synchron", *sys.argv[1:]])     # the name in the macOS menu
     app.setApplicationName("Synchron")
     app.setOrganizationName("Synchron")
     icon = _app_icon()

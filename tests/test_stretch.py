@@ -12,10 +12,10 @@ from synchron.models import ExportSettings, SyncProfile, SyncSettings
 @pytest.fixture
 def run(monkeypatch):
     """Export with faked probes; returns (ffmpeg command, files Rubberband was asked to write)."""
-    monkeypatch.setattr(C, "probe_audio", lambda path, ffprobe: {
+    monkeypatch.setattr(C, "probe_audio", lambda path, ffprobe, track=0: {
         "codec": "ac3", "profile": "", "bitrate": 192000, "channels": 2, "layout": "stereo",
         "rate": 48000, "delay": 0.0})
-    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe: {"vcodec": "h264", "audio": [], "subs": []})
+    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe, track=0: {"vcodec": "h264", "audio": [], "subs": []})
 
     def go(backend, rubberband, rb_fails=False):
         calls, cmds = [], []

@@ -33,6 +33,14 @@ def _frac(value: str) -> float:
     return float(value or 0)
 
 
+def _video_fps(stream: dict) -> float:
+    """The rate the frames are timed for. The average is lower when frames are missing (23.884 for a 23.976 film),
+    which would make the dub drift; but the nominal rate can also be a field rate or the file's clock, so it
+    counts only when it is close to the average."""
+    average, nominal = _frac(stream.get("avg_frame_rate") or "0"), _frac(stream.get("r_frame_rate") or "0")
+    return nominal if not average or abs(nominal / average - 1) < 0.02 else average
+
+
 def probe(tools: FFTools, path: str) -> MediaInfo:
     """Return :class:`MediaInfo` for a media file via ffprobe."""
     try:
@@ -47,7 +55,7 @@ def probe(tools: FFTools, path: str) -> MediaInfo:
             info.has_video = True
             info.width = int(st.get("width", 0) or 0)
             info.height = int(st.get("height", 0) or 0)
-            info.fps = _frac(st.get("avg_frame_rate") or st.get("r_frame_rate") or "0") or info.fps
+            info.fps = _video_fps(st) or info.fps
         elif st.get("codec_type") == "audio" and not info.has_audio:
             info.has_audio = True
             info.sample_rate = int(st.get("sample_rate", 0) or 0)
@@ -96,6 +104,8 @@ class Exporter:
         ex = profile.export
         plan = sync_engine.build_plan(profile.sync)
         audio_input = prepared_audio or profile.audio_path
+        track = 0 if prepared_audio else profile.audio_track
+        dub = f"1:a:{track}"
         apply_tempo = prepared_audio is None  # pre-stretched audio already has tempo baked in
         copy_dub = audio is not None and audio.copy
         audio_only = codecs.is_audio_only(ex.container)
@@ -111,18 +121,18 @@ class Exporter:
         cmd += ["-i", audio_input]
 
         if copy_dub:
-            cmd += [*video, "-map", "1:a:0"]
+            cmd += [*video, "-map", dub]
         else:
             rate = 0
             if apply_tempo and plan.needs_stretch and not plan.preserve_pitch:
-                rate = (codecs.probe_audio(audio_input, self._tools.ffprobe) or {}).get("rate") or 0
+                rate = (codecs.probe_audio(audio_input, self._tools.ffprobe, track) or {}).get("rate") or 0
                 if not rate:
                     log.warning("Sample rate of the dub unknown: the speed change keeps the pitch")
-            afilter = sync_engine.audio_filter(plan, apply_tempo=apply_tempo, sample_rate=rate)
+            afilter = sync_engine.audio_filter(plan, apply_tempo=apply_tempo, input_label=dub, sample_rate=rate)
             if audio is not None and audio.reset_pts:
                 # the dub's time starts at its first sample, like the waveform and the preview
                 # (WMA, MP3 in AVI, audio delayed inside a video would otherwise add 25-500 ms)
-                afilter = afilter.replace("[1:a]", f"[1:a]{sync_engine.FIRST_SAMPLE},", 1)
+                afilter = afilter.replace(f"[{dub}]", f"[{dub}]{sync_engine.FIRST_SAMPLE},", 1)
             cmd += ["-filter_complex", afilter]
             # Stream mapping: dubbed track first (default), optional original second.
             cmd += [*video, "-map", "[a]"]
