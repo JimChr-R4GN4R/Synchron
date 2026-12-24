@@ -19,6 +19,7 @@ from synchron.config import load_config
 from synchron.core.cuts import place_parts
 from synchron.gui.hdwave import HD
 from synchron.gui.waveform_widget import WaveformCanvas
+from synchron.i18n import lang
 from synchron.models import MediaInfo
 from synchron.ui.window import MainWindow
 
@@ -114,6 +115,24 @@ def test_without_cuts_a_drag_changes_the_offset(window):
     drag(window, 15, 18)
     assert window.offset_spin.value() == pytest.approx(3000)
     assert window.waveform.canvas._parts == [] and window.part_box.isHidden()
+
+
+@pytest.mark.parametrize("code", ["el", "en"])
+def test_a_cut_is_not_one_long_line(window, code):
+    """It was wider than the right panel, and the right side of every card was cut off."""
+    before = lang.code
+    lang.set(code)
+    try:
+        window.dub_info.duration = 7200.0                   # a long film: long times
+        window._dub_hd = None
+        window._set_cuts([{"src": 5000.0, "gap_ms": -100000}, {"src": 5050.0, "gap_ms": 100000}])
+        assert len(window._cut_rows) == 2
+        for pos, spin in window._cut_rows:                  # not in pixels: the fonts are not those of the app
+            row, buttons = pos.parentWidget(), 2 * 48
+            assert row.minimumSizeHint().width() < (pos.minimumSizeHint().width() + spin.minimumSizeHint().width()
+                                                    + buttons)
+    finally:
+        lang.set(before)
 
 
 # ------------------------------------------------------------------ overlap

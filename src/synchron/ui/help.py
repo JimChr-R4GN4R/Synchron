@@ -213,7 +213,7 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
-    ("next", [
+    ("2.3.0", [
         ("Μεταγλώττιση <b>από βίντεο με πολλά κομμάτια ήχου</b>: διαλέγεις ποιο είναι η μεταγλώττιση (αρχικά αυτό στη "
          "γλώσσα της). Πριν έπαιρνε πάντα το πρώτο.",
          "Dub <b>from a video with several audio tracks</b>: choose which one is the dub (at first, the one in its "
@@ -246,6 +246,8 @@ CHANGELOG = [
          "<b>New features in pictures</b>: after an update, shows what is new step by step. Also in the Help menu."),
         ("Μεγάλο όνομα αρχείου χωρίς κενά: το δεξί πάνελ δεν κόβεται πια στην άκρη και το όνομα φαίνεται ολόκληρο.",
          "A long file name without spaces no longer makes the right panel run off the edge, and all of it is shown."),
+        ("Με κοψίματα, οι κάρτες στο δεξί πάνελ δεν κόβονται πια στη δεξιά άκρη.",
+         "With cuts, the cards in the right panel are no longer cut off at the right edge."),
         ("Η ειδοποίηση για <b>νέα έκδοση</b> φαίνεται σε κάθε άνοιγμα, μέχρι την ενημέρωση ή την Παράλειψη.",
          "The notice of a <b>new version</b> is shown at every start, until you update or skip it."),
         ("Στο Mac οι <b>διακόπτες</b> στο δεξί πάνελ είναι πλέον στην ίδια ευθεία.",
