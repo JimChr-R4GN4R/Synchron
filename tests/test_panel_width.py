@@ -12,3 +12,10 @@ def test_a_long_file_name_goes_to_the_next_line():
     card.set_name("A.Long_Film.Name." * 12)
     assert card.minimumSizeHint().width() < 300
     assert card.name.heightForWidth(200) > 4 * card.name.fontMetrics().height()
+
+
+def test_a_name_with_nowhere_to_break_does_not_widen_the_card():
+    QApplication.instance() or QApplication([])
+    card = FileCard("film", "video")
+    card.set_name("x" * 200)
+    assert card.minimumSizeHint().width() < 300
