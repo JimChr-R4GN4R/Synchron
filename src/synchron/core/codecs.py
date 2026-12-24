@@ -15,7 +15,6 @@ Everything a decision needs comes from the profile (``SyncSettings.cuts``,
 from __future__ import annotations
 
 import dataclasses
-import json
 import logging
 import os
 import shutil
@@ -23,7 +22,7 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 
-from synchron.core.ffmpeg_utils import ExportCancelled, encoder_failed, pick_hwaccel, run
+from synchron.core.ffmpeg_utils import ExportCancelled, FFmpegError, encoder_failed, ffprobe_json, pick_hwaccel
 
 log = logging.getLogger(__name__)
 
@@ -166,16 +165,9 @@ def forget(path: str) -> None:
 def _ffprobe_json(ffprobe: str, path: str, entries: str) -> dict | None:
     """ffprobe output as a dict, or None if ffprobe could not run / read the file."""
     try:
-        proc = run([ffprobe, "-v", "error", "-show_entries", entries, "-of", "json", path], check=False)
-    except OSError as exc:
-        log.warning("ffprobe could not run (%s): %s", ffprobe, exc)
-        return None
-    if proc.returncode != 0:
-        log.warning("ffprobe failed on %s: %s", path, (proc.stderr or "").strip()[-300:])
-        return None
-    try:
-        return json.loads(proc.stdout or "{}")
-    except ValueError:
+        return ffprobe_json(ffprobe, path, entries)
+    except FFmpegError as exc:
+        log.warning("ffprobe failed on %s: %s", path, exc)
         return None
 
 

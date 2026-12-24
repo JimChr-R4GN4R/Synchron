@@ -218,6 +218,8 @@ CHANGELOG = [
          "A long file name without spaces no longer makes the right panel run off the edge, and all of it is shown."),
         ("Στο Mac οι <b>διακόπτες</b> στο δεξί πάνελ είναι πλέον στην ίδια ευθεία.",
          "On the Mac the <b>switches</b> in the right panel now line up."),
+        ("Στα Windows δεν αναβοσβήνει πια ένα μαύρο παράθυρο όταν διαλέγεις αρχείο.",
+         "On Windows a black window no longer flashes when you choose a file."),
     ]),
     ("2.2.0", [
         ("<b>Νέα εμφάνιση</b>: καθαρότερο παράθυρο με κάρτες, νέα εικονίδια, διακόπτες και ομαλές μεταβάσεις. "
