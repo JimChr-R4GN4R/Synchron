@@ -74,7 +74,8 @@ The user-facing steps are in the README (*Download*).
 real Windows machine (`packaging/tools/smoke_test.py`), and on a version tag puts them in a **draft** release.
 
 1. Set `__version__` in `src/synchron/__init__.py` (e.g. `2.0.0`) and, in `src/synchron/ui/help.py`, rename the
-   `"next"` list of "What's new" to that version. Merge to `main`.
+   `"next"` list of "What's new" to that version; the same for `"next"` in `src/synchron/ui/tour.py` (the pictures
+   shown once after an update; `python packaging/tools/make_tour_images.py` makes them again). Merge to `main`.
 2. Tag and push: `git tag v2.0.0 && git push origin v2.0.0` (the tag must match `__version__`).
 3. When the workflow is done, open the draft under **Releases**, check the notes (made from "What's new") and the
    two zips, and press **Publish**. Published releases are what the app's update check sees.

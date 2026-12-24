@@ -36,6 +36,7 @@ from .scenes import SceneBox, SceneMatchWorker, look_at, matched_settings
 from .starts import StartLock, StartsBox, matching_offset_ms
 from .style import color, use, wave_colors
 from .theme import SCHEMES, Theme
+from .tour import TOURS, TourDialog, take_unseen
 from .timeline import TimelineFilter
 from .updates import Updates
 from synchron.i18n import IS_MAC, IS_WIN, LANGS, lang, relabel, tr
@@ -231,6 +232,7 @@ class MainWindow(QMainWindow):
         self.a_help = act("act.help", "help", lambda: self.show_help(0), "Ctrl+?")
         self.a_about = act("menu.about", None, lambda: self.show_help(2))
         self.a_whatsnew = act("menu.whatsnew", None, lambda: self.show_help(3))
+        self.a_tour = act("menu.tour", None, lambda: self.show_tour(TOURS))
         self.a_updates = act("menu.updates", None, lambda: self.updates.check_now())
         self.a_updates_auto = act("menu.updates_auto", None, lambda on: self.updates.set_enabled(on))
         self.a_updates_auto.setCheckable(True)
@@ -299,6 +301,7 @@ class MainWindow(QMainWindow):
         self.m_help = self._t(mb.addMenu(""), "menu.help", "setTitle")
         self.m_help.addAction(self.a_help)
         self.m_help.addAction(self.a_whatsnew)
+        self.m_help.addAction(self.a_tour)
         self.m_help.addSeparator()
         self.m_help.addAction(self.a_updates)
         self.m_help.addAction(self.a_updates_auto)
@@ -2227,6 +2230,15 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ misc
     def show_help(self, tab: int = 0) -> None:
         HelpDialog(self, tab).show()
+
+    def show_tour(self, tours) -> None:
+        TourDialog(tours, self.theme.dark, self).open()
+
+    def tour_after_update(self) -> None:
+        """The new features, the first time a new version starts."""
+        tours = take_unseen(self.settings)
+        if tours:
+            self.show_tour(tours)
 
     def _restore_geometry(self) -> None:
         g = self.settings.value("geometry")

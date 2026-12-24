@@ -31,10 +31,15 @@ def main() -> int:
     win.show()
 
     project = next((a for a in sys.argv[1:] if a.endswith(".synchronproj") and os.path.exists(a)), None)
-    if project:
-        QTimer.singleShot(150, lambda: win.open_project(project, ask=False))
-    else:
-        QTimer.singleShot(250, win.offer_resume)
+
+    def begin() -> None:
+        if project:
+            win.open_project(project, ask=False)
+        else:
+            win.offer_resume()
+        win.tour_after_update()             # after the question of offer_resume, not over it
+
+    QTimer.singleShot(150 if project else 250, begin)
 
     win.updates.check_at_startup()      # quiet, at most once a day (Help menu: check now / turn off)
     return app.exec()
