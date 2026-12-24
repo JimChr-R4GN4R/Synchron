@@ -19,12 +19,13 @@ _E = None
 
 
 def init():
-    global _E, m, v, fu, sync_engine
+    global _E, m, v, fu, sync_engine, active_cuts
     sys.path.insert(0, APP); os.chdir(APP)
     from synchron.core import codecs as E
+    from synchron.core.cuts import active_cuts as active_cuts_
     import synchron.models as m_, synchron.core.video_processor as v_, synchron.core.ffmpeg_utils as fu_
     from synchron.core import sync_engine as se
-    _E, m, v, fu, sync_engine = E, m_, v_, fu_, se
+    _E, m, v, fu, sync_engine, active_cuts = E, m_, v_, fu_, se, active_cuts_
     import logging; logging.disable(logging.CRITICAL)
 
 
@@ -93,7 +94,7 @@ def run(case):
         src_beeps = beeps(prof.audio_path, daud["index"], 0.0)   # from the dub's first sample, like the waveform
         info = E.probe_audio(prof.audio_path, tools.ffprobe)
         plan = sync_engine.build_plan(prof.sync)
-        d = E.audio_decision(prof.audio_path, prof.export, plan, bool(E.clean_cuts(cuts, drop_zero=True)),
+        d = E.audio_decision(prof.audio_path, prof.export, plan, bool(active_cuts(cuts)),
                              tools.ffprobe)
         dec = {"mode": d.mode, "codec": d.codec, "why": d.why}
         vc = E.video_problem(prof.video_path, prof.export, tools.ffprobe)

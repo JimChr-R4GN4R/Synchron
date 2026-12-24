@@ -227,7 +227,7 @@ def test_every_part_is_drawn_where_it_is():
     c.set_video_waveform(np.zeros(100, dtype=np.float32), 60.0)
     c.set_parts(place_parts([{"src": 10, "gap_ms": 5000}, {"src": 20, "gap_ms": 0, "muted": True}], 1.0, 30.0))
     image = c.grab().toImage()
-    blue = [image.pixelColor(int(s * 10), 130).blue() for s in (5, 12.5, 20, 30, 40)]
+    blue = [image.pixelColor(int(s * 10), 160).blue() for s in (5, 12.5, 20, 30, 40)]  # below the labels
     assert blue[0] > 200 and blue[2] > 200                  # heard: 0-10 and 15-25
     assert max(blue[1], blue[3], blue[4]) < 130             # the gap, the deleted part, after the dub
     assert [c.part_at(s) for s in (5, 12.5, 20, 30, 40)] == [0, None, 1, 2, None]
