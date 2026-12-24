@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSettings, QStandardPaths, Qt, QTimer
-from PySide6.QtGui import QAction, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog,
                                QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressBar,
@@ -21,6 +21,7 @@ from synchron.core import codecs as ext
 from synchron.core import sync_engine
 from synchron.core.cuts import active_cuts, clipped_cuts, set_gap
 from synchron.core.ffmpeg_utils import FFmpegError, resolve_tools
+from synchron.core.scene_match import READERS
 from synchron.core.video_processor import Exporter, probe
 from synchron.gui.waveform_widget import WaveformWidget
 from synchron.gui.workers import ExportWorker, stop_jobs
@@ -46,8 +47,8 @@ from .tour import TOURS, TourDialog, take_unseen
 from .timeline import TimelineFilter
 from .updates import Updates
 from synchron.i18n import IS_MAC, IS_WIN, LANGS, lang, relabel, tr
-from .widgets import (Button, CutRow, ElidedLabel, ExportArrow, ExportButton, FadeAway, FileCard, Section, SpeedSpin,
-                      Switch, ToolButton, hint, set_label_icon)
+from .widgets import (Button, ComboBox, CutRow, ElidedLabel, ExportArrow, ExportButton, FadeAway, FileCard, Section,
+                      SpeedSpin, Switch, ToolButton, hint, set_label_icon)
 
 log = logging.getLogger(__name__)
 
@@ -134,6 +135,7 @@ class MainWindow(QMainWindow):
         self._preview_tempo = 1.0
         self._last_tempo = 1.0
         self.dub_tracks: list[dict] = []
+        self.video_tracks: list[dict] = []
         self._start_lock = StartLock()
         self._last_keep_pitch = True
         self._black_worker = None
@@ -287,6 +289,15 @@ class MainWindow(QMainWindow):
         self.m_edit = self._t(mb.addMenu(""), "menu.edit", "setTitle")
         self.m_edit.addAction(self.a_undo)
         self.m_edit.addAction(self.a_redo)
+        self.m_edit.addSeparator()
+        self.m_reader = self._t(self.m_edit.addMenu(""), "menu.reader", "setTitle")
+        self._reader_actions = QActionGroup(self)
+        for choice in READERS:
+            a = self._t(QAction("", self._reader_actions), "menu.reader." + choice)
+            a.setCheckable(True)
+            a.setChecked(choice == self.settings.value("scene_reader", "auto"))
+            a.triggered.connect(lambda _=False, c=choice: self._set_scene_reader(c))
+            self.m_reader.addAction(a)
         self.m_view = self._t(mb.addMenu(""), "menu.view", "setTitle")
         self.m_view.addAction(self.a_expand)
         self.m_view.addAction(self.a_collapse)
@@ -334,7 +345,7 @@ class MainWindow(QMainWindow):
         self.theme_btn = ToolButton(text=False)
         self.theme_btn.clicked.connect(self.theme.toggle)
         tb.addWidget(self.theme_btn)
-        self.lang_combo = QComboBox()
+        self.lang_combo = ComboBox()
         self.lang_combo.setObjectName("Language")
         for code, name in LANGS.items():
             self.lang_combo.addItem(name, code)
@@ -442,6 +453,7 @@ class MainWindow(QMainWindow):
         w.offsetChanged.connect(lambda ms: self.offset_spin.setValue(ms))
         w.videoMuted.connect(self.player.set_video_muted)
         w.dubMuted.connect(self.player.set_dub_muted)
+        w.gainChanged.connect(self.player.set_gain)
         if old is not None:
             self.editor_split.replaceWidget(1, w)
             old.deleteLater()
@@ -452,6 +464,8 @@ class MainWindow(QMainWindow):
         self._set_wave_look()
         self.player.set_video_muted(True)
         self.player.set_dub_muted(False)
+        for lane in w.gains:
+            self.player.set_gain(lane, 0)
 
     def _build_welcome(self) -> QWidget:
         page = QWidget()
@@ -516,6 +530,8 @@ class MainWindow(QMainWindow):
         s = self.files_section = self._section("files", "sec.files")
         self.video_card = FileCard("film", "video")
         self.video_card.chooseRequested.connect(self.choose_video)
+        self.video_card.trackChosen.connect(self._choose_video_track)
+        self._t(self.video_card.track, "files.video_track.tip", "setToolTip")
         self.dub_card = FileCard("mic", "dub")
         self.dub_card.chooseRequested.connect(self.choose_dub)
         self.dub_card.trackChosen.connect(self._choose_dub_track)
@@ -605,7 +621,7 @@ class MainWindow(QMainWindow):
         self.player.set_offset(self._preview_offset(self.offset_spin.value()))
 
     def _fps_combo(self) -> QComboBox:
-        c = QComboBox()
+        c = ComboBox()
         c.setEditable(True)
         c.addItems(FPS_NAMES)
         c.setCurrentText("25")
@@ -653,7 +669,7 @@ class MainWindow(QMainWindow):
         self.str_factor = SpeedSpin()
         self.str_factor.setRange(0.25, 4.0)
         self.str_factor.setDecimals(5)
-        self.str_factor.setSingleStep(0.001)
+        self.str_factor.setSingleStep(0.0001)
         self._t(self.str_factor, "str.factor.tip", "setToolTip")
         self.str_factor.setValue(1.0)
         self.str_factor.setKeyboardTracking(False)
@@ -921,7 +937,7 @@ class MainWindow(QMainWindow):
         self.dub_bar.setVisible(there)
         on = there and self.dub_bar.switch.isChecked()
         self.player.show_two_pictures(on)
-        self.dub_picture.show(self.profile.audio_path if on else "")
+        self.dub_picture.show(self.profile.audio_path if on else "", on and self.dub_info.hdr)
 
     def _on_dub_picture(self, on: bool) -> None:
         self.settings.setValue("dub_picture", "true" if on else "false")
@@ -1362,9 +1378,16 @@ class MainWindow(QMainWindow):
             return
         w = SceneMatchWorker(self.tools.ffmpeg, self.profile.video_path, self.profile.audio_path,
                              self.video_info.duration, self.dub_info.duration,
-                             (self.dub_detail or {}).get("delay") or 0.0)
+                             (self.dub_detail or {}).get("delay") or 0.0,
+                             self.settings.value("scene_reader", "auto"))
         self.scene_box.watch(w)
         self._start_worker(w)
+
+    def _set_scene_reader(self, choice: str) -> None:
+        changed = choice != self.settings.value("scene_reader", "auto")
+        self.settings.setValue("scene_reader", choice)
+        if changed and self.scene_box.running():
+            self.compare_scenes()               # again, with the new choice
 
     def _apply_scenes(self, match, chosen: list, again: bool) -> None:
         self._hold = None
@@ -1440,7 +1463,8 @@ class MainWindow(QMainWindow):
             self._error(tr("err.probe", file=path, err=exc))
             return None
 
-    def set_video(self, path: str, mark: bool = True) -> None:
+    def set_video(self, path: str, mark: bool = True, track: int | None = None) -> None:
+        """``track``: which of its audio tracks the dub is compared with; None: the one ffmpeg takes by itself."""
         info = self._probe(path)
         if not info:
             return
@@ -1448,6 +1472,11 @@ class MainWindow(QMainWindow):
         self.video_info = info
         self._new_file_starts("video")
         self.profile.video_path = path
+        self.video_tracks = ext.probe_video(path, self._ffprobe)["audio"]
+        if track is None or track >= len(self.video_tracks):
+            track = ext.main_track(self.video_tracks)
+        self.profile.video_audio_track = track
+        self.player.set_video_track(track)
         self.video_fps.setCurrentText(fps_name(info.fps))
         self._fill_dub_fps()
         if info.has_audio:
@@ -1461,6 +1490,15 @@ class MainWindow(QMainWindow):
         self._on_change(mark=mark)
         if mark and not self._loading:
             self._hist_reset()
+
+    def _choose_video_track(self, track: int) -> None:
+        if track == self.profile.video_audio_track:
+            return
+        self.profile.video_audio_track = track
+        self.player.set_video_track(track)
+        self.starts.clear("video")
+        self._load_waveform(self.profile.video_path, video=True)
+        self._on_change()
 
     def _choose_dub_track(self, track: int) -> None:
         if track != self.profile.audio_track:
@@ -1499,7 +1537,7 @@ class MainWindow(QMainWindow):
         if not self.tools:
             return
         w = HDWorker(self.tools.ffmpeg, path, self.wf_rate, on_video_time=video,
-                     track=None if video else self.profile.audio_track)
+                     track=self.profile.video_audio_track if video else self.profile.audio_track)
         lane = "video" if video else "dub"
 
         def on_done(hd):
@@ -1561,10 +1599,13 @@ class MainWindow(QMainWindow):
             if not v.has_audio:
                 parts.append(tr("files.no_audio"))
             vc.detail.setText(" · ".join(parts))
+            vc.set_tracks([self._track_name(i, t) for i, t in enumerate(self.video_tracks)],
+                          self.profile.video_audio_track)
             vc.button.setText(tr("files.change"))
         else:
             vc.name.setText(tr("files.none"))
             vc.detail.setText("")
+            vc.set_tracks([], 0)
             vc.button.setText(tr("files.choose"))
         d = self.dub_info
         if self.profile.audio_path and d:
@@ -1586,7 +1627,7 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _track_name(index: int, track: dict) -> str:
-        """'2 · Greek · AC3 · 5.1 · Studio dub' in the list of a dub file with several audio tracks."""
+        """'2 · Greek · AC3 · 5.1 · Studio dub' in the list of a file with several audio tracks."""
         code = ext.language_code(track)
         parts = [str(index + 1), tr("dublang." + code) if code in DUB_LANGS else code, ext.describe_audio(track)]
         return " · ".join(p for p in (*parts, track["title"]) if p)
@@ -1737,7 +1778,7 @@ class MainWindow(QMainWindow):
         self._loading = True
         try:
             if vpath:
-                self.set_video(vpath, mark=False)
+                self.set_video(vpath, mark=False, track=prof.video_audio_track)
             if apath:
                 self.set_dub(apath, mark=False, track=prof.audio_track)
             # set_video may have reset fps fields from the file; restore the saved ones
@@ -2066,7 +2107,7 @@ class MainWindow(QMainWindow):
         HelpDialog(self, tab).show()
 
     def show_tour(self, tours) -> None:
-        TourDialog(tours, self.theme.dark, self).open()
+        TourDialog(tours, self.theme.dark, self).show()
 
     def tour_after_update(self) -> None:
         """The new features, the first time a new version starts."""

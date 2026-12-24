@@ -54,6 +54,7 @@ class PreviewPlayer(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._offset_ms: float = 0.0
+        self._gain = {"video": 0, "dub": 0}      # dB
         self._tempo: float = 1.0         # audio playback-rate multiplier (FPS × stretch)
         self._seeking = False            # guard against re-entrant setPosition calls
         self._drift_hits = 0             # consecutive checks that saw a drift
@@ -70,6 +71,7 @@ class PreviewPlayer(QWidget):
         self._audio_out = QAudioOutput(self)
         self._audio.setAudioOutput(self._audio_out)
         self._dub_track = 0
+        self._video_track: int | None = None    # None: the one the player takes by itself
         # keep the voice's pitch when the preview plays faster / slower (Qt 6.10+, where available)
         self.pitch_compensation = False
         self._can_compensate = False
@@ -87,6 +89,7 @@ class PreviewPlayer(QWidget):
         self._video.durationChanged.connect(lambda d: self._seek_slider.setRange(0, d))
         # the dub is only heard: never decode its picture (a cover in an .mp4 can stop the sound)
         self._audio.tracksChanged.connect(self._choose_tracks)
+        self._video.tracksChanged.connect(self._choose_video_track)
 
         self._sync_timer = QTimer(self)
         self._sync_timer.setInterval(_SYNC_INTERVAL_MS)
@@ -104,8 +107,8 @@ class PreviewPlayer(QWidget):
         self._vol.setRange(0, 100)
         self._vol.setValue(90)
         self._vol.setMaximumWidth(120)
-        self._vol.valueChanged.connect(lambda v: self._audio_out.setVolume(v / 100))
-        self._audio_out.setVolume(0.9)
+        self._vol.valueChanged.connect(lambda _: self._set_volumes())
+        self._set_volumes()
 
         self._preview_note = QLabel(
             ui_text("Preview tempo is applied without pitch correction — export preserves pitch."))
@@ -132,6 +135,15 @@ class PreviewPlayer(QWidget):
         if self._dub_track < len(self._audio.audioTracks()):
             self._audio.setActiveAudioTrack(self._dub_track)
 
+    def _choose_video_track(self) -> None:
+        if self._video_track is not None and self._video_track < len(self._video.audioTracks()):
+            self._video.setActiveAudioTrack(self._video_track)
+
+    def set_video_track(self, track: int) -> None:
+        """Which of the video's audio tracks is heard."""
+        self._video_track = track
+        self._choose_video_track()
+
     def load(self, video_path: str, audio_path: str, track: int = 0) -> None:
         """``track``: which audio track of ``audio_path`` is the dub."""
         self.stop()
@@ -144,9 +156,23 @@ class PreviewPlayer(QWidget):
 
     def set_video_muted(self, muted: bool) -> None:
         self._video_out.setMuted(muted)
+        self._set_volumes()
 
     def set_dub_muted(self, muted: bool) -> None:
         self._audio_out.setMuted(muted)
+        self._set_volumes()
+
+    def set_gain(self, lane: str, db: int) -> None:
+        """Make the "video" or the "dub" louder or quieter (not in the export)."""
+        self._gain[lane] = db
+        self._set_volumes()
+
+    def _set_volumes(self) -> None:
+        """Qt can't play louder than the file: next to a lane that is made louder, the other gets quieter."""
+        outs = {"video": (self._video_out, 1.0), "dub": (self._audio_out, self._vol.value() / 100)}
+        most = max([0, *(self._gain[lane] for lane, (out, _) in outs.items() if not out.isMuted())])
+        for lane, (out, volume) in outs.items():
+            out.setVolume(min(1.0, volume * 10 ** ((self._gain[lane] - most) / 20)))
 
     def set_offset(self, offset_ms: float) -> None:
         """Update the fixed ms offset and immediately resync audio if playing."""

@@ -40,6 +40,10 @@ T: dict[str, tuple[str, str]] = {
     "menu.theme.dark": ("Σκούρα", "Dark"),
     "theme.to_light": ("Αλλαγή σε φωτεινή εμφάνιση", "Switch to the light theme"),
     "theme.to_dark": ("Αλλαγή σε σκούρα εμφάνιση", "Switch to the dark theme"),
+    "menu.reader": ("Σύγκριση σκηνών: διάβασμα με", "Compare scenes: read with"),
+    "menu.reader.auto": ("Αυτόματα (δοκιμάζει ποιο είναι πιο γρήγορο)", "Automatic (tries which one is faster)"),
+    "menu.reader.cpu": ("Επεξεργαστής (CPU)", "Processor (CPU)"),
+    "menu.reader.gpu": ("Κάρτα γραφικών (GPU)", "Graphics card (GPU)"),
     "menu.expand_all": ("Άνοιγμα όλων των ενοτήτων", "Expand all sections"),
     "menu.collapse_all": ("Κλείσιμο όλων των ενοτήτων", "Collapse all sections"),
     "menu.preset_save": ("Αποθήκευση ρυθμίσεων ως πρότυπο…", "Save settings as preset…"),
@@ -115,6 +119,8 @@ T: dict[str, tuple[str, str]] = {
     "files.drop_hint": ("Μπορείς και να σύρεις αρχεία πάνω στο παράθυρο.", "You can also drag files onto the window."),
     "files.channels": ("{n} κανάλια", "{n} ch"),
     "files.track.tip": ("Ποιο κομμάτι ήχου του αρχείου είναι η μεταγλώττιση", "Which audio track of the file is the dub"),
+    "files.video_track.tip": ("Με ποιο κομμάτι ήχου του βίντεο συγκρίνεται η μεταγλώττιση (η εξαγωγή δεν αλλάζει)",
+                              "Which audio track of the video the dub is compared with (the export doesn't change)"),
     "files.no_audio": ("χωρίς ήχο", "no audio"),
     "files.loading": ("Φόρτωση κυματομορφής…", "Loading waveform…"),
 
@@ -182,10 +188,10 @@ T: dict[str, tuple[str, str]] = {
     "fps.apply": ("Εφαρμογή", "Apply"),
     "str.enable": ("Χειροκίνητη αλλαγή ταχύτητας", "Manual speed change"),
     "str.factor": ("Συντελεστής", "Factor"),
-    "str.factor.tip": ("Βελάκια: ±0.001 · με Shift: ±0.01", "Arrows: ±0.001 · with Shift: ±0.01"),
+    "str.factor.tip": ("Βελάκια: ±0.0001 · με Shift: ±0.001", "Arrows: ±0.0001 · with Shift: ±0.001"),
     "str.pitch": ("Διατήρηση χροιάς φωνής", "Preserve voice pitch"),
-    "str.hint": (">1 = πιο γρήγορα / πιο σύντομα · <1 = πιο αργά / πιο μακριά. Βήμα 0.001.",
-                 ">1 = faster / shorter · <1 = slower / longer. Step 0.001."),
+    "str.hint": (">1 = πιο γρήγορα / πιο σύντομα · <1 = πιο αργά / πιο μακριά. Βήμα 0.0001, με Shift 0.001.",
+                 ">1 = faster / shorter · <1 = slower / longer. Step 0.0001, with Shift 0.001."),
     "str.pitch.hint": ("Για κάθε αλλαγή ταχύτητας (fps και χειροκίνητη). Όταν είναι κλειστό, η φωνή γίνεται "
                        "λίγο πιο ψιλή / πιο βαθιά μαζί με την ταχύτητα, όπως στο PAL — έτσι επιστρέφει "
                        "η αρχική χροιά όταν διορθώνεις 25 → 23.976.",
@@ -292,7 +298,10 @@ T: dict[str, tuple[str, str]] = {
                           "μετατόπιση και σκηνές που υπάρχουν μόνο στο ένα",
                           "When the dub is a video too: compares the pictures and finds the speed, the offset and "
                           "the scenes that only one of them has"),
-    "scene.comparing": ("Σύγκριση σκηνών… {p}%", "Comparing scenes… {p}%"),
+    "scene.comparing": ("Σύγκριση σκηνών… {p}% · {how}", "Comparing scenes… {p}% · {how}"),
+    "scene.reader.auto": ("δοκιμή CPU / GPU", "trying CPU / GPU"),
+    "scene.reader.cpu": ("με CPU", "on the CPU"),
+    "scene.reader.gpu": ("με GPU", "on the GPU"),
     "scene.found": ("Διαφορές: {n}. Ταχύτητα μεταγλώττισης {speed:.1f}%, μετατόπιση {off:+.2f} s. "
                     "Κλικ σε μία δείχνει και τις δύο σκηνές.",
                     "Differences: {n}. Dub speed {speed:.1f}%, offset {off:+.2f} s. Click one to see both scenes."),
@@ -502,6 +511,7 @@ UI_EL = {
     "Zoom:": "Ζουμ:",
     "Reset": "Επαναφορά",
     "Toggle video audio on/off": "Ήχος βίντεο ναι/όχι στην προεπισκόπηση",
+    "Louder / quieter, only here: the export doesn't change": "Πιο δυνατά / πιο σιγά, μόνο εδώ: η εξαγωγή δεν αλλάζει",
     "Toggle dub audio on/off": "Ήχος μεταγλώττισης ναι/όχι στην προεπισκόπηση",
     "Video": "Βίντεο",
     "Dub": "Μεταγλ.",
