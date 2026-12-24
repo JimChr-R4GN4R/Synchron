@@ -204,6 +204,9 @@ CHANGELOG = [
          "one of them has, from the pictures."),
         ("<b>Εικόνα της μεταγλώττισης</b>: το βίντεό της στη γωνία ή διάφανο μπροστά από το αρχικό.",
          "<b>The dub's video</b>: in the corner, or see-through over the original."),
+        ("<b>Νέες λειτουργίες με εικόνες</b>: μετά από κάθε ενημέρωση δείχνει βήμα βήμα τι καινούριο υπάρχει. "
+         "Ανοίγει και από τη Βοήθεια.",
+         "<b>New features in pictures</b>: after an update, shows what is new step by step. Also in the Help menu."),
     ]),
     ("2.2.0", [
         ("<b>Νέα εμφάνιση</b>: καθαρότερο παράθυρο με κάρτες, νέα εικονίδια, διακόπτες και ομαλές μεταβάσεις. "
