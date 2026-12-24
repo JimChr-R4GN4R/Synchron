@@ -43,6 +43,16 @@ def test_only_the_chosen_language_changes_and_the_same_codec_is_copied():
     assert cmd[cmd.index("-disposition:a:1") + 1] == "0"
 
 
+@pytest.mark.parametrize("profile,codec,bitrate", [
+    ("LC", "aac-forced", "copy"),
+    ("HE-AAC", "aac-forced", "160k"),       # not AAC-LC yet: encoded
+    ("HE-AAC", "aac-he", "copy"),
+])
+def test_aac_is_copied_only_in_the_same_profile(profile, codec, bitrate):
+    m = C.Media("film.mkv", "h264", [track("aac", 64, profile=profile)], [], 0.0)
+    assert C.plan(m, C.ConvertSettings(codec=codec))[0][0][1] == bitrate
+
+
 @pytest.mark.parametrize("path,codec,with_picture,suffix", [
     ("film.mp4", "flac", True, ".mp4"),
     ("film.mp4", "wavpack", True, ".mkv"),      # MP4 can't hold it

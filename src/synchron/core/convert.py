@@ -8,8 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from synchron import APP_NAME
-from synchron.core.codecs import (_DEFAULT_LAYOUT, BY_KEY, MP4_COPY, MP4_VIDEO_OK, _ffprobe_json, channel_plan,
-                                  encoder_args, fit_bitrate, kbps, needs_layout_tag, same_quality, subtitle_args)
+from synchron.core.codecs import (_DEFAULT_LAYOUT, BY_KEY, MP4_COPY, MP4_VIDEO_OK, _dub_codec, _ffprobe_json,
+                                  channel_plan, encoder_args, fit_bitrate, kbps, language_code, needs_layout_tag,
+                                  same_quality, subtitle_args)
 
 DOWNMIX = {8: "7.1", 6: "5.1", 2: "stereo", 1: "mono"}
 
@@ -17,7 +18,6 @@ DOWNMIX = {8: "7.1", 6: "5.1", 2: "stereo", 1: "mono"}
 ENCODED_AS = {"aac_at": "aac", "aac_mf": "aac", "ac3_fixed": "ac3", "mp2fixed": "mp2", "libmp3lame": "mp3",
               "libopus": "opus", "libvorbis": "vorbis", "dca": "dts", "alac_at": "alac"}
 MP4_INPUTS = {".mp4", ".m4v", ".mov"}
-LANG_ALIASES = {"ell": "gre", "fra": "fre", "deu": "ger"}     # ISO 639-2/T -> /B, as in the language list
 
 
 @dataclass
@@ -88,11 +88,13 @@ def plan(m: Media, s: ConvertSettings) -> tuple[list[tuple[Track, str | None]], 
     c = BY_KEY[s.codec]
     out = []
     for t in m.tracks:
-        if s.language and LANG_ALIASES.get(t.language, t.language) != s.language:
+        if s.language and language_code(vars(t)) != s.language:
             continue
         ch = channels_out(t, s)
         br = fit_bitrate(c, s.bitrate) if s.bitrate else same_quality(vars(t), c, ch)
         same = ENCODED_AS.get(c.encoder, c.encoder) == t.codec and ch == t.channels
+        if c.family == "aac":              # HE-AAC, LD and ELD are not AAC-LC
+            same = same and _dub_codec(t.codec, t.profile) == (c.key if c.apple else "aac-at")
         if same and (c.lossless or (t.bitrate and kbps(t.bitrate) <= kbps(br))):
             br = "copy"                    # already this codec, at no higher bitrate: nothing to gain
         out.append((t, br))
