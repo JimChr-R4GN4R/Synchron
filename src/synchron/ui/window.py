@@ -1647,6 +1647,7 @@ class MainWindow(QMainWindow):
         if not self.tools:
             self._error(tr("err.ffmpeg"))
             return None
+        ext.forget(path)            # the file may have changed since it was last read
         try:
             return probe(self.tools, path)
         except Exception as exc:  # FFmpegError or anything unexpected
@@ -1685,7 +1686,6 @@ class MainWindow(QMainWindow):
         if not info:
             return
         self._remember_dir("dub", path)
-        ext.forget(path)
         if self.profile.audio_path and self.profile.audio_path != path and not self._loading:
             self.cuts = []           # cuts belong to the previous dub
             self._rebuild_cut_rows()

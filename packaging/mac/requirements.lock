@@ -2,8 +2,6 @@
 # Used by build_*.sh with pip --require-hashes. To update: pip download the new versions
 # for this platform and replace the versions and hashes below.
 cffi==2.1.1 --hash=sha256:661c298b4821edebead0c91edd2b00374d67ad7c5a1f7a91d4442633b79d6a72
-ffmpeg-python==0.2.0 --hash=sha256:ac441a0404e053f8b6a1113a77c0f452f1cfc62f6344a769475ffdc0f56c23c5
-future==1.0.0 --hash=sha256:929292d34f5872e70396626ef385ec22355a1fae8ad29e1a734c3e43f9fbc216
 numpy==2.5.5 --hash=sha256:7ca51125c76817de53473dae31ddc17213776472761bea9cca68a1a0037a4827
 pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
 pyside6-addons==6.12.1 --hash=sha256:347dced5ab927f49c2411570d05e96beb0b6f1a8877dc0e2e1f304169a70ef75

@@ -35,8 +35,8 @@ pip install -q --no-index --find-links whl --target sp --only-binary=:all: --pyt
 python3 "$ROOT/packaging/tools/prune_pyside.py" sp          # keep only the Qt parts Synchron uses
 python3 "$ROOT/packaging/tools/thin_macho.py" sp arm64       # drop the x86_64 halves of universal binaries
 rm -rf sp/bin sp/pip sp/pip-*
-# make sure every module the app needs is there (the original engine imports ffmpeg-python)
-for m in PySide6 shiboken6 numpy soundfile.py cffi ffmpeg future past; do
+# make sure every module the app needs is there
+for m in PySide6 shiboken6 numpy soundfile.py cffi; do
   [ -e "sp/$m" ] || { echo "MISSING library: $m" >&2; exit 1; }
 done
 
