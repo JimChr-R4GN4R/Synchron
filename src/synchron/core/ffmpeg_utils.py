@@ -5,6 +5,7 @@ import logging
 import shutil
 import subprocess
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -97,7 +98,7 @@ def _no_window_kwargs() -> dict:
     return {}
 
 
-# ffmpeg/ffprobe processes started by run() / run_capture() that are still running
+# ffmpeg/ffprobe processes started by run() / run_capture() / run_streaming() that are still running
 _running: set[subprocess.Popen] = set()
 _stopped: set[subprocess.Popen] = set()
 _lock = threading.Lock()
@@ -122,9 +123,45 @@ def run_capture(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
+def run_streaming(cmd: list[str], on_data: Callable[[bytes], None],
+                  cancelled: Callable[[], bool] = lambda: False) -> None:
+    """Run ffmpeg and hand over its output while it works. Ends early, raising :class:`FFmpegError`, when
+    ``cancelled()`` turns true or on :func:`stop_running`."""
+    log.debug("exec: %s", " ".join(cmd))
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            **_no_window_kwargs())
+    with _lock:
+        _running.add(proc)
+    err: list[bytes] = []
+    reader = threading.Thread(target=lambda: err.append(proc.stderr.read()), daemon=True)
+    reader.start()
+    chunk, stopped = b"", False
+    try:
+        while chunk := proc.stdout.read1(1 << 16):
+            if cancelled():
+                stopped = True
+                break
+            on_data(chunk)
+    finally:
+        if proc.poll() is None and (stopped or chunk):   # cancelled, or on_data failed
+            proc.kill()
+        proc.wait()
+        reader.join(timeout=5)
+        proc.stdout.close()
+        with _lock:
+            _running.discard(proc)
+            stopped = stopped or proc in _stopped
+            _stopped.discard(proc)
+    if stopped:
+        raise FFmpegError("stopped")
+    if proc.returncode != 0:
+        raise error_from_stderr(b"".join(err).decode("utf-8", "replace"))
+
+
 def stop_running() -> None:
-    """End EVERY ffmpeg/ffprobe started by run() / run_capture() anywhere in the app (waveforms, previews,
-    probes). Only for closing the app (see ``gui.workers.stop_jobs``): their jobs then raise FFmpegError.
+    """End EVERY ffmpeg/ffprobe started by run() / run_capture() / run_streaming() anywhere in the app
+    (waveforms, previews, probes, pictures). Only for closing the app (see ``gui.workers.stop_jobs``): their jobs
+    then raise FFmpegError.
     The export has its own processes and its own cancel()."""
     with _lock:
         procs = list(_running)
