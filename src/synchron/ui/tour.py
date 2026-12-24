@@ -41,7 +41,7 @@ class Feature:
 
 # Newest first. "next" is renamed at a release, together with the one in help.CHANGELOG.
 TOURS: list[tuple[str, tuple[Feature, ...]]] = [
-    ("next", (
+    ("2.3.0", (
         Feature(("Κομμάτια της μεταγλώττισης", "The dub in parts"), (
             Step("parts_1", (
                 "Πήγαινε στο σημείο που θέλεις και πάτησε <b>Κόψιμο εδώ</b> ή το πλήκτρο <b>C</b>. Η κυματομορφή της "
@@ -92,6 +92,12 @@ TOURS: list[tuple[str, tuple[Feature, ...]]] = [
                 "Αν τα βλέπεις διπλά, όπως εδώ, ο συγχρονισμός δεν είναι ακόμη σωστός.",
                 "Click the small picture to lay it see-through over the original, with the <b>opacity</b> you want. "
                 "If you see double, as here, the sync isn't right yet.")))),
+        Feature(("Κομμάτι ήχου της μεταγλώττισης", "The dub's audio track"), (
+            Step("track_1", (
+                "Έχει το αρχείο της μεταγλώττισης <b>πολλά κομμάτια ήχου</b>; Διάλεξε από τη λίστα στα «Αρχεία» ποιο "
+                "είναι η μεταγλώττιση. Αρχικά είναι αυτό στη γλώσσα της.",
+                "Does the dub's file have <b>several audio tracks</b>? Choose which one is the dub from the list under "
+                "“Files”. At first it is the one in the dub's language.")),)),
         Feature(("Εξαγωγή", "Export"), (
             Step("export_1", (
                 "Πάτησε <b>Εξαγωγή</b> και διάλεξε μορφή, ήχο και γλώσσα. Από κάτω γράφει τι ακριβώς θα γίνει. Οι "
@@ -103,8 +109,36 @@ TOURS: list[tuple[str, tuple[Feature, ...]]] = [
                 "όπως θα ήταν μέσα στο βίντεο, σε WAV, MP3 ή MKA.",
                 "Press the <b>arrow</b> next to Export and choose <b>Only the dub's sound</b>. It is saved as it would "
                 "be in the video, as WAV, MP3 or MKA.")),)),
+        Feature(("Ενημερώσεις", "Updates"), (
+            Step("notice_1", (
+                "Όταν βγει <b>νέα έκδοση</b>, το λέει κάτω στο παράθυρο σε κάθε άνοιγμα, μέχρι να την κατεβάσεις ή να "
+                "πατήσεις <b>Παράλειψη</b>.",
+                "When there is a <b>new version</b>, the bottom of the window says so at every start, until you "
+                "download it or press <b>Skip</b>.")),
+            Step("tour_1", (
+                "Μετά από κάθε ενημέρωση, αυτό το παράθυρο δείχνει τι καινούριο υπάρχει. Το ανοίγεις ξανά από "
+                "<b>Βοήθεια → Νέες λειτουργίες με εικόνες</b>.",
+                "After every update, this window shows what is new. Open it again from <b>Help → New features in "
+                "pictures</b>.")))),
     )),
     ("2.2.0", (
+        Feature(("Νέα εμφάνιση", "New look"), (
+            Step("look_1", (
+                "Οι ρυθμίσεις είναι δεξιά, σε <b>κάρτες</b> που ανοίγουν και κλείνουν με ένα κλικ. Μια κλειστή κάρτα "
+                "δείχνει την τιμή της.",
+                "The settings are on the right, in <b>cards</b> that open and close with a click. A closed card shows "
+                "its value.")),
+            Step("theme_1", (
+                "Αυτό το κουμπί αλλάζει ανάμεσα σε <b>φωτεινή και σκούρα εμφάνιση</b>. Από το Προβολή → Εμφάνιση "
+                "μπορεί να ακολουθεί το σύστημα.",
+                "This button switches between the <b>light and the dark theme</b>. View → Theme can also make it "
+                "follow the system.")))),
+        Feature(("Ταχύτητα / fps", "Speed / fps"), (
+            Step("fps_1", (
+                "Διάλεξε τα <b>fps της μεταγλώττισης</b> και του βίντεο από τις λίστες. Αν φαίνονται από τη "
+                "διάρκεια των δύο αρχείων, είναι ήδη συμπληρωμένα.",
+                "Choose the <b>dub's fps</b> and the video's from the lists. If the length of the two "
+                "files shows them, they are already filled in.")),)),
         Feature(("Ταίριασμα των ενάρξεων", "Match the starts"), (
             Step("starts_1", (
                 "Το Synchron βρίσκει πού ακούγεται ο πρώτος ήχος στο βίντεο και στη μεταγλώττιση. Με το <b>Ταίριασμα "
