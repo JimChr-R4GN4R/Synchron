@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 import numpy as np
 
@@ -17,11 +18,12 @@ def decode_mono(ffmpeg: str, audio_path: str, sample_rate: int = 8000, on_video_
 
 
 def decode_samples(ffmpeg: str, audio_path: str, sample_rate: int = 8000, on_video_time: bool = False,
-                   track: int | None = None) -> np.ndarray:
+                   track: int | None = None, cancelled: Callable[[], bool] = lambda: False) -> np.ndarray:
     """Decode audio track ``track`` of ``audio_path`` (None: the one FFmpeg prefers) to mono 16-bit samples.
 
     ``on_video_time``: silence is added where the file has no sound (a track that starts later than the picture),
     so that the samples follow the video's time. Without it the first sample is time 0, as for the dub.
+    Ends early, raising FFmpegError, when ``cancelled()`` turns true.
     """
     cmd = [
         ffmpeg, "-v", "error", "-i", audio_path, "-vn", "-sn", "-dn",
@@ -32,7 +34,7 @@ def decode_samples(ffmpeg: str, audio_path: str, sample_rate: int = 8000, on_vid
     log.debug("Decoding waveform: %s", audio_path)
     pcm = bytearray()                  # not run_capture(): its small pieces take as much memory again
     try:
-        run_streaming(cmd, pcm.extend)          # ends early when the window closes (stop_running)
+        run_streaming(cmd, pcm.extend, cancelled)
     except FFmpegError as exc:
         if not pcm or str(exc) == "stopped":    # else a damaged file: what could be read
             raise

@@ -7,6 +7,8 @@ At very high zoom the actual signal is drawn as a line.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QThread, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
@@ -50,8 +52,9 @@ def _blockmax(a: np.ndarray, k: int) -> np.ndarray:
     return np.append(top, np.abs(a[whole:].astype(np.float32)).max()) if whole < len(a) else top
 
 
-def decode(ffmpeg: str, path: str, rate: int, on_video_time: bool = False, track: int | None = None) -> HD:
-    return HD(decode_samples(ffmpeg, path, rate, on_video_time, track), rate)
+def decode(ffmpeg: str, path: str, rate: int, on_video_time: bool = False, track: int | None = None,
+           cancelled: Callable[[], bool] = lambda: False) -> HD:
+    return HD(decode_samples(ffmpeg, path, rate, on_video_time, track, cancelled), rate)
 
 
 class HDWorker(QThread):
@@ -62,12 +65,18 @@ class HDWorker(QThread):
                  track: int | None = None):
         super().__init__()
         self.args = (ffmpeg, path, rate, on_video_time, track)
+        self._stopped = False
+
+    def stop(self) -> None:
+        """Its result isn't needed any more."""
+        self._stopped = True
 
     def run(self) -> None:
         try:
-            self.done.emit(decode(*self.args))
+            self.done.emit(decode(*self.args, cancelled=lambda: self._stopped))
         except Exception as exc:
-            self.failed.emit(str(exc))
+            if not self._stopped:
+                self.failed.emit(str(exc))
 
 
 def _envelope(levels, rate: float, idx0: np.ndarray, idx1: np.ndarray) -> np.ndarray:
