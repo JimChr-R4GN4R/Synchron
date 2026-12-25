@@ -213,6 +213,30 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("2.3.1", [
+        ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",
+         "The <b>waveforms</b> need much less memory when you load a video and a dub."),
+        ("<b>Κομμάτι ήχου του βίντεο</b>: όταν το βίντεο έχει πολλά, διαλέγεις με ποιο συγκρίνεται η μεταγλώττιση.",
+         "<b>The video's audio track</b>: when the video has several, choose which one the dub is compared with."),
+        ("<b>Ένταση</b> (dB) για το βίντεο και τη μεταγλώττιση κάτω από την κυματομορφή, για να συγκρίνονται πιο "
+         "εύκολα. Η εξαγωγή δεν αλλάζει.",
+         "<b>Volume</b> (dB) for the video and the dub under the waveform, to compare them more easily. The export "
+         "doesn't change."),
+        ("<b>Σύγκριση σκηνών</b>: διαβάζει τα βίντεο με τον επεξεργαστή ή την κάρτα γραφικών, όποιο είναι πιο γρήγορο. "
+         "Αλλάζει και από το μενού Επεξεργασία.",
+         "<b>Compare scenes</b>: reads the videos with the processor or the graphics card, whichever is faster. You "
+         "can also choose in the Edit menu."),
+        ("<b>Ταχύτητα</b>: τα βελάκια την αλλάζουν κατά 0.0001, και με Shift κατά 0.001.",
+         "<b>Speed</b>: the arrows change it by 0.0001, and with Shift by 0.001."),
+        ("<b>Εικόνα της μεταγλώττισης</b>: σωστά χρώματα σε βίντεο 10-bit και HDR, και ανοίγει πιο γρήγορα.",
+         "<b>The dub's video</b>: the right colours for 10-bit and HDR videos, and it opens faster."),
+        ("<b>Εξαγωγή</b>: η μπάρα προχωράει κανονικά και όταν το βίντεο έχει υπότιτλους.",
+         "<b>Export</b>: the bar also moves evenly when the video has subtitles."),
+        ("Στο Mac οι ανοιχτές λίστες δεν κόβουν πια το κείμενό τους, και το παράθυρο με τις νέες λειτουργίες έχει "
+         "κουμπί για να κλείνει.",
+         "On the Mac the open drop-down lists no longer cut their text, and the new features window has a close "
+         "button."),
+    ]),
     ("2.3.0", [
         ("Μεταγλώττιση <b>από βίντεο με πολλά κομμάτια ήχου</b>: διαλέγεις ποιο είναι η μεταγλώττιση (αρχικά αυτό στη "
          "γλώσσα της). Πριν έπαιρνε πάντα το πρώτο.",
