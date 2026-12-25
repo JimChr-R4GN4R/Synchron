@@ -16,13 +16,10 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-import os
-import shutil
 import sys
-import tempfile
 from dataclasses import dataclass, field
 
-from synchron.core.cuts import active_cuts, cut_filter
+from synchron.core.cuts import active_cuts
 from synchron.core.ffmpeg_utils import ExportCancelled, FFmpegError, encoder_failed, ffprobe_json, pick_hwaccel
 from synchron.core.hdr import HDR_CURVES
 
@@ -416,12 +413,12 @@ def layout_name(n: int | None) -> str:
     return {1: "mono", 2: "stereo", 3: "2.1", 6: "5.1", 7: "6.1", 8: "7.1"}.get(n or 0, f"{n}ch")
 
 
-def needs_layout_tag(info: dict | None) -> bool:
-    """Multichannel audio with no channel layout (e.g. some 5.1 AAC/WAV files): encoders refuse it."""
+def missing_layout(info: dict | None) -> str:
+    """The layout to name for multichannel audio without one (some 5.1 AAC/WAV files): encoders refuse it."""
     if not info:
-        return False
+        return ""
     n, lay = info.get("channels") or 0, (info.get("layout") or "")
-    return n > 2 and n in _DEFAULT_LAYOUT and (lay in ("", "unknown") or lay.endswith("channels"))
+    return _DEFAULT_LAYOUT.get(n, "") if lay in ("", "unknown") or lay.endswith("channels") else ""
 
 
 def channel_plan(c: Codec, info: dict | None) -> tuple[str | None, int | None]:
@@ -476,18 +473,10 @@ def encoder_args(c: Codec, bitrate: str | None, info: dict | None, container: st
 FULL_LEVEL = ["-drc_scale", "0"]
 
 
-def cut_audio_cmd(ffmpeg: str, src: str, cuts, tempo: float, out: str, track: int = 0) -> list[str]:
-    """Command that renders the cut dub to a 24-bit WAV."""
-    return [ffmpeg, "-y", "-hide_banner", "-v", "error", *FULL_LEVEL, "-i", src, "-filter_complex",
-            cut_filter(cuts, tempo, f"0:a:{track}"), "-map", "[out]", "-vn", "-sn", "-c:a", "pcm_s24le", out]
-
-
-def prepare_cmd(ffmpeg: str, src: str, info: dict, out: str, track: int = 0) -> list[str]:
-    """Command for a clean WAV copy of the dub: starts at its first sample, multichannel layout named."""
-    af = (["-af", f"channelmap=channel_layout={_DEFAULT_LAYOUT[info['channels']]}"]
-          if needs_layout_tag(info) else [])
-    return [ffmpeg, "-y", "-hide_banner", "-v", "error", *FULL_LEVEL, "-i", src, "-map", f"0:a:{track}",
-            "-vn", "-sn", "-dn", *af, "-c:a", "pcm_s24le", out]
+def dub_wav_cmd(ffmpeg: str, src: str, dub_filter: str, out: str) -> list[str]:
+    """Command that renders the dub to a 24-bit WAV, through the filter of ``sync_engine.audio_filter``."""
+    return [ffmpeg, "-y", "-hide_banner", "-v", "error", *FULL_LEVEL, "-i", src, "-filter_complex", dub_filter,
+            "-map", "[a]", "-vn", "-sn", "-dn", "-c:a", "pcm_s24le", out]
 
 
 # --- the video file: what can go into MP4, which tracks to keep ---------------------------------
@@ -499,7 +488,7 @@ class AudioOut:
     shift_ms: float = 0.0          # copy: delay (+) / advance (-) of the copied dub
     encoder: str = ""              # encode: ffmpeg encoder
     args: list[str] = field(default_factory=list)
-    reset_pts: bool = True         # encode: the dub's time starts at its first sample
+    layout: str = ""               # encode: names the channels, if the dub doesn't (see ``missing_layout``)
 
 
 @dataclass
@@ -580,9 +569,9 @@ def export(exporter, profile, output, progress_cb=None, total_duration=0.0):
 def _export_audio(exporter, profile, output, progress_cb=None, total_duration=0.0):
     """Export; if an Apple / Windows audio encoder refuses the audio, use FFmpeg's instead."""
     from synchron.core import sync_engine
-    exporter._job = {"override": None, "orig_dub": None}
+    exporter._override = None
     try:
-        return _export(exporter, profile, output, progress_cb, total_duration)
+        return exporter._export_base(profile, output, progress_cb, total_duration)
     except ExportCancelled:
         raise
     except Exception as exc:
@@ -596,48 +585,15 @@ def _export_audio(exporter, profile, output, progress_cb=None, total_duration=0.
         fallback = BY_KEY["alac" if c.key == "alac-at" else "aac-forced"]
         br = dub_bitrate(fallback, profile.export, d.info)
         log.warning("%s refused to open (%s); retrying with %s %s", c.short, str(exc)[-300:], fallback.short, br)
-        exporter._job = {"override": fallback.key, "orig_dub": None}
+        exporter._override = fallback.key
         try:
-            out = _export(exporter, dataclasses.replace(
+            out = exporter._export_base(dataclasses.replace(
                 profile, export=dataclasses.replace(profile.export, audio_bitrate=br)),
                 output, progress_cb, total_duration)
         finally:
-            exporter._job = {}
+            exporter._override = None
         exporter.last_notes["audio_fallback"] = (c.short, fallback.short, br)
         return out
-
-
-def _export(exporter, profile, output, progress_cb=None, total_duration=0.0):
-    """Prepare the dub when needed (cuts, unnamed channel layout, delayed start), then export."""
-    from synchron.core import sync_engine
-    cuts = active_cuts(profile.sync.cuts)
-    plan = sync_engine.build_plan(profile.sync)
-    ffprobe = exporter._tools.ffprobe
-    d = audio_decision(profile.audio_path, profile.export, plan, bool(cuts), ffprobe,
-                       exporter._job.get("override"), profile.audio_track)
-    info = d.info
-    prepare = d.mode == "encode" and (needs_layout_tag(info) or (info or {}).get("delay", 0) > 0.001)
-    if not cuts and not prepare:
-        return exporter._export_base(profile, output, progress_cb, total_duration)
-    tmpdir = tempfile.mkdtemp(prefix="synchron_")
-    exporter._job["orig_dub"] = (profile.audio_path, profile.audio_track)
-    try:
-        src, track = profile.audio_path, profile.audio_track
-        if prepare:
-            log.info("Preparing the dub (%s)", "channel layout" if needs_layout_tag(info) else "delayed start")
-            out = os.path.join(tmpdir, "dub_prepared.wav")
-            exporter._run(prepare_cmd(exporter._tools.ffmpeg, src, info, out, track))
-            src, track = out, 0
-        if cuts:
-            log.info("Applying %d cut(s) to the dub", len(cuts))
-            out = os.path.join(tmpdir, "dub_cut.wav")
-            exporter._run(cut_audio_cmd(exporter._tools.ffmpeg, src, cuts, plan.tempo, out, track))
-            src, track = out, 0
-        return exporter._export_base(dataclasses.replace(profile, audio_path=src, audio_track=track), output, progress_cb,
-                                     total_duration)
-    finally:
-        exporter._job["orig_dub"] = None
-        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def build_command(exporter, profile, output, prepared_audio):
@@ -646,10 +602,8 @@ def build_command(exporter, profile, output, prepared_audio):
     ex = profile.export
     plan = sync_engine.build_plan(profile.sync)
     ffprobe = exporter._tools.ffprobe
-    job = exporter._job or {}
-    orig_dub = job.get("orig_dub")       # set while exporting a prepared dub (cuts etc.)
-    probe_path, track = orig_dub or (profile.audio_path, profile.audio_track)
-    d = audio_decision(probe_path, ex, plan, bool(orig_dub), ffprobe, job.get("override"), track)
+    d = audio_decision(profile.audio_path, ex, plan, bool(active_cuts(profile.sync.cuts)), ffprobe,
+                       exporter._override, profile.audio_track)
     if d.mode == "refused":
         raise ValueError(f"{d.codec.short} audio cannot be stored in MP4. Choose MKV as container, "
                          f"or another audio codec.")
@@ -669,7 +623,8 @@ def build_command(exporter, profile, output, prepared_audio):
         else:
             log.info("Encoding dub audio: %s %s", d.codec.short, d.bitrate)
             audio = AudioOut(copy=False, encoder=d.codec.encoder,
-                             args=encoder_args(d.codec, d.bitrate, d.info, ex.container))
+                             args=encoder_args(d.codec, d.bitrate, d.info, ex.container),
+                             layout=missing_layout(d.info))
         cmd = exporter._build_base_command(profile, output, prepared_audio, audio=audio, originals=originals,
                                            subtitle_args=subtitle_args(vinfo, ex.container))
     log.info("Export command: %s", " ".join(cmd))

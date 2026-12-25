@@ -213,6 +213,12 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("next", [
+        ("Η <b>εξαγωγή με κοψίματα</b> είναι πιο γρήγορη, δεν χρειάζεται πια μεγάλο προσωρινό αρχείο, και η μπάρα "
+         "προχωρά από την αρχή.",
+         "<b>Exporting with cuts</b> is faster, no longer needs a large temporary file, and the bar moves from the "
+         "beginning."),
+    ]),
     ("2.3.3", [
         ("Η <b>εξαγωγή</b> παίρνει την ταινία και όταν το εξώφυλλο είναι αποθηκευμένο πριν από αυτήν στο αρχείο.",
          "The <b>export</b> takes the film, also when the file has its cover art stored before it."),
