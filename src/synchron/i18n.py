@@ -380,6 +380,8 @@ T: dict[str, tuple[str, str]] = {
     "dlg.export_suffix": ("μεταγλώττιση", "dub"),
     "err.title": ("Κάτι πήγε στραβά", "Something went wrong"),
     "err.probe": ("Δεν μπόρεσα να διαβάσω το αρχείο:\n{file}\n\n{err}", "Could not read the file:\n{file}\n\n{err}"),
+    "err.no_sound": ("Αυτό το αρχείο δεν έχει ήχο, οπότε δεν μπορεί να είναι η μεταγλώττιση:\n{file}",
+                     "This file has no sound, so it can't be the dub:\n{file}"),
     "err.need_both": ("Διάλεξε πρώτα βίντεο και μεταγλώττιση.", "Choose a video and a dub first."),
     "ask.quit_export.title": ("Η εξαγωγή δεν έχει τελειώσει", "The export hasn't finished"),
     "ask.quit_export.text": ("Αν κλείσεις τώρα, η εξαγωγή σταματά και το μισό αρχείο σβήνεται.\n\n{name}",
