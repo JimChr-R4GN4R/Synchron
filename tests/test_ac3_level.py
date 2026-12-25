@@ -1,6 +1,7 @@
 """An AC3 dub that is encoded again is as loud as the original: its instructions for quieter playback aren't followed."""
 from __future__ import annotations
 
+import shutil
 import subprocess
 
 import numpy as np
@@ -10,6 +11,8 @@ from synchron.core.audio_processor import decode_mono
 from synchron.core.ffmpeg_utils import FFTools
 from synchron.core.video_processor import Exporter
 from synchron.models import ExportSettings, SyncProfile, SyncSettings
+
+pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
 
 FRAME = 768                 # bytes, at 192 kbit/s
 DYNRNG = 67                 # the bit of a mono frame that says whether an instruction follows

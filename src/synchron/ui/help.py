@@ -223,6 +223,9 @@ CHANGELOG = [
         ("Τα <b>βίντεο HDR</b> φαίνονται με τα σωστά χρώματα, όπως η εικόνα της μεταγλώττισης, και όχι πιο "
          "σκοτεινά και ξεπλυμένα.",
          "<b>HDR videos</b> are shown in the right colours, like the dub's picture, not darker and washed out."),
+        ("Μεταγλωττίσεις <b>AC3</b> που κωδικοποιούνται ξανά (ταχύτητα, κοψίματα, άλλη μορφή) μένουν όσο δυνατές "
+         "ήταν.",
+         "<b>AC3</b> dubs that are encoded again (speed, cuts, another format) stay as loud as they were."),
     ]),
     ("2.3.1", [
         ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",
