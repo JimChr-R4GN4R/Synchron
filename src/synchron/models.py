@@ -66,6 +66,8 @@ class ExportSettings:
     transcode_video: bool = False
     hwaccel: str = "auto"            # auto | none | nvenc | qsv | videotoolbox | amf
     video_quality: str = "20"
+    # An HDR video that is encoded again: False: stays HDR (HEVC, 10 bit). True: normal colours (H.264, 8 bit).
+    hdr_to_sdr: bool = False
     # When only the offset changes, copy the dub untouched (no re-encode) even if a codec is chosen.
     copy_offset_only: bool = True
     # Language written on the dub track, ISO 639-2 ("gre" = Greek, "und" = not set).

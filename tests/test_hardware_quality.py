@@ -21,3 +21,15 @@ def test_the_quality_reaches_the_encoder(monkeypatch, encoder, crf, args):
     ex = ExportSettings(transcode_video=True, video_quality=crf)
     made = Exporter(FFTools("ffmpeg", "ffprobe"))._video_args(ex, "v.mkv")
     assert made == ["-vf", "format=yuv420p|nv12", "-c:v", encoder, *args]
+
+
+@pytest.mark.parametrize("encoder, args", [
+    ("h264_nvenc", ["-cq", "20", "-b:v", "0"]), ("h264_videotoolbox", ["-q:v", "65"]),
+    ("h264_qsv", ["-global_quality", "20"]), ("h264_amf", ["-rc", "cqp", "-qp_i", "20", "-qp_p", "20"]),
+])
+def test_hdr_goes_to_the_hevc_encoder(monkeypatch, encoder, args):
+    monkeypatch.setattr(video_processor, "pick_hwaccel", lambda *_: encoder)
+    monkeypatch.setattr(video_processor.codecs, "probe_video", lambda *_: {"vcodec": "hevc", "hdr": True})
+    ex = ExportSettings(container="mp4", transcode_video=True)
+    made = Exporter(FFTools("ffmpeg", "ffprobe"))._video_args(ex, "v.mkv")
+    assert made[2:] == ["-tag:v", "hvc1", "-c:v", encoder.replace("h264", "hevc"), "-profile:v", "main10", *args]
