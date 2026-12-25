@@ -223,6 +223,10 @@ CHANGELOG = [
         ("Τα <b>βίντεο HDR</b> φαίνονται με τα σωστά χρώματα, όπως η εικόνα της μεταγλώττισης, και όχι πιο "
          "σκοτεινά και ξεπλυμένα.",
          "<b>HDR videos</b> are shown in the right colours, like the dub's picture, not darker and washed out."),
+        ("Η εξαγωγή με <b>κάρτα γραφικών</b> δουλεύει και σε Mac, και η ποιότητα του βίντεο ισχύει και σε AMD "
+         "και Intel.",
+         "Exporting with the <b>graphics card</b> works on the Mac too, and the video quality also counts on "
+         "AMD and Intel."),
     ]),
     ("2.3.1", [
         ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",
