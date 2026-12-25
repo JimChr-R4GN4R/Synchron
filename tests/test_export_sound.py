@@ -242,7 +242,7 @@ def test_only_the_settings_that_count_are_shown():
 def test_the_window_gives_back_what_it_was_given():
     QApplication.instance() or QApplication([])
     ex = ExportSettings(container="mkv", audio_codec="ac3", audio_bitrate="448k", keep_original_audio=True,
-                        transcode_video=True, hwaccel="none", video_quality="23", copy_offset_only=False,
+                        transcode_video=True, hwaccel="none", video_quality="23", hdr_to_sdr=True, copy_offset_only=False,
                         dub_language="jpn")
     assert ExportDialog(ex, False, lambda e: Outcome("")).settings() == ex
 
@@ -251,14 +251,15 @@ def test_what_cannot_be_exported_cannot_be_chosen(monkeypatch):
     QApplication.instance() or QApplication([])
     info = {"codec": "ac3", "profile": "", "bitrate": 448000, "channels": 6, "layout": "5.1(side)", "rate": 48000}
     monkeypatch.setattr(C, "probe_audio", lambda path, ffprobe, track=0: info)
-    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe: {"vcodec": "vp8", "audio": [], "subs": []})
+    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe: {"vcodec": "vp8", "hdr": True, "audio": [], "subs": []})
     plan, profile = sync_engine.build_plan(SyncSettings(offset_ms=5)), SyncProfile(video_path="v", audio_path="d")
     d = ExportDialog(ExportSettings(container="mkv", audio_codec="wavpack", copy_offset_only=False), False,
                      lambda ex: outcome(ex, plan, profile, False, ""))
     assert d.ok.isEnabled() and not d.warning.text().strip("⚠ ")
     pick(d.container, "mp4")                                # neither the video nor WavPack fits
     assert not d.ok.isEnabled() and "VP8" in d.warning.text()
+    assert d.sdr.isHidden()
     d.transcode.setChecked(True)
-    assert not d.ok.isEnabled() and "WavPack" in d.warning.text()
+    assert not d.ok.isEnabled() and "WavPack" in d.warning.text() and not d.sdr.isHidden()
     pick(d.codec, "mp3")                                    # 5.1 becomes stereo: allowed, with a warning
     assert d.ok.isEnabled() and "stereo" in d.warning.text()

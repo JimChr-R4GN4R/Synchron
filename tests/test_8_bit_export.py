@@ -1,4 +1,5 @@
-"""A video that is encoded again plays everywhere: 8 bit, in the colours of a normal screen."""
+"""A video that is encoded again: 8 bit, so that it plays everywhere. HDR stays HDR, or gets the colours of a normal
+screen."""
 from __future__ import annotations
 
 import json
@@ -9,6 +10,7 @@ import numpy as np
 import pytest
 
 from synchron.core import video_processor
+from synchron.core.codecs import probe_video
 from synchron.core.ffmpeg_utils import FFTools, has_filter
 from synchron.core.video_processor import Exporter
 from synchron.models import ExportSettings, SyncProfile
@@ -17,9 +19,9 @@ pytestmark = pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ff
 SCREEN = "master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400"
 
 
-def exported(folder, curve: str, transcode: bool = True) -> dict:
+def exported(folder, curve: str, transcode: bool = True, to_sdr: bool = True, file: str = "o.mkv") -> dict:
     """The first picture of the export of a grey 10-bit film: 100 nits, if ``curve`` is smpte2084 (HDR10)."""
-    video, dub, out = (str(folder / n) for n in ("v.mkv", "d.wav", "o.mkv"))
+    video, dub, out = (str(folder / n) for n in ("v.mkv", "d.wav", file))
     make = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i"]
     notes = f":colorprim=bt2020:colormatrix=bt2020nc:transfer={curve}:{SCREEN}" if curve else ""
     subprocess.run([*make, "color=s=320x180:r=25:d=1,format=yuv420p10,geq=lum=509:cb=512:cr=512", "-c:v", "libx265",
@@ -27,7 +29,8 @@ def exported(folder, curve: str, transcode: bool = True) -> dict:
     subprocess.run([*make, "sine=d=1", dub], check=True)
     Exporter(FFTools("ffmpeg", "ffprobe")).export(
         SyncProfile(video_path=video, audio_path=dub,
-                    export=ExportSettings(transcode_video=transcode, hwaccel="none")), out)
+                    export=ExportSettings(container=file[2:], transcode_video=transcode, hwaccel="none",
+                                          hdr_to_sdr=to_sdr)), out)
     return json.loads(subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1", "-show_frames", "-of", "json",
          out], check=True, capture_output=True).stdout)["frames"][0] | {"file": out}
@@ -56,6 +59,15 @@ def test_an_hdr_video_gets_the_colours_of_a_normal_screen(tmp_path):
 def test_a_copied_hdr_video_stays_as_it_is(tmp_path):
     frame = exported(tmp_path, "smpte2084", transcode=False)
     assert (frame["pix_fmt"], frame["color_transfer"]) == ("yuv420p10le", "smpte2084") and notes_for_hdr(frame)
+
+
+@pytest.mark.parametrize("curve", ["smpte2084", "arib-std-b67"])
+def test_an_hdr_video_stays_hdr(tmp_path, curve):
+    frame = exported(tmp_path, curve, to_sdr=False, file="o.mp4")
+    assert (frame["pix_fmt"], frame["color_transfer"], frame["color_space"], frame["color_primaries"]) == (
+        "yuv420p10le", curve, "bt2020nc", "bt2020")
+    video = probe_video(frame["file"], "ffprobe")
+    assert (video["vcodec"], video["hdr"]) == ("hevc", True)
 
 
 def test_an_ffmpeg_without_zscale_still_exports(tmp_path, monkeypatch):

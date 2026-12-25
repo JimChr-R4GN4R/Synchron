@@ -242,10 +242,10 @@ CHANGELOG = [
          "accepted as the dub."),
         ("Βίντεο <b>HEVC</b> (H.265) που αντιγράφονται σε MP4 παίζουν και σε QuickTime, iPhone, iPad και Apple TV.",
          "<b>HEVC</b> (H.265) videos copied into an MP4 also play in QuickTime and on iPhone, iPad and Apple TV."),
-        ("<b>Επανακωδικοποίηση βίντεο</b>: βίντεο 10-bit και HDR γίνονται 8-bit με κανονικά χρώματα, ώστε να παίζουν "
-         "παντού. Για να μείνει το HDR, άφησέ την κλειστή.",
-         "<b>Re-encode video</b>: 10-bit and HDR videos become 8-bit with normal colours, so that they play "
-         "everywhere. To keep HDR, leave it off."),
+        ("<b>Επανακωδικοποίηση βίντεο</b>: τα βίντεο 10-bit γίνονται 8-bit, ώστε να παίζουν παντού. Τα HDR μένουν HDR, "
+         "ή γίνονται SDR αν το διαλέξεις.",
+         "<b>Re-encode video</b>: 10-bit videos become 8-bit, so that they play everywhere. HDR videos stay HDR, or "
+         "become SDR if you choose so."),
     ]),
     ("2.3.1", [
         ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",

@@ -551,6 +551,11 @@ def _details(exc: BaseException) -> str:
     return getattr(exc, "details", "") or str(exc)
 
 
+def hevc_encoder(h264_encoder: str) -> str:
+    """The HEVC encoder of the same hardware: for HDR, which H.264 can't hold in a way that players know."""
+    return h264_encoder.replace("h264_", "hevc_")
+
+
 def export(exporter, profile, output, progress_cb=None, total_duration=0.0):
     """Export; if the hardware video encoder can't be opened, do it again on the CPU."""
     exporter.last_notes = {}
@@ -563,7 +568,7 @@ def export(exporter, profile, output, progress_cb=None, total_duration=0.0):
         if not ex.transcode_video or (ex.hwaccel or "auto") == "none":
             raise
         hw = pick_hwaccel(exporter._tools.ffmpeg, ex.hwaccel or "auto")
-        if not hw or not encoder_failed(_details(exc), (hw,)):
+        if not hw or not encoder_failed(_details(exc), (hw, hevc_encoder(hw))):
             raise                                    # a different problem: report it as it is
         log.warning("%s could not be opened (%s); encoding the video on the CPU", hw, str(exc)[-300:])
         out = _export_audio(exporter, dataclasses.replace(profile, export=dataclasses.replace(ex, hwaccel="none")),
