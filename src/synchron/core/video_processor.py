@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -62,6 +63,17 @@ def probe(tools: FFTools, path: str) -> MediaInfo:
     log.info("Probed %s: %.2fs %dx%d @%.3ffps audio=%s",
              Path(path).name, info.duration, info.width, info.height, info.fps, info.has_audio)
     return info
+
+
+def replaces_source(profile: SyncProfile, output: str) -> bool:
+    """An export with this name would destroy the video or the dub that it is made from."""
+    for source in (profile.video_path, profile.audio_path):
+        try:
+            if Path(output).samefile(source):
+                return True
+        except OSError:             # not there (yet)
+            pass
+    return False
 
 
 class Exporter:
@@ -207,9 +219,25 @@ class Exporter:
     def export(self, profile: SyncProfile, output: str,
                progress_cb: ProgressCb | None = None,
                total_duration: float = 0.0) -> str:
-        """Export with cuts, encoder fallbacks and CPU fallback for video (see ``codecs``)."""
+        """Export with cuts, encoder fallbacks and CPU fallback for video (see ``codecs``).
+
+        It gets its name only when it is complete: one that fails or is stopped leaves nothing, and doesn't cost the
+        file that it would replace."""
         self._cancelled = False
-        return codecs.export(self, profile, output, progress_cb, total_duration)
+        if replaces_source(profile, output):        # ffmpeg can't notice: it writes to another name
+            raise ValueError("The export can't replace the video or the dub that it is made from.")
+        target = Path(output)
+        if target.exists():                 # read-only or in use: say so now, not after the export
+            target.open("ab").close()
+            os.replace(target, target)      # Windows: fails when another program has it open
+        new = target.with_name(f"synchron-{os.getpid()}.part{target.suffix}")
+        try:
+            codecs.export(self, profile, str(new), progress_cb, total_duration)
+        except BaseException:
+            new.unlink(missing_ok=True)
+            raise
+        os.replace(new, target)
+        return output
 
     def cancel(self) -> None:
         """Stop the export in progress (from another thread); export() then raises ExportCancelled."""

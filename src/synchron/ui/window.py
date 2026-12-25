@@ -22,7 +22,7 @@ from synchron.core import sync_engine
 from synchron.core.cuts import active_cuts, clipped_cuts, set_gap
 from synchron.core.ffmpeg_utils import FFmpegError, resolve_tools
 from synchron.core.scene_match import READERS
-from synchron.core.video_processor import Exporter, probe
+from synchron.core.video_processor import Exporter, probe, replaces_source
 from synchron.gui.waveform_widget import WaveformWidget
 from synchron.gui.workers import ExportWorker, stop_jobs
 from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
@@ -32,7 +32,7 @@ from .cuts import (BlackDetectWorker, CutPreviewWorker, cleanup_previews, player
                    src_at_video)
 from synchron.gui.hdwave import HDWorker
 from .dub_picture import DubPicture, DubPictureBar, DubPlace, Hold, dub_place
-from .export_dialog import (DUB_LANGS, ask_file, ask_settings, is_same_file, last_choice, outcome, remember_choice,
+from .export_dialog import (DUB_LANGS, ask_file, ask_settings, last_choice, outcome, remember_choice,
                             video_settings)
 from .help import HelpDialog
 from .icons import icon
@@ -2037,7 +2037,7 @@ class MainWindow(QMainWindow):
             self._start_export(replace(p, export=ex), out)
 
     def _start_export(self, p: SyncProfile, out: str) -> None:
-        if is_same_file(out, p.video_path) or is_same_file(out, p.audio_path):
+        if replaces_source(p, out):
             self._error(tr("err.export_over"))
             return
         self.player.stop()
@@ -2123,7 +2123,7 @@ class MainWindow(QMainWindow):
                 split.restoreState(s)
 
     def _confirm_stop_export(self) -> bool:
-        """Closing while exporting: ask, and if confirmed stop ffmpeg and delete the unfinished file."""
+        """Closing while exporting: ask, and if confirmed stop ffmpeg, which deletes the unfinished file."""
         if not self._exporting():
             return True
         w = self._export_worker
@@ -2140,11 +2140,6 @@ class MainWindow(QMainWindow):
             return False
         self.exporter.cancel()
         w.wait(15000)
-        try:
-            if os.path.exists(w.output):
-                os.remove(w.output)
-        except OSError as exc:
-            log.warning("Could not delete the unfinished export %s: %s", w.output, exc)
         return True
 
     def closeEvent(self, event) -> None:

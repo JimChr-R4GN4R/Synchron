@@ -264,10 +264,3 @@ def ask_file(parent, video_path: str, container: str) -> str:
     path, _ = QFileDialog.getSaveFileName(parent, tr("dlg.export_title"), str(default),
                                           f"{container.upper()} (*{suffix})")
     return path + suffix if path and not path.lower().endswith(suffix) else path
-
-
-def is_same_file(a: str, b: str) -> bool:
-    try:
-        return Path(a).samefile(b)
-    except OSError:             # not there (yet)
-        return False
