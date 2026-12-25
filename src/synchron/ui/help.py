@@ -213,7 +213,7 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
-    ("next", [
+    ("2.3.2", [
         ("Η <b>εικόνα της μεταγλώττισης</b> δεν γεμίζει πια τη μνήμη όταν πηγαίνεις γρήγορα από σημείο σε "
          "σημείο σε μεγάλο βίντεο.",
          "<b>The dub's picture</b> no longer fills the memory when you jump around quickly in a large video."),
