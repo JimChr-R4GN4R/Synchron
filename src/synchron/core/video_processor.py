@@ -20,6 +20,7 @@ from synchron.core.hdr import HDR_CURVES, HDR_FILTER
 from synchron.models import ExportSettings, MediaInfo, SyncProfile
 
 log = logging.getLogger(__name__)
+_EVEN_SIZE = "crop=trunc(iw/2)*2:trunc(ih/2)*2"         # the encoders and zscale refuse odd ones
 
 ProgressCb = Callable[[float], None]  # 0.0..1.0
 
@@ -85,7 +86,8 @@ class Exporter:
             return ["-c:v", "copy", *name]
         enc = pick_hwaccel(self._tools.ffmpeg, ex.hwaccel)
         if keep_hdr:                # setparams: some files name only the brightness curve
-            picture = ["-vf", "setparams=color_primaries=bt2020:colorspace=bt2020nc,format=yuv420p10|p010", *name]
+            picture = ["-vf", f"{_EVEN_SIZE},setparams=color_primaries=bt2020:colorspace=bt2020nc,"
+                              "format=yuv420p10|p010", *name]
             if enc:
                 enc = codecs.hevc_encoder(enc)
                 log.info("Transcoding HDR video with %s", enc)
@@ -93,7 +95,7 @@ class Exporter:
             log.info("Transcoding HDR video with libx265 (software)")
             return [*picture, "-c:v", "libx265", "-crf", ex.video_quality, "-preset", "medium",
                     "-x265-params", "log-level=error"]
-        picture = ["-vf", self._picture_filter(video_path)]
+        picture = ["-vf", f"{_EVEN_SIZE},{self._picture_filter(video_path)}"]
         if enc:
             log.info("Transcoding video with %s", enc)
             return [*picture, "-c:v", enc, *_quality_args(enc, ex.video_quality)]
