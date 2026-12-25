@@ -1308,6 +1308,7 @@ class MainWindow(QMainWindow):
         self.black_list.setVisible(False)
         self.black_add.setVisible(False)
         self.black_cancel.setVisible(True)
+        self.black_cancel.setText(tr("cut.cancel"))
         self.black_progress.setVisible(True)
         self.black_progress.setValue(0)
         self.black_lbl.setText(tr("cut.detecting", p=0))
@@ -1316,7 +1317,7 @@ class MainWindow(QMainWindow):
         w.progress.connect(lambda f: (self.black_progress.setValue(int(f * 100)),
                                       self.black_lbl.setText(tr("cut.detecting", p=int(f * 100)))))
         w.done.connect(self._on_black_done)
-        w.failed.connect(lambda err: (self._black_finished(), self._error(err[:400])))
+        w.failed.connect(lambda err: (self._cancel_black(), self._error(err[:400])))
         self._black_worker = w
         self._start_worker(w)
 
@@ -1333,8 +1334,6 @@ class MainWindow(QMainWindow):
 
     def _on_black_done(self, found: list) -> None:
         self._black_finished()
-        if not self.black_box.isVisible():
-            return  # cancelled
         dur = self.video_info.duration if self.video_info else 0
         inner = [(a, b) for a, b in found if a > 0.5 and (not dur or b < dur - 0.5)]
         self.black_list.clear()
@@ -1365,7 +1364,6 @@ class MainWindow(QMainWindow):
             if self._add_cut(src, (b - a) * 1000.0, quiet=True):
                 added += 1
         self.black_box.setVisible(False)
-        self.black_cancel.setText(tr("cut.cancel"))
         if added:
             self.cuts_section.set_expanded(True)
 
@@ -1470,6 +1468,7 @@ class MainWindow(QMainWindow):
         if not info:
             return
         self._remember_dir("video", path)
+        self._cancel_black()            # it was about the previous video
         self.video_info = info
         self._new_file_starts("video")
         self.profile.video_path = path
@@ -1838,7 +1837,7 @@ class MainWindow(QMainWindow):
         self._preview_token += 1        # a preview still being prepared belongs to the old project: ignore it
         self._stop_preview()
         if hasattr(self, "black_box"):
-            self.black_box.setVisible(False)
+            self._cancel_black()
             self.scene_box.clear()
         self._rebuild_cut_rows()
         try:

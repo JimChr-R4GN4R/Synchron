@@ -228,6 +228,10 @@ CHANGELOG = [
          "<b>AC3</b> dubs that are encoded again (speed, cuts, another format) stay as loud as they were."),
         ("Μετά από πολλές αλλαγές στα <b>κοψίματα</b>, η νέα προεπισκόπηση είναι έτοιμη πολύ πιο γρήγορα.",
          "After many changes to the <b>cuts</b>, the new preview is ready much sooner."),
+        ("<b>Εύρεση μαύρων οθονών</b>: τα αποτελέσματα δεν χάνονται αν κλείσεις την ενότητα, και η αναζήτηση "
+         "σταματά όταν ανοίγεις άλλο βίντεο.",
+         "<b>Find black screens</b>: the results stay if you close the section, and the search stops when you "
+         "open another video."),
     ]),
     ("2.3.1", [
         ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",
