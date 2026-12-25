@@ -1482,7 +1482,7 @@ class MainWindow(QMainWindow):
         if info.has_audio:
             self._load_waveform(path, video=True)
         else:
-            self._wave_loads.pop("video", None)
+            self._stop_waveform("video")
             self.waveform.clear_video_waveform()
         self._reload_preview()
         self._update_cards()
@@ -1536,6 +1536,11 @@ class MainWindow(QMainWindow):
         if mark and not self._loading:
             self._hist_reset()
 
+    def _stop_waveform(self, lane: str) -> None:
+        """Another file (or none) is wanted: its reading would only slow the new one down."""
+        if w := self._wave_loads.pop(lane, None):
+            w.stop()
+
     def _load_waveform(self, path: str, video: bool) -> None:
         if not self.tools:
             return
@@ -1567,6 +1572,7 @@ class MainWindow(QMainWindow):
 
         w.done.connect(on_done)
         w.failed.connect(on_failed)
+        self._stop_waveform(lane)
         self._wave_loads[lane] = w
         if not video:
             self._dub_hd = None
@@ -1834,7 +1840,8 @@ class MainWindow(QMainWindow):
         self._dub_hd = None
         self.starts.clear("video")
         self.starts.clear("dub")
-        self._wave_loads.clear()
+        self._stop_waveform("video")
+        self._stop_waveform("dub")
         self._preview_audio = None
         self._preview_token += 1        # a preview still being prepared belongs to the old project: ignore it
         self._stop_preview()
