@@ -194,6 +194,38 @@ def test_the_processor_reads_what_the_graphics_card_cannot(monkeypatch):
     assert used == ["gpu", "gpu", "cpu"] * 2
 
 
+@pytest.mark.parametrize("platform, stream, way, layout", [
+    ("win32", "Video: hevc (Main 10), yuv420p10le(tv, bt2020nc/bt2020/smpte2084)", "d3d11va", "p010"),
+    ("win32", "Video: h264 (High), yuv420p(progressive)", "d3d11va", "nv12"),
+    ("darwin", "", "auto", ""),
+])
+def test_only_the_compared_pictures_are_copied_from_the_graphics_card(monkeypatch, platform, stream, way, layout):
+    sm._gpu_way.cache_clear()
+    monkeypatch.setattr(sm.sys, "platform", platform)
+    monkeypatch.setattr(sm, "run", lambda cmd, check: SimpleNamespace(stderr=f"  Stream #0:0: {stream}, 1920x1080"))
+    cmd = sm._command("ffmpeg", "film.mkv", gpu=True)
+    sm._gpu_way.cache_clear()
+    assert cmd[cmd.index("-hwaccel") + 1] == way
+    steps = cmd[cmd.index("-vf") + 1].split(",")
+    assert steps[1:-2] == (["hwdownload", f"format={layout}"] if layout else [])       # after fps, before scale
+    assert "-hwaccel" not in sm._command("ffmpeg", "film.mkv")
+
+
+def test_working_in_parts_changes_nothing(monkeypatch):
+    film = np.random.default_rng(4).integers(0, 255, (1500, 24, 32), np.uint8)
+    dub = np.delete(film, slice(700, 800), axis=0)
+
+    def result():
+        v, d = sm.features(film), sm.features(dub)
+        return v, sm.find_anchors(v, d)[0]
+    whole = result()
+    monkeypatch.setattr(sm, "_AT_ONCE", 170)
+    monkeypatch.setattr(sm, "_PLACES_AT_ONCE", 3)
+    parts = result()
+    assert len(whole[1]) > 20
+    assert all(np.allclose(a, b, atol=1e-4) for a, b in zip(whole, parts))
+
+
 def test_stopping_does_not_wait_for_a_launchers_ffmpeg():
     """Chocolatey's ffmpeg.exe starts the real one: ending it leaves that running, with the error output open."""
     child = "import sys\nwhile True: sys.stdout.buffer.write(bytes(65536))"

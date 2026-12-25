@@ -16,6 +16,7 @@ from synchron.core.ffmpeg_utils import run_streaming
 from synchron.i18n import IS_MAC, tr
 
 from .cuts import src_at_video
+from .video_frame import HDR_FILTER, frame_image
 from .widgets import Switch
 
 log = logging.getLogger(__name__)
@@ -31,10 +32,6 @@ _KEY_PICTURES_S = 6.0       # recordings have one every 0.5-4 s
 _INDEXED = (".mkv", ".mp4", ".m4v", ".mov", ".webm")    # ffmpeg jumps to the key picture before the place
 _INDEXED_S = 0.5            # enough there: an mp4 counts a little differently
 _MARGIN = 10
-# HDR to the colours of a normal screen: else they look washed out. (setparams: some files name only the brightness
-# curve, and zscale stops without the rest)
-_HDR = ("format=yuv420p10,setparams=color_primaries=bt2020:colorspace=bt2020nc,"
-        "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=709,tonemap=mobius:desat=0,zscale=t=709:m=709:r=tv,")
 
 
 # ---------------------------------------------------------------- which picture belongs where
@@ -99,6 +96,7 @@ class PictureView(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.ffmpeg = ""                        # for the colours of an HDR video
         self.over = False
         self.opacity = 0.4
         self.video_sink = QVideoSink(self)
@@ -141,6 +139,11 @@ class PictureView(QWidget):
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(640, 360)
 
+    def resizeEvent(self, e) -> None:  # noqa: N802
+        if self._frame.isValid():
+            self._video = None                  # it was made for the old size
+        super().resizeEvent(e)
+
     def mouseMoveEvent(self, e) -> None:  # noqa: N802
         self.setCursor(Qt.CursorShape.PointingHandCursor if self.dub_rect().contains(e.position())
                        else Qt.CursorShape.ArrowCursor)
@@ -153,7 +156,7 @@ class PictureView(QWidget):
 
     def paintEvent(self, e) -> None:  # noqa: N802
         if self._video is None and self._frame.isValid():
-            self._video = self._frame.toImage()
+            self._video = frame_image(self._frame, round(self.width() * self.devicePixelRatio()), self.ffmpeg)
         p = QPainter(self)
         p.fillRect(self.rect(), Qt.GlobalColor.black)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -216,7 +219,7 @@ class DubStream(QThread):
     def run(self) -> None:
         first = max(0.0, self.begin)
         pick = (f"select='gte(t,{first - 0.1:.3f})',fps={_FPS}:start_time={first:.3f},"
-                f"scale='min(960,iw*sar)':-2,setsar=1,{_HDR if self._hdr else ''}"
+                f"scale='min(960,iw*sar)':-2,setsar=1,{'format=yuv420p10,' + HDR_FILTER if self._hdr else ''}"
                 "format=rgb24")         # 10-bit video: else 16-bit pictures
         try:
             run_streaming([self._ffmpeg, "-hide_banner", "-v", "error", "-noaccurate_seek",
