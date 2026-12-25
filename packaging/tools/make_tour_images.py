@@ -25,7 +25,7 @@ os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "0")
 import numpy as np
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF, QRegion
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 W, H, FPS = 640, 360, 10
 VIDEO = [(0, 40), (47, 110)]                # film seconds: what each of the two shows
@@ -171,6 +171,26 @@ class Photographer:
     def save(self, name: str, image: QImage) -> None:
         image.save(str(self.out / f"{name}_{self.code}_{self.look}.png"))
 
+    def submenu(self, menu: QMenu, sub: QMenu) -> QImage:
+        """An open menu with one of its submenus: they are windows of their own."""
+        for m in (menu, sub):
+            m.resize(m.sizeHint())
+        menu.setActiveAction(sub.menuAction())
+        left, right = shot(menu, []), shot(sub, [])
+        k = left.devicePixelRatio()
+        top = round(menu.actionGeometry(sub.menuAction()).top() * k)
+        room = round(12 * k)                # what shot() leaves around each
+        right = right.copy(room, 0, right.width() - room, right.height())
+        beside = left.width() - room
+        image = QImage(beside + right.width(), max(left.height(), top + right.height()), left.format())
+        image.fill(left.pixelColor(0, 0))
+        p = QPainter(image)
+        for part, at in ((left, QPoint(0, 0)), (right, QPoint(beside, top))):
+            part.setDevicePixelRatio(1)
+            p.drawImage(at, part)
+        p.end()
+        return image
+
     def run(self) -> None:
         w = self.w
         found = w.starts.found
@@ -221,6 +241,17 @@ class Photographer:
         w._clear_cuts()
         w.player.view.set_over(False)
         w.offset_spin.setValue(0)
+        # the volumes
+        area = w.waveform
+        area.setFixedSize(760, 330)
+        area.canvas.set_zoom(3)
+        self.rest(0.6)
+        self.save("volume_1", shot(area, [area.gains["dub"]]))
+        area.gains["dub"].setValue(8)
+        self.rest(0.6)
+        self.save("volume_2", shot(area, [area.gains["dub"]]))
+        area.gains["dub"].setValue(0)
+        area.canvas.reset_zoom()
         wave = w.waveform.canvas
         wave.setFixedSize(760, 260)
         for second in (25.0, 50.0, 75.0):
@@ -267,6 +298,9 @@ class Photographer:
         w.m_help.resize(w.m_help.sizeHint())
         w.m_help.setActiveAction(w.a_tour)
         self.save("tour_1", shot(w.m_help, []))
+        from synchron.ui.widgets import Section
+        # the reader of Compare scenes
+        self.save("reader_1", self.submenu(w.m_edit, w.m_reader))
         # the speed
         for section in w.sections:
             section.set_expanded(section in (w.files_section, w.speed_section))
@@ -275,10 +309,20 @@ class Photographer:
         w.video_fps.setCurrentText("23.976")
         self.rest(0.8)
         self.save("fps_1", shot(w.speed_section, [w.audio_fps, w.video_fps]))
+        w.fps_enable.setChecked(False)
+        w.str_enable.setChecked(True)
+        w.str_factor.setValue(1.0427)
+        w.speed_section.findChild(Section).set_expanded(True)
+        self.rest(0.8)
+        self.save("speed_1", shot(w.speed_section, [w.str_factor]))
         # the audio tracks
         w.set_dub((self.films / "Two languages.mkv").as_posix())
         self.rest(0.8)
         self.save("track_1", shot(w.files_section, [w.dub_card]))
+        w.set_dub((self.films / "TV recording.mkv").as_posix())
+        w.set_video((self.films / "Two languages.mkv").as_posix())
+        self.rest(0.8)
+        self.save("vtrack_1", shot(w.files_section, [w.video_card]))
         os._exit(0)                         # nothing to save, and no waiting for the players
 
 

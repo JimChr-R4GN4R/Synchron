@@ -226,7 +226,7 @@ CHANGELOG = [
          "Αλλάζει και από το μενού Επεξεργασία.",
          "<b>Compare scenes</b>: reads the videos with the processor or the graphics card, whichever is faster. You "
          "can also choose in the Edit menu."),
-        ("<b>Ταχύτητα</b>: τα βελάκια την αλλάζουν κατά 0,0001, και με Shift κατά 0,001.",
+        ("<b>Ταχύτητα</b>: τα βελάκια την αλλάζουν κατά 0.0001, και με Shift κατά 0.001.",
          "<b>Speed</b>: the arrows change it by 0.0001, and with Shift by 0.001."),
         ("<b>Εικόνα της μεταγλώττισης</b>: σωστά χρώματα σε βίντεο 10-bit και HDR, και ανοίγει πιο γρήγορα.",
          "<b>The dub's video</b>: the right colours for 10-bit and HDR videos, and it opens faster."),
