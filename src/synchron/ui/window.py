@@ -1300,6 +1300,7 @@ class MainWindow(QMainWindow):
         self.black_list.setVisible(False)
         self.black_add.setVisible(False)
         self.black_cancel.setVisible(True)
+        self.black_cancel.setText(tr("cut.cancel"))
         self.black_progress.setVisible(True)
         self.black_progress.setValue(0)
         self.black_lbl.setText(tr("cut.detecting", p=0))
@@ -1325,8 +1326,6 @@ class MainWindow(QMainWindow):
 
     def _on_black_done(self, found: list) -> None:
         self._black_finished()
-        if not self.black_box.isVisible():
-            return  # cancelled
         dur = self.video_info.duration if self.video_info else 0
         inner = [(a, b) for a, b in found if a > 0.5 and (not dur or b < dur - 0.5)]
         self.black_list.clear()
@@ -1462,6 +1461,7 @@ class MainWindow(QMainWindow):
         if not info:
             return
         self._remember_dir("video", path)
+        self._cancel_black()            # it was about the previous video
         self.video_info = info
         self._new_file_starts("video")
         self.profile.video_path = path
@@ -1829,7 +1829,7 @@ class MainWindow(QMainWindow):
         self._preview_audio = None
         self._preview_token += 1        # a preview still being prepared belongs to the old project: ignore it
         if hasattr(self, "black_box"):
-            self.black_box.setVisible(False)
+            self._cancel_black()
             self.scene_box.clear()
         self._rebuild_cut_rows()
         try:
