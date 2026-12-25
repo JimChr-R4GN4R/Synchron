@@ -423,6 +423,7 @@ class MainWindow(QMainWindow):
         self.dub_bar.toggled.connect(self._on_dub_picture)
         self.dub_bar.opacityChanged.connect(self._on_dub_opacity)
         self.player.view.set_opacity(self.dub_bar.slider.value() / 100)
+        self.player.view.ffmpeg = self.tools.ffmpeg if self.tools else ""
         self.dub_picture = DubPicture(self.player._video, self.player.view, self._dub_place, self._start_worker,
                                       self.tools.ffmpeg if self.tools else "", self)
         box = QWidget()
@@ -925,11 +926,13 @@ class MainWindow(QMainWindow):
                          (self.dub_detail or {}).get("delay") or 0.0, self._hold)
 
     def _update_dub_picture(self) -> None:
-        """Offer the option when the dub is a video, and show its picture when it is on."""
+        """Offer the option when the dub is a video, and show its picture when it is on. An HDR video needs the same
+        view for its colours."""
         there = bool(self.profile.video_path and self.dub_info and self.dub_info.has_video)
         self.dub_bar.setVisible(there)
         on = there and self.dub_bar.switch.isChecked()
-        self.player.show_two_pictures(on)
+        hdr = bool(self.profile.video_path and self.video_info and self.video_info.hdr)
+        self.player.draw_in_view(on or hdr)
         self.dub_picture.show(self.profile.audio_path if on else "", on and self.dub_info.hdr)
 
     def _on_dub_picture(self, on: bool) -> None:
