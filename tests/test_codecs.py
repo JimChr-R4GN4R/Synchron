@@ -150,11 +150,11 @@ def test_channel_plan(key, ch, layout, expected):
     assert C.channel_plan(C.BY_KEY[key], info(channels=ch, layout=layout)) == expected
 
 
-def test_needs_layout_tag():
-    assert C.needs_layout_tag(info(channels=6, layout=""))
-    assert C.needs_layout_tag(info(channels=6, layout="6 channels"))
-    assert not C.needs_layout_tag(info(channels=6, layout="5.1"))
-    assert not C.needs_layout_tag(info(channels=2, layout=""))
+def test_missing_layout():
+    assert C.missing_layout(info(channels=6, layout="")) == "5.1"
+    assert C.missing_layout(info(channels=6, layout="6 channels")) == "5.1"
+    assert not C.missing_layout(info(channels=6, layout="5.1"))
+    assert not C.missing_layout(info(channels=2, layout=""))
 
 
 def test_encoder_args():

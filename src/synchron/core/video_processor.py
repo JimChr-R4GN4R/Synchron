@@ -13,12 +13,13 @@ from pathlib import Path
 from synchron import APP_NAME
 from synchron.core import codecs, sync_engine
 from synchron.core.audio_processor import rubberband_available, stretch_rubberband
+from synchron.core.cuts import active_cuts
 from synchron.core.ffmpeg_utils import (
     ExportCancelled, FFTools, _no_window_kwargs, error_from_stderr, ffprobe_json,
     has_filter, pick_hwaccel, progress_bytes, progress_seconds,
 )
 from synchron.core.hdr import HDR_CURVES, HDR_FILTER
-from synchron.models import ExportSettings, MediaInfo, SyncProfile
+from synchron.models import AudioPlan, ExportSettings, MediaInfo, SyncProfile
 
 log = logging.getLogger(__name__)
 _EVEN_SIZE = "crop=trunc(iw/2)*2:trunc(ih/2)*2"         # the encoders and zscale refuse odd ones
@@ -84,7 +85,7 @@ class Exporter:
         self._backend = stretch_backend
         self._proc: subprocess.Popen | None = None   # the ffmpeg run in progress (for cancel())
         self._cancelled = False
-        self._job: dict = {}                         # per-export state used by ``codecs``
+        self._override: str | None = None            # ``codecs``: the codec to use instead of one that refused
         self.last_notes: dict = {}                   # what the last export had to do differently
 
     # -- command construction ------------------------------------------------
@@ -144,7 +145,7 @@ class Exporter:
         audio_input = prepared_audio or profile.audio_path
         track = 0 if prepared_audio else profile.audio_track
         dub = f"1:a:{track}"
-        apply_tempo = prepared_audio is None  # pre-stretched audio already has tempo baked in
+        apply_tempo = prepared_audio is None  # pre-stretched audio already has the cuts and the tempo baked in
         copy_dub = audio is not None and audio.copy
         audio_only = codecs.is_audio_only(ex.container)
         if audio_only:
@@ -168,12 +169,9 @@ class Exporter:
                 rate = (codecs.probe_audio(audio_input, self._tools.ffprobe, track) or {}).get("rate") or 0
                 if not rate:
                     log.warning("Sample rate of the dub unknown: the speed change keeps the pitch")
-            afilter = sync_engine.audio_filter(plan, apply_tempo=apply_tempo, input_label=dub, sample_rate=rate)
-            if audio is not None and audio.reset_pts:
-                # the dub's time starts at its first sample, like the waveform and the preview
-                # (WMA, MP3 in AVI, audio delayed inside a video would otherwise add 25-500 ms)
-                afilter = afilter.replace(f"[{dub}]", f"[{dub}]{sync_engine.FIRST_SAMPLE},", 1)
-            cmd += ["-filter_complex", afilter]
+            cmd += ["-filter_complex", sync_engine.audio_filter(
+                plan, apply_tempo=apply_tempo, input_label=dub, sample_rate=rate,
+                cuts=None if prepared_audio else profile.sync.cuts, layout=audio.layout if audio else "")]
             # Stream mapping: dubbed track first (default), optional original second.
             cmd += [*video, "-map", "[a]"]
         if originals is not None:
@@ -253,21 +251,15 @@ class Exporter:
     def _export_base(self, profile: SyncProfile, output: str,
                      progress_cb: ProgressCb | None = None,
                      total_duration: float = 0.0) -> str:
+        plan = sync_engine.build_plan(profile.sync)
         prepared: str | None = None
         tmpdir: str | None = None
-        plan = sync_engine.build_plan(profile.sync)
-
-        # Rubberband (when installed) renders the speed change beforehand. Without it, atempo does it
-        # inside the export itself: no extra WAV (that would be 16-bit, large and could not be stopped).
-        if plan.needs_stretch and profile.sync.preserve_pitch and self._use_rubberband():
-            tmpdir = tempfile.mkdtemp(prefix="synchron_")
-            prepared = str(Path(tmpdir) / "stretched.wav")
-            try:
-                stretch_rubberband(profile.audio_path, prepared, plan.tempo)
-            except Exception as exc:
-                log.warning("Rubberband stretch failed (%s); using inline atempo.", exc)
-                prepared = None
         try:
+            # Rubberband (when installed) renders the speed change beforehand. Without it, atempo does it
+            # inside the export itself: no extra WAV (that would be 16-bit, large and could not be stopped).
+            if plan.needs_stretch and profile.sync.preserve_pitch and self._use_rubberband():
+                tmpdir = tempfile.mkdtemp(prefix="synchron_")
+                prepared = self._stretched(profile, plan, Path(tmpdir))
             self._check_cancelled()
             cmd = self.build_command(profile, output, prepared)
             size = 0
@@ -280,12 +272,31 @@ class Exporter:
         log.info("Export complete: %s", output)
         return output
 
+    def _stretched(self, profile: SyncProfile, plan: AudioPlan, folder: Path) -> str | None:
+        """The dub with its cuts and its speed, from Rubberband; None if that fails."""
+        src, track, out = profile.audio_path, profile.audio_track, str(folder / "stretched.wav")
+        info = codecs.probe_audio(src, self._tools.ffprobe, track) or {}
+        cuts, layout = active_cuts(profile.sync.cuts), codecs.missing_layout(info)
+        try:
+            if cuts or layout or info.get("delay"):         # it reads a file as it is
+                dub_filter = sync_engine.audio_filter(AudioPlan(plan.tempo, 0.0, True), apply_tempo=False,
+                                                      input_label=f"0:a:{track}", cuts=cuts, layout=layout)
+                src = str(folder / "dub.wav")
+                self._run(codecs.dub_wav_cmd(self._tools.ffmpeg, profile.audio_path, dub_filter, src))
+            stretch_rubberband(src, out, plan.tempo)
+        except ExportCancelled:
+            raise
+        except Exception as exc:
+            log.warning("Rubberband stretch failed (%s); using inline atempo.", exc)
+            return None
+        return out
+
     def _use_rubberband(self) -> bool:
         return self._backend == "rubberband" or (self._backend == "auto" and rubberband_available())
 
     # -- execution -----------------------------------------------------------
     def _run(self, cmd: list[str]) -> None:
-        """Run a preparation step (cuts, channel layout) so that cancel() can stop it."""
+        """Run a preparation step so that cancel() can stop it."""
         self._check_cancelled()
         log.debug("exec: %s", " ".join(cmd))
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,

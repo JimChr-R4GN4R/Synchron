@@ -14,9 +14,10 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
-from synchron.core.cuts import active_cuts, cut_filter, place_parts
-from synchron.core.sync_engine import FIRST_SAMPLE
-from synchron.core.ffmpeg_utils import _no_window_kwargs, atempo_chain, progress_seconds, run_streaming
+from synchron.core.cuts import active_cuts, place_parts
+from synchron.core.ffmpeg_utils import _no_window_kwargs, progress_seconds, run_streaming
+from synchron.core.sync_engine import audio_filter
+from synchron.models import AudioPlan
 
 
 # ---------------------------------------------------------------- position maths
@@ -81,15 +82,8 @@ def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str
     faster / slower itself (when the pitch is meant to change with the speed).
     Ends early, raising FFmpegError, when ``cancelled()`` turns true.
     """
-    chain = ",".join(atempo_chain(tempo)) if bake_speed and abs(tempo - 1.0) > 1e-6 else "anull"
-    active = active_cuts(cuts)
-    # the dub's time starts at its first sample, as in the export and the waveform (a dub whose sound
-    # starts later inside its file, e.g. a video, would otherwise put the cuts that much too early)
-    first = f"[0:a:{track}]{FIRST_SAMPLE}[d];"
-    if active:
-        fc = first + cut_filter(active, tempo, "d") + f";[out]{chain}[p]"
-    else:
-        fc = first + f"[d]{chain}[p]"
+    fc = audio_filter(AudioPlan(tempo, 0.0, True), apply_tempo=bake_speed, input_label=f"0:a:{track}",
+                      output_label="p", cuts=cuts)
     run_streaming([ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex", fc, "-map", "[p]",
                    "-vn", "-sn", "-dn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", out],
                   lambda _: None, cancelled)

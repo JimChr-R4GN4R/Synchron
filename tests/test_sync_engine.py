@@ -46,9 +46,18 @@ def test_negative_offset_uses_atrim() -> None:
     assert "atrim=start=0.500000" in f and "asetpts" in f
 
 
-def test_noop_filter_is_anull() -> None:
+def test_without_settings_the_dub_only_starts_at_its_first_sample() -> None:
     f = sync_engine.audio_filter(sync_engine.build_plan(SyncSettings()), apply_tempo=True)
-    assert "anull" in f
+    assert f == f"[1:a]{sync_engine.FIRST_SAMPLE}[a]"
+
+
+def test_the_cuts_come_before_the_speed_and_the_offset() -> None:
+    plan = sync_engine.build_plan(SyncSettings(enable_time_stretch=True, stretch_factor=1.5, offset_ms=250))
+    f = sync_engine.audio_filter(plan, apply_tempo=True, cuts=[{"src": 4, "gap_ms": 500}], layout="5.1")
+    steps = [sync_engine.FIRST_SAMPLE, "channelmap=channel_layout=5.1", "asplit", "concat", "atempo", "adelay=250"]
+    assert [f.index(s) for s in steps] == sorted(f.index(s) for s in steps)
+    unchanged = [{"src": 4, "gap_ms": 0}]
+    assert "concat" not in sync_engine.audio_filter(plan, apply_tempo=True, cuts=unchanged)
 
 
 def test_apply_tempo_false_skips_stretch() -> None:
