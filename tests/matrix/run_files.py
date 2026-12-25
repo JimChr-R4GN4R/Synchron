@@ -1,6 +1,6 @@
 """Every test file through the app's own reading paths: probe, waveform, preview (plain / cuts / speed),
 black-screen detection, and loading into the real window.  usage: run_files.py SRC_DIR MEDIA   (SRC_DIR = the repo's src/)"""
-import os, sys, time, traceback, subprocess
+import os, shutil, sys, time, traceback, subprocess
 import numpy as np
 APP, MEDIA = (os.path.abspath(x) for x in sys.argv[1:3])
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -18,8 +18,16 @@ from synchron.ui import cuts as C
 from synchron.i18n import lang
 lang.code = "el"
 from synchron.ui.window import MainWindow
-sys.excepthook = lambda t, v, tb: errors.append("".join(traceback.format_exception(t, v, tb))[-400:])
-ff = E.shutil.which("ffmpeg")
+
+
+def on_error(*exc):
+    """Also printed: one outside the checks below ends the script."""
+    traceback.print_exception(*exc)
+    errors.append("".join(traceback.format_exception(*exc))[-400:])
+
+
+sys.excepthook = on_error
+ff = shutil.which("ffmpeg")
 
 
 def pump(s):
@@ -43,7 +51,7 @@ for kind in ("dubs", "videos"):
         p = os.path.join(MEDIA, kind, f); prob = []
         n0 = len(errors)
         try:
-            info = E.probe_audio(p, E.shutil.which("ffprobe"))
+            info = E.probe_audio(p, shutil.which("ffprobe"))
             if kind == "dubs" and not info:
                 prob.append("probe found no audio")
             # waveform (HD decode used by the timeline)
