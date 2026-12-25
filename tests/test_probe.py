@@ -4,11 +4,12 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QUrl
 from PySide6.QtWidgets import QApplication
 
 from synchron.config import load_config
@@ -16,6 +17,7 @@ from synchron.core import codecs as C
 from synchron.core import ffmpeg_utils
 from synchron.core.ffmpeg_utils import FFmpegError, FFTools
 from synchron.core.video_processor import probe
+from synchron.models import MediaInfo
 from synchron.ui.window import MainWindow
 
 needs_ffmpeg = pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="needs ffmpeg")
@@ -66,8 +68,8 @@ def test_no_console_window(monkeypatch):
     assert seen == [7]
 
 
-@needs_ffmpeg
-def test_a_replaced_video_is_read_again(tmp_path):
+@pytest.fixture
+def window(tmp_path):
     QApplication.instance() or QApplication([])
     w = MainWindow(load_config())
     w._autosave.timeout.disconnect()
@@ -75,11 +77,53 @@ def test_a_replaced_video_is_read_again(tmp_path):
     w.tools = TOOLS
     w._load_waveform = lambda *a, **k: None
     w._reload_preview = lambda *a, **k: None
+    yield w
+    w.deleteLater()     # not close(): closeEvent saves to the user's real settings
+
+
+@needs_ffmpeg
+def test_a_replaced_video_is_read_again(window, tmp_path):
     film = make(tmp_path / "film.mkv", "mpeg4", "ac3", "ac3")
-    w.set_video(film)
+    window.set_video(film)
     assert len(C.probe_video(film, "ffprobe")["audio"]) == 2
     make(tmp_path / "film.mkv", "mjpeg", "ac3")
-    w.set_video(film)
+    window.set_video(film)
     now = C.probe_video(film, "ffprobe")
     assert (now["vcodec"], len(now["audio"])) == ("mjpeg", 1)
-    w.deleteLater()     # not close(): closeEvent saves to the user's real settings
+
+
+# ------------------------------------------------------------------ which file is the video, which the dub
+def make_song(path) -> str:
+    """Sound with cover art."""
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=1", "-f", "lavfi", "-i",
+                    "color=red:s=64x64", "-map", "0", "-map", "1", "-frames:v", "1", "-c:v", "mjpeg",
+                    "-disposition:v", "attached_pic", str(path)], check=True)
+    return path.as_posix()
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("name", ["song.mp3", "song.m4a"])
+def test_cover_art_is_not_a_video(tmp_path, name):
+    info = probe(TOOLS, make_song(tmp_path / name))
+    assert (info.has_video, info.has_audio, info.fps, info.width) == (False, True, MediaInfo("").fps, 0)
+
+
+@needs_ffmpeg
+def test_dropped_files_find_their_place(window, tmp_path):
+    film, silent = make(tmp_path / "film.mkv", "mpeg4", "ac3"), make(tmp_path / "silent.mkv", "mpeg4")
+    song = make_song(tmp_path / "song.mp3")
+    for dropped, video, dub in (((song, film), film, song), ((film, song), film, song),
+                                ((film, silent), silent, film), ((silent, film), silent, film)):
+        urls = [QUrl.fromLocalFile(p) for p in dropped]
+        window.dropEvent(SimpleNamespace(mimeData=lambda: SimpleNamespace(urls=lambda: urls)))
+        assert (window.profile.video_path, window.profile.audio_path) == (video, dub)
+
+
+@needs_ffmpeg
+def test_a_file_without_sound_is_refused_as_the_dub(window, tmp_path, monkeypatch):
+    errors = []
+    monkeypatch.setattr(window, "_error", errors.append)
+    dub = make(tmp_path / "dub.mkv", "mpeg4", "ac3")
+    window.set_dub(dub)
+    window.set_dub(make(tmp_path / "silent.mkv", "mpeg4"))
+    assert window.profile.audio_path == dub and len(errors) == 1 and "silent.mkv" in errors[0]

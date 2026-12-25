@@ -236,6 +236,10 @@ CHANGELOG = [
          "και Intel.",
          "Exporting with the <b>graphics card</b> works on the Mac too, and the video quality also counts on "
          "AMD and Intel."),
+        ("Ένα MP3 ή M4A με <b>εξώφυλλο</b> δεν περνιέται πια για βίντεο, και αρχείο <b>χωρίς ήχο</b> δεν γίνεται "
+         "δεκτό ως μεταγλώττιση.",
+         "An MP3 or M4A with <b>cover art</b> is no longer taken for a video, and a file <b>without sound</b> is not "
+         "accepted as the dub."),
     ]),
     ("2.3.1", [
         ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",

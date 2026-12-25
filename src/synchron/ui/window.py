@@ -1509,6 +1509,9 @@ class MainWindow(QMainWindow):
         info = self._probe(path)
         if not info:
             return
+        if not info.has_audio:
+            self._error(tr("err.no_sound", file=path))
+            return
         self._remember_dir("dub", path)
         if self.profile.audio_path and self.profile.audio_path != path and not self._loading:
             self.cuts = []           # cuts belong to the previous dub
@@ -1655,12 +1658,11 @@ class MainWindow(QMainWindow):
         infos = [(p, self._probe(p)) for p in paths[:2]]
         infos = [(p, i) for p, i in infos if i]
         if len(infos) == 2:
-            (p1, i1), (p2, i2) = infos
-            if i1.has_video and not i2.has_video:
-                self.set_video(p1); self.set_dub(p2); return
-            if i2.has_video and not i1.has_video:
-                self.set_video(p2); self.set_dub(p1); return
-            self.set_video(p1); self.set_dub(p2); return
+            # the video is the one with pictures; if both have them, the one without sound; else the first
+            (video, _), (dub, _) = sorted(infos, key=lambda f: (not f[1].has_video, f[1].has_audio))
+            self.set_video(video)
+            self.set_dub(dub)
+            return
         for p, info in infos:
             if not info.has_video:
                 self.set_dub(p)

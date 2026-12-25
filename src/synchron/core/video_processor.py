@@ -42,11 +42,12 @@ def _video_fps(stream: dict) -> float:
 def probe(tools: FFTools, path: str) -> MediaInfo:
     """Return :class:`MediaInfo` for a media file via ffprobe (FFmpegError if it can't be read)."""
     data = ffprobe_json(tools.ffprobe, path, "stream=codec_type,width,height,avg_frame_rate,r_frame_rate,"
-                                             "color_transfer,sample_rate,channels:format=duration")
+                                             "color_transfer,sample_rate,channels:stream_disposition=attached_pic:"
+                                             "format=duration")
     info = MediaInfo(path=path)
     info.duration = float(data.get("format", {}).get("duration", 0.0) or 0.0)
     for st in data.get("streams", []):
-        if st.get("codec_type") == "video" and not info.has_video:
+        if st.get("codec_type") == "video" and not info.has_video and not codecs.is_cover(st):
             info.has_video = True
             info.hdr = st.get("color_transfer") in ("smpte2084", "arib-std-b67")        # HDR10 / Dolby Vision, HLG
             info.width = int(st.get("width", 0) or 0)

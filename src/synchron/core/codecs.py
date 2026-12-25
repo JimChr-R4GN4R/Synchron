@@ -213,6 +213,11 @@ def probe_audio(path: str, ffprobe: str, track: int = 0) -> dict | None:
     return info
 
 
+def is_cover(stream: dict) -> bool:
+    """The cover art of an MP3 or M4A is stored as a video stream with one picture."""
+    return bool((stream.get("disposition") or {}).get("attached_pic"))
+
+
 def probe_video(path: str, ffprobe: str) -> dict:
     """{'vcodec', 'audio': [{codec, channels, title, language, default}], 'subs': [codec]} of the video file."""
     if path in _video_cache:
@@ -224,7 +229,7 @@ def probe_video(path: str, ffprobe: str) -> dict:
         return info
     for st in data.get("streams", []):
         t = st.get("codec_type")
-        if t == "video" and not info["vcodec"] and not (st.get("disposition") or {}).get("attached_pic"):
+        if t == "video" and not info["vcodec"] and not is_cover(st):
             info["vcodec"] = st.get("codec_name", "")
         elif t == "audio":
             info["audio"].append({"codec": st.get("codec_name", ""), "channels": st.get("channels") or 2,
