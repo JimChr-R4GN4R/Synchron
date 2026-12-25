@@ -223,6 +223,9 @@ CHANGELOG = [
         ("Τα <b>βίντεο HDR</b> φαίνονται με τα σωστά χρώματα, όπως η εικόνα της μεταγλώττισης, και όχι πιο "
          "σκοτεινά και ξεπλυμένα.",
          "<b>HDR videos</b> are shown in the right colours, like the dub's picture, not darker and washed out."),
+        ("Μεταγλωττίσεις <b>AC3</b> που κωδικοποιούνται ξανά (ταχύτητα, κοψίματα, άλλη μορφή) μένουν όσο δυνατές "
+         "ήταν.",
+         "<b>AC3</b> dubs that are encoded again (speed, cuts, another format) stay as loud as they were."),
         ("Μετά από πολλές αλλαγές στα <b>κοψίματα</b>, η νέα προεπισκόπηση είναι έτοιμη πολύ πιο γρήγορα.",
          "After many changes to the <b>cuts</b>, the new preview is ready much sooner."),
     ]),
