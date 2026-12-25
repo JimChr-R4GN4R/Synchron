@@ -56,6 +56,16 @@ def test_stop_running_ends_the_process_and_raises():
     assert not F._running and not F._stopped
 
 
+def test_a_cancelled_ffmpeg_ends_before_its_first_output():
+    """In 4K that takes seconds and 1 GB: jumping around with the dub's picture on had up to 19 of them running."""
+    cancel = threading.Event()
+    t, res = in_thread(lambda: F.run_streaming(SLEEP, lambda data: None, cancel.is_set))
+    wait_started()
+    cancel.set()
+    t.join(5)
+    assert not t.is_alive() and "stopped" in str(res["error"]) and not F._running
+
+
 def test_stop_running_with_nothing_running():
     F.stop_running()
     assert not F._running and not F._stopped

@@ -214,6 +214,9 @@ KEYS = [
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
     ("next", [
+        ("Η <b>εικόνα της μεταγλώττισης</b> δεν γεμίζει πια τη μνήμη όταν πηγαίνεις γρήγορα από σημείο σε "
+         "σημείο σε μεγάλο βίντεο.",
+         "<b>The dub's picture</b> no longer fills the memory when you jump around quickly in a large video."),
         ("Η <b>σύγκριση σκηνών</b> είναι πιο γρήγορη, κυρίως σε βίντεο 4K στα Windows, και χρειάζεται λιγότερη "
          "μνήμη.",
          "<b>Compare scenes</b> is faster, mostly with 4K videos on Windows, and needs less memory."),
