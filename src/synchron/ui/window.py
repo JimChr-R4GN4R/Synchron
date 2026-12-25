@@ -1312,7 +1312,7 @@ class MainWindow(QMainWindow):
         w.progress.connect(lambda f: (self.black_progress.setValue(int(f * 100)),
                                       self.black_lbl.setText(tr("cut.detecting", p=int(f * 100)))))
         w.done.connect(self._on_black_done)
-        w.failed.connect(lambda err: (self._black_finished(), self._error(err[:400])))
+        w.failed.connect(lambda err: (self._cancel_black(), self._error(err[:400])))
         self._black_worker = w
         self._start_worker(w)
 
@@ -1359,7 +1359,6 @@ class MainWindow(QMainWindow):
             if self._add_cut(src, (b - a) * 1000.0, quiet=True):
                 added += 1
         self.black_box.setVisible(False)
-        self.black_cancel.setText(tr("cut.cancel"))
         if added:
             self.cuts_section.set_expanded(True)
 

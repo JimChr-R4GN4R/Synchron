@@ -1,15 +1,19 @@
 """Find black screens: its results come also when the section is closed, and only for the video that is open."""
 from __future__ import annotations
 
+import shutil
 import subprocess
 
 import pytest
+from PySide6.QtCore import QSettings
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from synchron.config import load_config
 from synchron.i18n import tr
 from synchron.ui.window import MainWindow
+
+pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
 
 
 @pytest.fixture
@@ -19,6 +23,8 @@ def window(tmp_path):
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=64x36:r=25:d=6", "-vf",
                     "drawbox=enable='between(t,2,4)':color=black:t=fill", "-c:v", "mpeg4", video], check=True)
     w = MainWindow(load_config())
+    w.settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)      # not the user's
+    w._autosave.timeout.disconnect()
     w.set_video(video, mark=False)
     w.show()
     w.cuts_section.set_expanded(True)
@@ -54,3 +60,12 @@ def test_the_button_says_cancel_again(window):
     assert window.black_cancel.text() == "OK"
     window.detect_black()
     assert window.black_cancel.text() == tr("cut.cancel")
+
+
+def test_a_failed_search_leaves_nothing_open(window, monkeypatch):
+    errors = []
+    monkeypatch.setattr(window, "_error", errors.append)
+    window.profile.video_path += ".gone"
+    window.detect_black()
+    finish(window)
+    assert len(errors) == 1 and window.black_box.isHidden() and window.detect_btn.isEnabled()

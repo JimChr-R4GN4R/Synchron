@@ -223,6 +223,10 @@ CHANGELOG = [
         ("Τα <b>βίντεο HDR</b> φαίνονται με τα σωστά χρώματα, όπως η εικόνα της μεταγλώττισης, και όχι πιο "
          "σκοτεινά και ξεπλυμένα.",
          "<b>HDR videos</b> are shown in the right colours, like the dub's picture, not darker and washed out."),
+        ("<b>Εύρεση μαύρων οθονών</b>: τα αποτελέσματα δεν χάνονται αν κλείσεις την ενότητα, και η αναζήτηση "
+         "σταματά όταν ανοίγεις άλλο βίντεο.",
+         "<b>Find black screens</b>: the results stay if you close the section, and the search stops when you "
+         "open another video."),
     ]),
     ("2.3.1", [
         ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",
