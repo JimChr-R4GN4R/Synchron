@@ -1,4 +1,4 @@
-"""An AC3 dub that is encoded again is as loud as the original: its instructions for quieter playback aren't followed."""
+"""An AC3 dub that is encoded again is as loud as the original: its instructions for quieter sound aren't followed."""
 from __future__ import annotations
 
 import shutil
