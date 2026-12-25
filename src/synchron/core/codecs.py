@@ -463,9 +463,14 @@ def encoder_args(c: Codec, bitrate: str | None, info: dict | None, container: st
     return args
 
 
+# Before the dub's "-i" when it is decoded. AC3 can hold instructions to make loud parts quieter, for the device that
+# plays it; ffmpeg would follow them, and the export would stay that way.
+FULL_LEVEL = ["-drc_scale", "0"]
+
+
 def cut_audio_cmd(ffmpeg: str, src: str, cuts, tempo: float, out: str, track: int = 0) -> list[str]:
     """Command that renders the cut dub to a 24-bit WAV."""
-    return [ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex",
+    return [ffmpeg, "-y", "-hide_banner", "-v", "error", *FULL_LEVEL, "-i", src, "-filter_complex",
             cut_filter(cuts, tempo, f"0:a:{track}"), "-map", "[out]", "-vn", "-sn", "-c:a", "pcm_s24le", out]
 
 
@@ -473,8 +478,8 @@ def prepare_cmd(ffmpeg: str, src: str, info: dict, out: str, track: int = 0) -> 
     """Command for a clean WAV copy of the dub: starts at its first sample, multichannel layout named."""
     af = (["-af", f"channelmap=channel_layout={_DEFAULT_LAYOUT[info['channels']]}"]
           if needs_layout_tag(info) else [])
-    return [ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-map", f"0:a:{track}", "-vn", "-sn", "-dn",
-            *af, "-c:a", "pcm_s24le", out]
+    return [ffmpeg, "-y", "-hide_banner", "-v", "error", *FULL_LEVEL, "-i", src, "-map", f"0:a:{track}",
+            "-vn", "-sn", "-dn", *af, "-c:a", "pcm_s24le", out]
 
 
 # --- the video file: what can go into MP4, which tracks to keep ---------------------------------
