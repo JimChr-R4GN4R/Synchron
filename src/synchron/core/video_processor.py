@@ -74,9 +74,11 @@ class Exporter:
         self.last_notes: dict = {}                   # what the last export had to do differently
 
     # -- command construction ------------------------------------------------
-    def _video_args(self, ex: ExportSettings) -> list[str]:
+    def _video_args(self, ex: ExportSettings, video_path: str) -> list[str]:
         if not ex.transcode_video:
-            return ["-c:v", "copy"]
+            # Apple's players only open HEVC in an MP4 under this name; ffmpeg writes hev1
+            vcodec = codecs.probe_video(video_path, self._tools.ffprobe)["vcodec"]
+            return ["-c:v", "copy", *(["-tag:v", "hvc1"] if vcodec == "hevc" and codecs.is_mp4(ex.container) else [])]
         enc = pick_hwaccel(self._tools.ffmpeg, ex.hwaccel)
         if enc:
             log.info("Transcoding video with %s", enc)
@@ -144,7 +146,7 @@ class Exporter:
         if audio_only:      # ffmpeg would also copy the film's title, tags and chapters
             cmd += ["-map_metadata", "-1", "-map_chapters", "-1"]
         else:
-            cmd += self._video_args(ex)
+            cmd += self._video_args(ex, profile.video_path)
         if audio is None:
             cmd += ["-c:a:0", ex.audio_codec, "-b:a:0", ex.audio_bitrate or "192k"]
         elif copy_dub:

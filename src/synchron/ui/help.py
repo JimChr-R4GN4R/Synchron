@@ -240,6 +240,8 @@ CHANGELOG = [
          "δεκτό ως μεταγλώττιση.",
          "An MP3 or M4A with <b>cover art</b> is no longer taken for a video, and a file <b>without sound</b> is not "
          "accepted as the dub."),
+        ("Βίντεο <b>HEVC</b> (H.265) που αντιγράφονται σε MP4 παίζουν και σε QuickTime, iPhone, iPad και Apple TV.",
+         "<b>HEVC</b> (H.265) videos copied into an MP4 also play in QuickTime and on iPhone, iPad and Apple TV."),
     ]),
     ("2.3.1", [
         ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",
