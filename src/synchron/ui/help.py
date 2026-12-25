@@ -230,6 +230,8 @@ CHANGELOG = [
          "όνομα.",
          "An <b>export</b> that fails or is stopped leaves no broken file, and an older one with the same name is "
          "not lost."),
+        ("Όταν αλλάζεις αρχείο πριν φορτώσει η <b>κυματομορφή</b>, η νέα είναι έτοιμη πιο γρήγορα.",
+         "When you change the file before its <b>waveform</b> has loaded, the new one is ready sooner."),
     ]),
     ("2.3.2", [
         ("Η <b>εικόνα της μεταγλώττισης</b> δεν γεμίζει πια τη μνήμη όταν πηγαίνεις γρήγορα από σημείο σε "
