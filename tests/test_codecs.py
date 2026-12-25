@@ -278,7 +278,8 @@ def test_the_bar_of_an_export_with_subtitles_goes_by_size(
     video, sizes = tmp_path / "v.mkv", []
     video.write_bytes(b"x" * 500)
     dub(info())
-    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe: {"vcodec": "h264", "audio": [], "subs": subs})
+    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe: {"vcodec": "h264", "hdr": False, "audio": [],
+                                                                   "subs": subs})
     monkeypatch.setattr(exporter, "_run_with_progress", lambda cmd, cb, total, size: sizes.append(size))
     exporter._export_base(SyncProfile(video_path=str(video), audio_path="d.ac3", export=ExportSettings(
         container="mkv", audio_codec="ac3", transcode_video=transcode)), "out.mkv")

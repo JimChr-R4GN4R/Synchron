@@ -14,8 +14,9 @@ from synchron.core import codecs, sync_engine
 from synchron.core.audio_processor import rubberband_available, stretch_rubberband
 from synchron.core.ffmpeg_utils import (
     ExportCancelled, FFTools, _no_window_kwargs, error_from_stderr, ffprobe_json,
-    pick_hwaccel, progress_bytes, progress_seconds,
+    has_filter, pick_hwaccel, progress_bytes, progress_seconds,
 )
+from synchron.core.hdr import HDR_CURVES, HDR_FILTER
 from synchron.models import ExportSettings, MediaInfo, SyncProfile
 
 log = logging.getLogger(__name__)
@@ -49,7 +50,7 @@ def probe(tools: FFTools, path: str) -> MediaInfo:
     for st in data.get("streams", []):
         if st.get("codec_type") == "video" and not info.has_video and not codecs.is_cover(st):
             info.has_video = True
-            info.hdr = st.get("color_transfer") in ("smpte2084", "arib-std-b67")        # HDR10 / Dolby Vision, HLG
+            info.hdr = st.get("color_transfer") in HDR_CURVES
             info.width = int(st.get("width", 0) or 0)
             info.height = int(st.get("height", 0) or 0)
             info.fps = _video_fps(st) or info.fps
@@ -79,12 +80,24 @@ class Exporter:
             # Apple's players only open HEVC in an MP4 under this name; ffmpeg writes hev1
             vcodec = codecs.probe_video(video_path, self._tools.ffprobe)["vcodec"]
             return ["-c:v", "copy", *(["-tag:v", "hvc1"] if vcodec == "hevc" and codecs.is_mp4(ex.container) else [])]
+        picture = ["-vf", self._picture_filter(video_path)]
         enc = pick_hwaccel(self._tools.ffmpeg, ex.hwaccel)
         if enc:
             log.info("Transcoding video with %s", enc)
-            return ["-c:v", enc, *_quality_args(enc, ex.video_quality)]
+            return [*picture, "-c:v", enc, *_quality_args(enc, ex.video_quality)]
         log.info("Transcoding video with libx264 (software)")
-        return ["-c:v", "libx264", "-crf", ex.video_quality, "-preset", "medium"]
+        return [*picture, "-c:v", "libx264", "-crf", ex.video_quality, "-preset", "medium"]
+
+    def _picture_filter(self, video_path: str) -> str:
+        """8 bit and the colours of a normal screen: few players show 10-bit or HDR H.264, and few graphics cards
+        make it."""
+        eight_bit = "format=yuv420p|nv12"               # the encoder takes the one it knows
+        if not codecs.probe_video(video_path, self._tools.ffprobe)["hdr"]:
+            return eight_bit
+        if not has_filter(self._tools.ffmpeg, "zscale"):
+            log.warning("This FFmpeg has no zscale: the HDR colours stay as they are")
+            return eight_bit
+        return f"{HDR_FILTER}sidedata=delete,{eight_bit}"       # sidedata: the notes for HDR screens
 
     def build_command(self, profile: SyncProfile, output: str,
                       prepared_audio: str | None) -> list[str]:

@@ -19,4 +19,5 @@ from synchron.models import ExportSettings
 def test_the_quality_reaches_the_encoder(monkeypatch, encoder, crf, args):
     monkeypatch.setattr(video_processor, "pick_hwaccel", lambda *_: encoder)
     ex = ExportSettings(transcode_video=True, video_quality=crf)
-    assert Exporter(FFTools("ffmpeg", "ffprobe"))._video_args(ex, "v.mkv") == ["-c:v", encoder, *args]
+    made = Exporter(FFTools("ffmpeg", "ffprobe"))._video_args(ex, "v.mkv")
+    assert made == ["-vf", "format=yuv420p|nv12", "-c:v", encoder, *args]
