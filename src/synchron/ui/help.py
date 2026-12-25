@@ -213,6 +213,11 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("next", [
+        ("Τα <b>βίντεο HDR</b> φαίνονται με τα σωστά χρώματα, όπως η εικόνα της μεταγλώττισης, και όχι πιο "
+         "σκοτεινά και ξεπλυμένα.",
+         "<b>HDR videos</b> are shown in the right colours, like the dub's picture, not darker and washed out."),
+    ]),
     ("2.3.1", [
         ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",
          "The <b>waveforms</b> need much less memory when you load a video and a dub."),

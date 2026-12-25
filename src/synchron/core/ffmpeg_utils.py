@@ -111,15 +111,16 @@ _stopped: set[subprocess.Popen] = set()
 _lock = threading.Lock()
 
 
-def run_capture(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
+def run_capture(cmd: list[str], *, input: bytes | None = None, **kwargs) -> subprocess.CompletedProcess:
     """Like ``subprocess.run(cmd, capture_output=True, ...)``, but the process can be ended with
     :func:`stop_running` (raises :class:`FFmpegError` then)."""
     opts = {**_no_window_kwargs(), **kwargs}          # a caller's own creationflags win
-    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **opts)
+    stdin = subprocess.DEVNULL if input is None else subprocess.PIPE
+    proc = subprocess.Popen(cmd, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **opts)
     with _lock:
         _running.add(proc)
     try:
-        out, err = proc.communicate()
+        out, err = proc.communicate(input)
     finally:
         with _lock:
             _running.discard(proc)
