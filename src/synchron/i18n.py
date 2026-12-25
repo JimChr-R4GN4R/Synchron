@@ -248,8 +248,8 @@ T: dict[str, tuple[str, str]] = {
     "exp.quality.tip": ("Μικρότερο = καλύτερη ποιότητα, μεγαλύτερο αρχείο. 18–23 είναι καλές τιμές.",
                         "Lower = better quality, bigger file. 18–23 are good values."),
     "exp.sdr": ("Μετατροπή HDR σε SDR", "Convert HDR to SDR"),
-    "exp.sdr.tip": ("Κλειστό: το βίντεο μένει HDR (HEVC 10-bit). Ανοιχτό: κανονικά χρώματα (H.264 8-bit), για να παίζει "
-                    "και όπου δεν υπάρχει HDR.",
+    "exp.sdr.tip": ("Κλειστό: το βίντεο μένει HDR (HEVC 10-bit). Ανοιχτό: κανονικά χρώματα (H.264 8-bit), για να "
+                    "παίζει και όπου δεν υπάρχει HDR.",
                     "Off: the video stays HDR (HEVC 10-bit). On: normal colours (H.264 8-bit), so that it also plays "
                     "where there is no HDR."),
     "exp.more": ("Άλλες επιλογές εξαγωγής", "More ways to export"),

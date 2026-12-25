@@ -242,9 +242,16 @@ def test_only_the_settings_that_count_are_shown():
 def test_the_window_gives_back_what_it_was_given():
     QApplication.instance() or QApplication([])
     ex = ExportSettings(container="mkv", audio_codec="ac3", audio_bitrate="448k", keep_original_audio=True,
-                        transcode_video=True, hwaccel="none", video_quality="23", hdr_to_sdr=True, copy_offset_only=False,
-                        dub_language="jpn")
+                        transcode_video=True, hwaccel="none", video_quality="23", hdr_to_sdr=True,
+                        copy_offset_only=False, dub_language="jpn")
     assert ExportDialog(ex, False, lambda e: Outcome("")).settings() == ex
+
+
+@pytest.mark.parametrize("hdr", [True, False])
+def test_only_an_hdr_video_can_be_made_sdr(hdr):
+    QApplication.instance() or QApplication([])
+    d = ExportDialog(ExportSettings(transcode_video=True), False, lambda ex: Outcome("", hdr=hdr))
+    assert d.sdr.isHidden() != hdr
 
 
 def test_what_cannot_be_exported_cannot_be_chosen(monkeypatch):
