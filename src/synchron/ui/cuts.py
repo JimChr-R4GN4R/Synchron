@@ -8,13 +8,15 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
 from synchron.core.cuts import active_cuts, cut_filter, place_parts
 from synchron.core.sync_engine import FIRST_SAMPLE
-from synchron.core.ffmpeg_utils import _no_window_kwargs, atempo_chain, progress_seconds, run
+from synchron.core.ffmpeg_utils import _no_window_kwargs, atempo_chain, progress_seconds, run_streaming
 
 
 # ---------------------------------------------------------------- position maths
@@ -71,12 +73,13 @@ def preview_plan(cuts: list[dict], tempo: float, keep_pitch: bool, player_handle
 
 
 def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str,
-                 bake_speed: bool = True, track: int = 0) -> str:
+                 bake_speed: bool = True, track: int = 0, cancelled: Callable[[], bool] = lambda: False) -> str:
     """Audio-only WAV for the preview with cuts AND speed already applied (pitch preserved).
 
     The player then plays plain PCM at normal rate: exact seeking and no video decoding of a dub that
     is a video file. ``bake_speed`` False: only the cuts are applied and the player plays the file
     faster / slower itself (when the pitch is meant to change with the speed).
+    Ends early, raising FFmpegError, when ``cancelled()`` turns true.
     """
     chain = ",".join(atempo_chain(tempo)) if bake_speed and abs(tempo - 1.0) > 1e-6 else "anull"
     active = active_cuts(cuts)
@@ -87,8 +90,10 @@ def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str
         fc = first + cut_filter(active, tempo, "d") + f";[out]{chain}[p]"
     else:
         fc = first + f"[d]{chain}[p]"
-    run([ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex", fc, "-map", "[p]",
-         "-vn", "-sn", "-dn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", out])
+    # -progress: it writes something twice a second, and then ``cancelled`` is asked
+    run_streaming([ffmpeg, "-y", "-hide_banner", "-v", "error", "-progress", "pipe:1", "-i", src,
+                   "-filter_complex", fc, "-map", "[p]", "-vn", "-sn", "-dn", "-ac", "2", "-ar", "48000",
+                   "-c:a", "pcm_s16le", out], lambda _: None, cancelled)
     return out
 
 
@@ -103,13 +108,21 @@ class CutPreviewWorker(QThread):
         self.args = (ffmpeg, src, [dict(c) for c in cuts], tempo, out, bake_speed, track)
         self.token = token
         self.baked_tempo = float(tempo) if bake_speed else 1.0   # the speed inside the file; the player plays the rest
+        self._stopped = False
+
+    def stop(self) -> None:
+        """Its result isn't needed any more."""
+        self._stopped = True
 
     def run(self) -> None:
         try:
-            make_preview(*self.args)
+            make_preview(*self.args, cancelled=lambda: self._stopped)
             self.done.emit(self.args[4], self.token, self.baked_tempo)
         except Exception as exc:
-            self.failed.emit(str(exc))
+            if self._stopped:
+                Path(self.args[4]).unlink(missing_ok=True)
+            else:
+                self.failed.emit(str(exc))
 
 
 # preview files live in a private folder of this session: <temp>/synchron_preview_<pid>_xxxx

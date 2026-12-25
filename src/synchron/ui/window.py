@@ -1222,7 +1222,12 @@ class MainWindow(QMainWindow):
     def _schedule_preview(self) -> None:
         self._preview_timer.start()
 
+    def _stop_preview(self) -> None:
+        if self._preview_worker:
+            self._preview_worker.stop()
+
     def _render_preview(self) -> None:
+        self._stop_preview()
         if not (self.tools and self.profile.audio_path):
             return
         plan = self._plan()
@@ -1828,6 +1833,7 @@ class MainWindow(QMainWindow):
         self._wave_loads.clear()
         self._preview_audio = None
         self._preview_token += 1        # a preview still being prepared belongs to the old project: ignore it
+        self._stop_preview()
         if hasattr(self, "black_box"):
             self.black_box.setVisible(False)
             self.scene_box.clear()

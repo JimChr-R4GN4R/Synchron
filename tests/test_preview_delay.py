@@ -6,7 +6,7 @@ from synchron.ui import cuts as C
 
 def preview_cmd(monkeypatch, cuts):
     seen = {}
-    monkeypatch.setattr(C, "run", lambda cmd: seen.setdefault("cmd", cmd))
+    monkeypatch.setattr(C, "run_streaming", lambda cmd, *_: seen.setdefault("cmd", cmd))
     C.make_preview("ffmpeg", "dub.mp4", cuts, 1.0, "out.wav")
     return seen["cmd"][seen["cmd"].index("-filter_complex") + 1]
 
