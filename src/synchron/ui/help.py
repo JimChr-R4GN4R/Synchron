@@ -213,7 +213,7 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
-    ("next", [
+    ("2.3.3", [
         ("Η <b>εξαγωγή</b> παίρνει την ταινία και όταν το εξώφυλλο είναι αποθηκευμένο πριν από αυτήν στο αρχείο.",
          "The <b>export</b> takes the film, also when the file has its cover art stored before it."),
         ("<b>Επανακωδικοποίηση βίντεο</b>: δουλεύει και με βίντεο που έχουν μονό πλάτος ή ύψος, όπως κάποιες "
