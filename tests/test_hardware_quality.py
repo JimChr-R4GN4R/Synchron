@@ -1,0 +1,22 @@
+"""Each hardware encoder gets the video quality in an option that it has."""
+from __future__ import annotations
+
+import pytest
+
+from synchron.core import video_processor
+from synchron.core.ffmpeg_utils import FFTools
+from synchron.core.video_processor import Exporter
+from synchron.models import ExportSettings
+
+
+@pytest.mark.parametrize("encoder, crf, args", [
+    ("h264_nvenc", "20", ["-cq", "20", "-b:v", "0"]),
+    ("h264_videotoolbox", "20", ["-q:v", "65"]),
+    ("h264_videotoolbox", "51", ["-q:v", "11"]),
+    ("h264_qsv", "0", ["-global_quality", "1"]),            # 0 would mean: not set
+    ("h264_amf", "20", ["-rc", "cqp", "-qp_i", "20", "-qp_p", "20", "-qp_b", "20"]),
+])
+def test_the_quality_reaches_the_encoder(monkeypatch, encoder, crf, args):
+    monkeypatch.setattr(video_processor, "pick_hwaccel", lambda *_: encoder)
+    ex = ExportSettings(transcode_video=True, video_quality=crf)
+    assert Exporter(FFTools("ffmpeg", "ffprobe"))._video_args(ex) == ["-c:v", encoder, *args]

@@ -232,6 +232,10 @@ CHANGELOG = [
          "σταματά όταν ανοίγεις άλλο βίντεο.",
          "<b>Find black screens</b>: the results stay if you close the section, and the search stops when you "
          "open another video."),
+        ("Η εξαγωγή με <b>κάρτα γραφικών</b> δουλεύει και σε Mac, και η ποιότητα του βίντεο ισχύει και σε AMD "
+         "και Intel.",
+         "Exporting with the <b>graphics card</b> works on the Mac too, and the video quality also counts on "
+         "AMD and Intel."),
     ]),
     ("2.3.1", [
         ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",

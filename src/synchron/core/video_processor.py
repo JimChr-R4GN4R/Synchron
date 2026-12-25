@@ -79,7 +79,7 @@ class Exporter:
         enc = pick_hwaccel(self._tools.ffmpeg, ex.hwaccel)
         if enc:
             log.info("Transcoding video with %s", enc)
-            return ["-c:v", enc, "-cq", ex.video_quality, "-b:v", "0"]
+            return ["-c:v", enc, *_quality_args(enc, ex.video_quality)]
         log.info("Transcoding video with libx264 (software)")
         return ["-c:v", "libx264", "-crf", ex.video_quality, "-preset", "medium"]
 
@@ -274,6 +274,18 @@ class Exporter:
             raise error_from_stderr("".join(err_lines), "export failed")
         if cb:
             cb(1.0)
+
+
+def _quality_args(encoder: str, crf: str) -> list[str]:
+    """The quality (as x264's CRF: 0-51, lower is better) in the options of a hardware encoder."""
+    q = int(float(crf))
+    if encoder == "h264_videotoolbox":
+        return ["-q:v", str(round(100 - 1.75 * q))]         # 1-100, higher is better
+    if encoder == "h264_qsv":
+        return ["-global_quality", str(max(q, 1))]
+    if encoder == "h264_amf":
+        return ["-rc", "cqp", "-qp_i", str(q), "-qp_p", str(q), "-qp_b", str(q)]
+    return ["-cq", str(q), "-b:v", "0"]
 
 
 def _shift_args(offset_ms: float) -> list[str]:
