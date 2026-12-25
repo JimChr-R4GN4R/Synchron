@@ -135,7 +135,7 @@ class Exporter:
         audio_only = codecs.is_audio_only(ex.container)
         if audio_only:
             originals, subtitle_args = [], []
-        video = [] if audio_only else ["-map", "0:v:0"]
+        video = [] if audio_only else ["-map", "0:V:0"]        # V: not a cover
 
         # +genpts: MPEG-PS / some AVI files have packets without timestamps
         cmd = [self._tools.ffmpeg, "-y", "-hide_banner", "-v", "error",
