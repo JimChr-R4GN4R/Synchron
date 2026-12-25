@@ -1733,8 +1733,11 @@ class MainWindow(QMainWindow):
         if not path.endswith(ps.FILE_SUFFIX):
             path += ps.FILE_SUFFIX
         self._remember_dir("project", path)
-        self.project_path = path
-        return self.save_project()
+        before, self.project_path = self.project_path, path
+        if self.save_project():
+            return True
+        self.project_path = before
+        return False
 
     def open_project_dialog(self) -> None:
         if not self._maybe_save():
@@ -1929,7 +1932,10 @@ class MainWindow(QMainWindow):
         self._remember_dir("preset", path)
         sync = self.sync_settings()
         sync.cuts, sync.locked_start = [], None      # they belong to one dub file, not to a preset
-        ps.save_preset(sync, self.export_settings(), path, Path(path).stem)
+        try:
+            ps.save_preset(sync, self.export_settings(), path, Path(path).stem)
+        except OSError as exc:
+            self._error(str(exc))
 
     def load_preset(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, tr("menu.preset_load"), self._last_dir("preset"),
