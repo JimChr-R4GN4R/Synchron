@@ -77,6 +77,7 @@ def window(tmp_path):
     w.tools = TOOLS
     w._load_waveform = lambda *a, **k: None
     w._reload_preview = lambda *a, **k: None
+    w._error = pytest.fail              # not a window that waits for a click
     yield w
     w.deleteLater()     # not close(): closeEvent saves to the user's real settings
 
