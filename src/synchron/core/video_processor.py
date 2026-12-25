@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -20,6 +21,7 @@ from synchron.core.hdr import HDR_CURVES, HDR_FILTER
 from synchron.models import ExportSettings, MediaInfo, SyncProfile
 
 log = logging.getLogger(__name__)
+_EVEN_SIZE = "crop=trunc(iw/2)*2:trunc(ih/2)*2"         # the encoders and zscale refuse odd ones
 
 ProgressCb = Callable[[float], None]  # 0.0..1.0
 
@@ -63,6 +65,17 @@ def probe(tools: FFTools, path: str) -> MediaInfo:
     return info
 
 
+def replaces_source(profile: SyncProfile, output: str) -> bool:
+    """An export with this name would destroy the video or the dub that it is made from."""
+    for source in (profile.video_path, profile.audio_path):
+        try:
+            if Path(output).samefile(source):
+                return True
+        except OSError:             # not there (yet)
+            pass
+    return False
+
+
 class Exporter:
     """Builds and runs the FFmpeg export command for a :class:`SyncProfile`."""
 
@@ -85,7 +98,8 @@ class Exporter:
             return ["-c:v", "copy", *name]
         enc = pick_hwaccel(self._tools.ffmpeg, ex.hwaccel)
         if keep_hdr:                # setparams: some files name only the brightness curve
-            picture = ["-vf", "setparams=color_primaries=bt2020:colorspace=bt2020nc,format=yuv420p10|p010", *name]
+            picture = ["-vf", f"{_EVEN_SIZE},setparams=color_primaries=bt2020:colorspace=bt2020nc,"
+                              "format=yuv420p10|p010", *name]
             if enc:
                 enc = codecs.hevc_encoder(enc)
                 log.info("Transcoding HDR video with %s", enc)
@@ -93,7 +107,7 @@ class Exporter:
             log.info("Transcoding HDR video with libx265 (software)")
             return [*picture, "-c:v", "libx265", "-crf", ex.video_quality, "-preset", "medium",
                     "-x265-params", "log-level=error"]
-        picture = ["-vf", self._picture_filter(video_path)]
+        picture = ["-vf", f"{_EVEN_SIZE},{self._picture_filter(video_path)}"]
         if enc:
             log.info("Transcoding video with %s", enc)
             return [*picture, "-c:v", enc, *_quality_args(enc, ex.video_quality)]
@@ -135,7 +149,7 @@ class Exporter:
         audio_only = codecs.is_audio_only(ex.container)
         if audio_only:
             originals, subtitle_args = [], []
-        video = [] if audio_only else ["-map", "0:v:0"]
+        video = [] if audio_only else ["-map", "0:V:0"]        # V: not a cover
 
         # +genpts: MPEG-PS / some AVI files have packets without timestamps
         cmd = [self._tools.ffmpeg, "-y", "-hide_banner", "-v", "error",
@@ -205,9 +219,25 @@ class Exporter:
     def export(self, profile: SyncProfile, output: str,
                progress_cb: ProgressCb | None = None,
                total_duration: float = 0.0) -> str:
-        """Export with cuts, encoder fallbacks and CPU fallback for video (see ``codecs``)."""
+        """Export with cuts, encoder fallbacks and CPU fallback for video (see ``codecs``).
+
+        It gets its name only when it is complete: one that fails or is stopped leaves nothing, and doesn't cost the
+        file that it would replace."""
         self._cancelled = False
-        return codecs.export(self, profile, output, progress_cb, total_duration)
+        if replaces_source(profile, output):        # ffmpeg can't notice: it writes to another name
+            raise ValueError("The export can't replace the video or the dub that it is made from.")
+        target = Path(output)
+        if target.exists():                 # read-only or in use: say so now, not after the export
+            target.open("ab").close()
+            os.replace(target, target)      # Windows: fails when another program has it open
+        new = target.with_name(f"synchron-{os.getpid()}.part{target.suffix}")
+        try:
+            codecs.export(self, profile, str(new), progress_cb, total_duration)
+        except BaseException:
+            new.unlink(missing_ok=True)
+            raise
+        os.replace(new, target)
+        return output
 
     def cancel(self) -> None:
         """Stop the export in progress (from another thread); export() then raises ExportCancelled."""

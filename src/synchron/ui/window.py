@@ -22,7 +22,7 @@ from synchron.core import sync_engine
 from synchron.core.cuts import active_cuts, clipped_cuts, set_gap
 from synchron.core.ffmpeg_utils import FFmpegError, resolve_tools
 from synchron.core.scene_match import READERS
-from synchron.core.video_processor import Exporter, probe
+from synchron.core.video_processor import Exporter, probe, replaces_source
 from synchron.gui.waveform_widget import WaveformWidget
 from synchron.gui.workers import ExportWorker, stop_jobs
 from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
@@ -32,7 +32,7 @@ from .cuts import (BlackDetectWorker, CutPreviewWorker, cleanup_previews, player
                    src_at_video)
 from synchron.gui.hdwave import HDWorker
 from .dub_picture import DubPicture, DubPictureBar, DubPlace, Hold, dub_place
-from .export_dialog import (DUB_LANGS, ask_file, ask_settings, is_same_file, last_choice, outcome, remember_choice,
+from .export_dialog import (DUB_LANGS, ask_file, ask_settings, last_choice, outcome, remember_choice,
                             video_settings)
 from .help import HelpDialog
 from .icons import icon
@@ -1713,11 +1713,7 @@ class MainWindow(QMainWindow):
         state kept only in the auto-saved session file (which project it was, unsaved changes)."""
         p = self.collect_profile()
         p.name = Path(path).stem
-        out = ps.save_profile(p, path)
-        if session:
-            data = json.loads(Path(out).read_text(encoding="utf-8"))
-            data["session"] = session
-            Path(out).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        ps.save_profile(p, path, session)
 
     def save_project(self) -> bool:
         if not self.project_path:
@@ -1743,8 +1739,11 @@ class MainWindow(QMainWindow):
         if not path.endswith(ps.FILE_SUFFIX):
             path += ps.FILE_SUFFIX
         self._remember_dir("project", path)
-        self.project_path = path
-        return self.save_project()
+        before, self.project_path = self.project_path, path
+        if self.save_project():
+            return True
+        self.project_path = before
+        return False
 
     def open_project_dialog(self) -> None:
         if not self._maybe_save():
@@ -1940,7 +1939,10 @@ class MainWindow(QMainWindow):
         self._remember_dir("preset", path)
         sync = self.sync_settings()
         sync.cuts, sync.locked_start = [], None      # they belong to one dub file, not to a preset
-        ps.save_preset(sync, self.export_settings(), path, Path(path).stem)
+        try:
+            ps.save_preset(sync, self.export_settings(), path, Path(path).stem)
+        except OSError as exc:
+            self._error(str(exc))
 
     def load_preset(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, tr("menu.preset_load"), self._last_dir("preset"),
@@ -2042,7 +2044,7 @@ class MainWindow(QMainWindow):
             self._start_export(replace(p, export=ex), out)
 
     def _start_export(self, p: SyncProfile, out: str) -> None:
-        if is_same_file(out, p.video_path) or is_same_file(out, p.audio_path):
+        if replaces_source(p, out):
             self._error(tr("err.export_over"))
             return
         self.player.stop()
@@ -2128,7 +2130,7 @@ class MainWindow(QMainWindow):
                 split.restoreState(s)
 
     def _confirm_stop_export(self) -> bool:
-        """Closing while exporting: ask, and if confirmed stop ffmpeg and delete the unfinished file."""
+        """Closing while exporting: ask, and if confirmed stop ffmpeg, which deletes the unfinished file."""
         if not self._exporting():
             return True
         w = self._export_worker
@@ -2145,11 +2147,6 @@ class MainWindow(QMainWindow):
             return False
         self.exporter.cancel()
         w.wait(15000)
-        try:
-            if os.path.exists(w.output):
-                os.remove(w.output)
-        except OSError as exc:
-            log.warning("Could not delete the unfinished export %s: %s", w.output, exc)
         return True
 
     def closeEvent(self, event) -> None:
