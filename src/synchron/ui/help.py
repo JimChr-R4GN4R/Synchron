@@ -213,6 +213,11 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("next", [
+        ("Η <b>σύγκριση σκηνών</b> είναι πιο γρήγορη, κυρίως σε βίντεο 4K στα Windows, και χρειάζεται λιγότερη "
+         "μνήμη.",
+         "<b>Compare scenes</b> is faster, mostly with 4K videos on Windows, and needs less memory."),
+    ]),
     ("2.3.1", [
         ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",
          "The <b>waveforms</b> need much less memory when you load a video and a dub."),
