@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -33,3 +34,27 @@ def test_only_a_complete_export_replaces_the_old_one(tmp_path, monkeypatch, befo
     else:
         assert exporter.export(SyncProfile(), str(out)) == str(out) and out.read_text() == "new"
     assert len(os.listdir(tmp_path)) == int(out.exists())
+
+
+def refused(monkeypatch, profile: SyncProfile, out: Path, error: type[Exception]) -> None:
+    """The export stops before ffmpeg starts, and the file stays."""
+    monkeypatch.setattr(codecs, "export", lambda *_: pytest.fail("it started"))
+    with pytest.raises(error):
+        Exporter(FFTools("ffmpeg", "ffprobe")).export(profile, str(out))
+    assert out.read_text() == "old" and os.listdir(out.parent) == [out.name]
+
+
+@pytest.mark.parametrize("source", ["video_path", "audio_path"])
+def test_the_film_and_the_dub_are_never_replaced(tmp_path, monkeypatch, source):
+    """The classic interface doesn't check it."""
+    film = tmp_path / "film.mkv"
+    film.write_text("old")
+    refused(monkeypatch, SyncProfile(**{source: str(film)}), film, ValueError)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="other systems can replace a file that is in use")
+def test_an_older_export_in_use_is_noticed_at_the_start(tmp_path, monkeypatch):
+    out = tmp_path / "film.mkv"
+    out.write_text("old")
+    with out.open("rb"):
+        refused(monkeypatch, SyncProfile(), out, PermissionError)

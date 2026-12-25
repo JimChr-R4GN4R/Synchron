@@ -226,6 +226,10 @@ CHANGELOG = [
          "file that it had."),
         ("Αν μια <b>αποθήκευση έργου</b> αποτύχει, π.χ. επειδή γέμισε ο δίσκος, το έργο που υπήρχε δεν χάνεται.",
          "If <b>saving a project</b> fails, e.g. because the disk is full, the project that was there is not lost."),
+        ("Μια <b>εξαγωγή</b> που αποτυγχάνει ή σταματά δεν αφήνει μισό αρχείο, και δεν χάνεται η παλιά με το ίδιο "
+         "όνομα.",
+         "An <b>export</b> that fails or is stopped leaves no broken file, and an older one with the same name is "
+         "not lost."),
     ]),
     ("2.3.2", [
         ("Η <b>εικόνα της μεταγλώττισης</b> δεν γεμίζει πια τη μνήμη όταν πηγαίνεις γρήγορα από σημείο σε "

@@ -65,6 +65,17 @@ def probe(tools: FFTools, path: str) -> MediaInfo:
     return info
 
 
+def replaces_source(profile: SyncProfile, output: str) -> bool:
+    """An export with this name would destroy the video or the dub that it is made from."""
+    for source in (profile.video_path, profile.audio_path):
+        try:
+            if Path(output).samefile(source):
+                return True
+        except OSError:             # not there (yet)
+            pass
+    return False
+
+
 class Exporter:
     """Builds and runs the FFmpeg export command for a :class:`SyncProfile`."""
 
@@ -213,9 +224,12 @@ class Exporter:
         It gets its name only when it is complete: one that fails or is stopped leaves nothing, and doesn't cost the
         file that it would replace."""
         self._cancelled = False
+        if replaces_source(profile, output):        # ffmpeg can't notice: it writes to another name
+            raise ValueError("The export can't replace the video or the dub that it is made from.")
         target = Path(output)
-        if target.exists():
-            target.open("ab").close()       # in use by another program: say so now, not after the export
+        if target.exists():                 # read-only or in use: say so now, not after the export
+            target.open("ab").close()
+            os.replace(target, target)      # Windows: fails when another program has it open
         new = target.with_name(f"synchron-{os.getpid()}.part{target.suffix}")
         try:
             codecs.export(self, profile, str(new), progress_cb, total_duration)
