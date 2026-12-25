@@ -220,6 +220,10 @@ CHANGELOG = [
          "καταγραφές οθόνης.",
          "<b>Re-encode video</b> also works with videos that have an odd width or height, like some screen "
          "recordings."),
+        ("Αν μια <b>προεπιλογή</b> δεν μπορεί να αποθηκευτεί, εμφανίζεται μήνυμα. Αν αποτύχει το <b>Αποθήκευση ως</b>, "
+         "το έργο μένει στο αρχείο που είχε.",
+         "If a <b>preset</b> can't be saved, a message says so. If <b>Save as</b> fails, the project stays with the "
+         "file that it had."),
     ]),
     ("2.3.2", [
         ("Η <b>εικόνα της μεταγλώττισης</b> δεν γεμίζει πια τη μνήμη όταν πηγαίνεις γρήγορα από σημείο σε "
