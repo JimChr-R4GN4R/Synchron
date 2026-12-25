@@ -213,6 +213,20 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("next", [
+        ("Η <b>εξαγωγή</b> παίρνει την ταινία και όταν το εξώφυλλο είναι αποθηκευμένο πριν από αυτήν στο αρχείο.",
+         "The <b>export</b> takes the film, also when the file has its cover art stored before it."),
+        ("<b>Επανακωδικοποίηση βίντεο</b>: δουλεύει και με βίντεο που έχουν μονό πλάτος ή ύψος, όπως κάποιες "
+         "καταγραφές οθόνης.",
+         "<b>Re-encode video</b> also works with videos that have an odd width or height, like some screen "
+         "recordings."),
+        ("Αν μια <b>προεπιλογή</b> δεν μπορεί να αποθηκευτεί, εμφανίζεται μήνυμα. Αν αποτύχει το <b>Αποθήκευση ως</b>, "
+         "το έργο μένει στο αρχείο που είχε.",
+         "If a <b>preset</b> can't be saved, a message says so. If <b>Save as</b> fails, the project stays with the "
+         "file that it had."),
+        ("Αν μια <b>αποθήκευση έργου</b> αποτύχει, π.χ. επειδή γέμισε ο δίσκος, το έργο που υπήρχε δεν χάνεται.",
+         "If <b>saving a project</b> fails, e.g. because the disk is full, the project that was there is not lost."),
+    ]),
     ("2.3.2", [
         ("Η <b>εικόνα της μεταγλώττισης</b> δεν γεμίζει πια τη μνήμη όταν πηγαίνεις γρήγορα από σημείο σε "
          "σημείο σε μεγάλο βίντεο.",

@@ -11,7 +11,7 @@ import pytest
 
 from synchron.core import codecs, video_processor
 from synchron.core.ffmpeg_utils import FFTools, has_filter
-from synchron.core.video_processor import Exporter
+from synchron.core.video_processor import Exporter, probe
 from synchron.models import ExportSettings, SyncProfile
 
 pytestmark = pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="needs ffmpeg")
@@ -43,6 +43,17 @@ def notes_for_hdr(frame: dict) -> list:
 
 def test_a_10_bit_video_becomes_8_bit(tmp_path):
     assert exported(tmp_path, "")["pix_fmt"] == "yuv420p"
+
+
+def test_an_odd_size_becomes_even(tmp_path):
+    video, out = str(tmp_path / "v.mkv"), str(tmp_path / "o.mkv")
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=65x37:r=25:d=1,format=yuv444p", "-f", "lavfi",
+                    "-i", "sine=d=1", "-c:v", "ffv1", video], check=True)
+    Exporter(FFTools("ffmpeg", "ffprobe")).export(
+        SyncProfile(video_path=video, audio_path=video,
+                    export=ExportSettings(container="mkv", transcode_video=True, hwaccel="none")), out)
+    info = probe(FFTools("ffmpeg", "ffprobe"), out)
+    assert (info.width, info.height) == (64, 36)
 
 
 def test_an_hdr_video_gets_the_colours_of_a_normal_screen(tmp_path):
