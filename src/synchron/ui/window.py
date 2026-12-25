@@ -1707,11 +1707,7 @@ class MainWindow(QMainWindow):
         state kept only in the auto-saved session file (which project it was, unsaved changes)."""
         p = self.collect_profile()
         p.name = Path(path).stem
-        out = ps.save_profile(p, path)
-        if session:
-            data = json.loads(Path(out).read_text(encoding="utf-8"))
-            data["session"] = session
-            Path(out).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        ps.save_profile(p, path, session)
 
     def save_project(self) -> bool:
         if not self.project_path:
