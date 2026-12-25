@@ -2121,7 +2121,7 @@ class MainWindow(QMainWindow):
                 split.restoreState(s)
 
     def _confirm_stop_export(self) -> bool:
-        """Closing while exporting: ask, and if confirmed stop ffmpeg and delete the unfinished file."""
+        """Closing while exporting: ask, and if confirmed stop ffmpeg, which deletes the unfinished file."""
         if not self._exporting():
             return True
         w = self._export_worker
@@ -2138,11 +2138,6 @@ class MainWindow(QMainWindow):
             return False
         self.exporter.cancel()
         w.wait(15000)
-        try:
-            if os.path.exists(w.output):
-                os.remove(w.output)
-        except OSError as exc:
-            log.warning("Could not delete the unfinished export %s: %s", w.output, exc)
         return True
 
     def closeEvent(self, event) -> None:

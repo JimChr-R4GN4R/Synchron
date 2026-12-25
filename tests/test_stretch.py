@@ -31,6 +31,7 @@ def run(monkeypatch):
         prof = SyncProfile(video_path="v.mkv", audio_path="d.ac3",
                            sync=SyncSettings(enable_time_stretch=True, stretch_factor=1.04),
                            export=ExportSettings(container="mkv", audio_codec="auto"))
+        monkeypatch.setattr(V.os, "replace", lambda *_: None)       # there is no file: ffmpeg doesn't run
         ex.export(prof, "o.mkv")
         return cmds[0], calls
     return go

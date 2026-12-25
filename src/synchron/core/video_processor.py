@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -205,9 +206,22 @@ class Exporter:
     def export(self, profile: SyncProfile, output: str,
                progress_cb: ProgressCb | None = None,
                total_duration: float = 0.0) -> str:
-        """Export with cuts, encoder fallbacks and CPU fallback for video (see ``codecs``)."""
+        """Export with cuts, encoder fallbacks and CPU fallback for video (see ``codecs``).
+
+        It gets its name only when it is complete: one that fails or is stopped leaves nothing, and doesn't cost the
+        file that it would replace."""
         self._cancelled = False
-        return codecs.export(self, profile, output, progress_cb, total_duration)
+        target = Path(output)
+        if target.exists():
+            target.open("ab").close()       # in use by another program: say so now, not after the export
+        new = target.with_name(f"synchron-{os.getpid()}.part{target.suffix}")
+        try:
+            codecs.export(self, profile, str(new), progress_cb, total_duration)
+        except BaseException:
+            new.unlink(missing_ok=True)
+            raise
+        os.replace(new, target)
+        return output
 
     def cancel(self) -> None:
         """Stop the export in progress (from another thread); export() then raises ExportCancelled."""
