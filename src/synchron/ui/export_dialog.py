@@ -58,6 +58,7 @@ class Outcome:
     text: str               # what happens to the dub
     warning: str = ""
     possible: bool = True
+    hdr: bool = False       # the video is HDR
 
 
 def _how_encode(c: ext.Codec, br: str | None) -> str:
@@ -67,6 +68,11 @@ def _how_encode(c: ext.Codec, br: str | None) -> str:
 
 def outcome(ex: ExportSettings, plan: AudioPlan, profile: SyncProfile, cuts_on: bool, ffprobe: str) -> Outcome:
     """What the export will do with these settings, from the same functions the export itself uses."""
+    what = _dub_outcome(ex, plan, profile, cuts_on, ffprobe)
+    return replace(what, hdr=ext.probe_video(profile.video_path, ffprobe)["hdr"])
+
+
+def _dub_outcome(ex: ExportSettings, plan: AudioPlan, profile: SyncProfile, cuts_on: bool, ffprobe: str) -> Outcome:
     d = ext.audio_decision(profile.audio_path, ex, plan, cuts_on, ffprobe, track=profile.audio_track)
     text = (ext.describe_audio(d.info) or tr("files.dub")) + "  →  "
     if d.mode == "copy":
@@ -140,6 +146,7 @@ class ExportDialog(QDialog):
         self.quality.setRange(0, 51)
         self.quality.setValue(int(float(ex.video_quality)) if ex.video_quality.replace(".", "", 1).isdigit() else 20)
         self.quality.setToolTip(tr("exp.quality.tip"))
+        self.sdr = self._switch("exp.sdr", ex.hdr_to_sdr, tr("exp.sdr.tip"))
         self.info, self.warning = QLabel(), QLabel()
         self.info.setObjectName("Info")
         for label in (self.info, self.warning):
@@ -165,7 +172,7 @@ class ExportDialog(QDialog):
         for w in (self.copy, self.keep, self.transcode):
             lay.addWidget(w)
         lay.addLayout(self._video_form)
-        for w in (self.info, self.warning, hint(tr("exp.remembered"))):
+        for w in (self.sdr, self.info, self.warning, hint(tr("exp.remembered"))):
             lay.addWidget(w)
         lay.addStretch(1)
         lay.addLayout(buttons)
@@ -173,7 +180,7 @@ class ExportDialog(QDialog):
 
         for box in (self.container, self.codec, self.dub_lang, self.hwaccel):
             box.currentIndexChanged.connect(self._refresh)
-        for switch in (self.copy, self.keep, self.transcode):
+        for switch in (self.copy, self.keep, self.transcode, self.sdr):
             switch.toggled.connect(self._refresh)
         self.bitrate.editingFinished.connect(self._refresh)
         self.quality.valueChanged.connect(self._refresh)
@@ -210,7 +217,8 @@ class ExportDialog(QDialog):
         return replace(self._start, container=self.container.currentData(), audio_codec=self.codec.currentData(),
                        audio_bitrate=self.bitrate.text().strip(), keep_original_audio=self.keep.isChecked(),
                        transcode_video=self.transcode.isChecked(), hwaccel=self.hwaccel.currentData(),
-                       video_quality=str(self.quality.value()), copy_offset_only=self.copy.isChecked(),
+                       video_quality=str(self.quality.value()), hdr_to_sdr=self.sdr.isChecked(),
+                       copy_offset_only=self.copy.isChecked(),
                        dub_language=self.dub_lang.currentData())
 
     def _refresh(self, *_) -> None:
@@ -227,6 +235,7 @@ class ExportDialog(QDialog):
         for w in (self.hwaccel, self.quality):
             self._video_form.setRowVisible(w, not self._sound and ex.transcode_video)
         result = self._explain(ex)
+        self.sdr.setVisible(result.hdr and not self._sound and ex.transcode_video)
         self.info.setText(result.text)
         self.warning.setVisible(bool(result.warning))
         self.warning.setText("⚠ " + result.warning)

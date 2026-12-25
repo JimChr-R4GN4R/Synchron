@@ -76,12 +76,24 @@ class Exporter:
 
     # -- command construction ------------------------------------------------
     def _video_args(self, ex: ExportSettings, video_path: str) -> list[str]:
+        video = codecs.probe_video(video_path, self._tools.ffprobe)
+        keep_hdr = ex.transcode_video and video["hdr"] and not ex.hdr_to_sdr
+        hevc = keep_hdr or not ex.transcode_video and video["vcodec"] == "hevc"
+        # Apple's players only open HEVC in an MP4 under this name; ffmpeg writes hev1
+        name = ["-tag:v", "hvc1"] if hevc and codecs.is_mp4(ex.container) else []
         if not ex.transcode_video:
-            # Apple's players only open HEVC in an MP4 under this name; ffmpeg writes hev1
-            vcodec = codecs.probe_video(video_path, self._tools.ffprobe)["vcodec"]
-            return ["-c:v", "copy", *(["-tag:v", "hvc1"] if vcodec == "hevc" and codecs.is_mp4(ex.container) else [])]
-        picture = ["-vf", self._picture_filter(video_path)]
+            return ["-c:v", "copy", *name]
         enc = pick_hwaccel(self._tools.ffmpeg, ex.hwaccel)
+        if keep_hdr:                # setparams: some files name only the brightness curve
+            picture = ["-vf", "setparams=color_primaries=bt2020:colorspace=bt2020nc,format=yuv420p10|p010", *name]
+            if enc:
+                enc = codecs.hevc_encoder(enc)
+                log.info("Transcoding HDR video with %s", enc)
+                return [*picture, "-c:v", enc, "-profile:v", "main10", *_quality_args(enc, ex.video_quality)]
+            log.info("Transcoding HDR video with libx265 (software)")
+            return [*picture, "-c:v", "libx265", "-crf", ex.video_quality, "-preset", "medium",
+                    "-x265-params", "log-level=error"]
+        picture = ["-vf", self._picture_filter(video_path)]
         if enc:
             log.info("Transcoding video with %s", enc)
             return [*picture, "-c:v", enc, *_quality_args(enc, ex.video_quality)]
@@ -295,12 +307,13 @@ class Exporter:
 def _quality_args(encoder: str, crf: str) -> list[str]:
     """The quality (as x264's CRF: 0-51, lower is better) in the options of a hardware encoder."""
     q = int(float(crf))
-    if encoder == "h264_videotoolbox":
+    if encoder.endswith("_videotoolbox"):
         return ["-q:v", str(round(100 - 1.75 * q))]         # 1-100, higher is better
-    if encoder == "h264_qsv":
+    if encoder.endswith("_qsv"):
         return ["-global_quality", str(max(q, 1))]
-    if encoder == "h264_amf":
-        return ["-rc", "cqp", "-qp_i", str(q), "-qp_p", str(q), "-qp_b", str(q)]
+    if encoder.endswith("_amf"):
+        b_frames = ["-qp_b", str(q)] if encoder == "h264_amf" else []           # its HEVC has none
+        return ["-rc", "cqp", "-qp_i", str(q), "-qp_p", str(q), *b_frames]
     return ["-cq", str(q), "-b:v", "0"]
 
 
