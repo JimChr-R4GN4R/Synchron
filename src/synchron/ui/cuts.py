@@ -90,10 +90,9 @@ def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str
         fc = first + cut_filter(active, tempo, "d") + f";[out]{chain}[p]"
     else:
         fc = first + f"[d]{chain}[p]"
-    # -progress: it writes something twice a second, and then ``cancelled`` is asked
-    run_streaming([ffmpeg, "-y", "-hide_banner", "-v", "error", "-progress", "pipe:1", "-i", src,
-                   "-filter_complex", fc, "-map", "[p]", "-vn", "-sn", "-dn", "-ac", "2", "-ar", "48000",
-                   "-c:a", "pcm_s16le", out], lambda _: None, cancelled)
+    run_streaming([ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex", fc, "-map", "[p]",
+                   "-vn", "-sn", "-dn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", out],
+                  lambda _: None, cancelled)
     return out
 
 
@@ -117,12 +116,13 @@ class CutPreviewWorker(QThread):
     def run(self) -> None:
         try:
             make_preview(*self.args, cancelled=lambda: self._stopped)
-            self.done.emit(self.args[4], self.token, self.baked_tempo)
+            if not self._stopped:
+                self.done.emit(self.args[4], self.token, self.baked_tempo)
         except Exception as exc:
-            if self._stopped:
-                Path(self.args[4]).unlink(missing_ok=True)
-            else:
+            if not self._stopped:
                 self.failed.emit(str(exc))
+        if self._stopped:                       # also when it was ready just before
+            Path(self.args[4]).unlink(missing_ok=True)
 
 
 # preview files live in a private folder of this session: <temp>/synchron_preview_<pid>_xxxx
