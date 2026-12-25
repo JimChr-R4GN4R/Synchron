@@ -213,6 +213,17 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("next", [
+        ("Η <b>εικόνα της μεταγλώττισης</b> δεν γεμίζει πια τη μνήμη όταν πηγαίνεις γρήγορα από σημείο σε "
+         "σημείο σε μεγάλο βίντεο.",
+         "<b>The dub's picture</b> no longer fills the memory when you jump around quickly in a large video."),
+        ("Η <b>σύγκριση σκηνών</b> είναι πιο γρήγορη, κυρίως σε βίντεο 4K στα Windows, και χρειάζεται λιγότερη "
+         "μνήμη.",
+         "<b>Compare scenes</b> is faster, mostly with 4K videos on Windows, and needs less memory."),
+        ("Τα <b>βίντεο HDR</b> φαίνονται με τα σωστά χρώματα, όπως η εικόνα της μεταγλώττισης, και όχι πιο "
+         "σκοτεινά και ξεπλυμένα.",
+         "<b>HDR videos</b> are shown in the right colours, like the dub's picture, not darker and washed out."),
+    ]),
     ("2.3.1", [
         ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",
          "The <b>waveforms</b> need much less memory when you load a video and a dub."),

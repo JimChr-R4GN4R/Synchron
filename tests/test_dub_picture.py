@@ -263,6 +263,15 @@ def test_the_option_swaps_the_picture_and_is_remembered(window):
     assert shown(window) == (False, True, "")
 
 
+def test_an_hdr_video_is_drawn_in_the_view_that_corrects_it(window, monkeypatch):
+    monkeypatch.setattr(window, "_probe", lambda p: MediaInfo(p, duration=600, fps=25, has_audio=True, has_video=True,
+                                                              hdr=p.startswith("hdr")))
+    window.set_video("hdr.mkv")
+    assert shown(window) == (True, False, "")
+    window.set_video("v.mkv")
+    assert shown(window) == (False, True, "")
+
+
 def test_a_dub_without_pictures_has_no_option(window):
     window.dub_bar.switch.setChecked(True)
     window.set_dub("d.mp3")
