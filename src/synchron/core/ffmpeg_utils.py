@@ -109,6 +109,7 @@ def _no_window_kwargs() -> dict:
 _running: set[subprocess.Popen] = set()
 _stopped: set[subprocess.Popen] = set()
 _lock = threading.Lock()
+_CANCEL_CHECK_S = 0.05
 
 
 def run_capture(cmd: list[str], *, input: bytes | None = None, **kwargs) -> subprocess.CompletedProcess:
@@ -134,7 +135,7 @@ def run_capture(cmd: list[str], *, input: bytes | None = None, **kwargs) -> subp
 def run_streaming(cmd: list[str], on_data: Callable[[bytes], None],
                   cancelled: Callable[[], bool] = lambda: False) -> None:
     """Run ffmpeg and hand over its output while it works. Ends early, raising :class:`FFmpegError`, when
-    ``cancelled()`` turns true or on :func:`stop_running`."""
+    ``cancelled()`` turns true (it is called from another thread) or on :func:`stop_running`."""
     log.debug("exec: %s", " ".join(cmd))
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             **_no_window_kwargs())
@@ -143,6 +144,15 @@ def run_streaming(cmd: list[str], on_data: Callable[[bytes], None],
     err: list[bytes] = []
     reader = threading.Thread(target=lambda: err.append(proc.stderr.read()), daemon=True)
     reader.start()
+    ended, killed = threading.Event(), threading.Event()
+
+    def watch() -> None:            # ffmpeg can work for seconds, with 1 GB for 4K, before its first output
+        while not ended.wait(_CANCEL_CHECK_S):
+            if cancelled():
+                killed.set()
+                proc.kill()
+                return
+    threading.Thread(target=watch, daemon=True).start()
     chunk, stopped = b"", False
     try:
         while chunk := proc.stdout.read1(1 << 16):
@@ -151,6 +161,7 @@ def run_streaming(cmd: list[str], on_data: Callable[[bytes], None],
                 break
             on_data(chunk)
     finally:
+        ended.set()
         if proc.poll() is None and (stopped or chunk):   # cancelled, or on_data failed
             proc.kill()
         proc.wait()
@@ -159,7 +170,7 @@ def run_streaming(cmd: list[str], on_data: Callable[[bytes], None],
         reader.join(timeout=5)
         with _lock:
             _running.discard(proc)
-            stopped = stopped or proc in _stopped
+            stopped = stopped or killed.is_set() or proc in _stopped
             _stopped.discard(proc)
     if stopped:
         raise FFmpegError("stopped")
