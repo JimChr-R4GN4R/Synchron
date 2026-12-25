@@ -14,6 +14,7 @@ from PySide6.QtMultimedia import QtVideo, QVideoFrame, QVideoFrameFormat
 from PySide6.QtWidgets import QApplication
 
 from synchron.core.ffmpeg_utils import run_capture
+from synchron.core.hdr import HDR_FILTER
 from synchron.ui import video_frame as vf
 
 PQ, HLG = QVideoFrameFormat.ColorTransfer.ColorTransfer_ST2084, QVideoFrameFormat.ColorTransfer.ColorTransfer_STD_B67
@@ -52,7 +53,7 @@ def as_the_dub(transfer: str, bright: int, blue: int = 512, red: int = 512) -> n
     """The colour that ffmpeg makes of it."""
     source = f"color=s=64x64,format=yuv420p10,geq=lum={bright}:cb={blue}:cr={red},setparams=range=tv:color_trc={transfer}"
     out = run_capture(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", source, "-frames:v", "1",
-                       "-vf", vf.HDR_FILTER + "format=rgb24", "-f", "rawvideo", "-"])
+                       "-vf", HDR_FILTER + "format=rgb24", "-f", "rawvideo", "-"])
     return np.frombuffer(out.stdout, np.uint8).reshape(64, 64, 3)[32, 32].astype(int)
 
 

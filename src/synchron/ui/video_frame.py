@@ -16,13 +16,10 @@ from PySide6.QtGui import QImage, QTransform
 from PySide6.QtMultimedia import QVideoFrame, QVideoFrameFormat
 
 from synchron.core.ffmpeg_utils import run_capture
+from synchron.core.hdr import HDR_COLOURS
 
 log = logging.getLogger(__name__)
 
-# HDR to the colours of a normal screen: else they look washed out. (setparams: some files name only the brightness
-# curve, and zscale stops without the rest)
-HDR_FILTER = ("setparams=color_primaries=bt2020:colorspace=bt2020nc,"
-              "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=709,tonemap=mobius:desat=0,zscale=t=709:m=709:r=tv,")
 _Pixels = QVideoFrameFormat.PixelFormat
 # How the points of each plane are stored. A graphics card gives P010 or NV12, the processor YUV420P10
 _KINDS = {_Pixels.Format_P010: (np.uint16, np.uint32), _Pixels.Format_NV12: (np.uint8, np.uint16),
@@ -129,7 +126,8 @@ def _colours(ffmpeg: str, curve: str, full_range: bool) -> np.ndarray | None:
     try:
         out = run_capture([ffmpeg, "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv444p10le", "-s", f"{w}x{h}",
                            "-i", "-", "-vf", f"setparams=range={'pc' if full_range else 'tv'}:color_trc={curve},"
-                           f"{HDR_FILTER}format=bgra", "-f", "rawvideo", "-"], input=b"".join(p.tobytes() for p in planes))
+                           f"{HDR_COLOURS}format=bgra", "-f", "rawvideo", "-"],
+                          input=b"".join(p.tobytes() for p in planes))
         if out.returncode or len(out.stdout) != w * h * 4:
             raise RuntimeError(out.stderr.decode("utf-8", "replace")[-300:])
     except (OSError, RuntimeError) as exc:

@@ -13,10 +13,11 @@ from PySide6.QtMultimedia import QMediaPlayer, QVideoFrame, QVideoSink
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QSlider, QWidget
 
 from synchron.core.ffmpeg_utils import run_streaming
+from synchron.core.hdr import HDR_FILTER
 from synchron.i18n import IS_MAC, tr
 
 from .cuts import src_at_video
-from .video_frame import HDR_FILTER, frame_image
+from .video_frame import frame_image
 from .widgets import Switch
 
 log = logging.getLogger(__name__)
@@ -219,7 +220,7 @@ class DubStream(QThread):
     def run(self) -> None:
         first = max(0.0, self.begin)
         pick = (f"select='gte(t,{first - 0.1:.3f})',fps={_FPS}:start_time={first:.3f},"
-                f"scale='min(960,iw*sar)':-2,setsar=1,{'format=yuv420p10,' + HDR_FILTER if self._hdr else ''}"
+                f"scale='min(960,iw*sar)':-2,setsar=1,{HDR_FILTER if self._hdr else ''}"
                 "format=rgb24")         # 10-bit video: else 16-bit pictures
         try:
             run_streaming([self._ffmpeg, "-hide_banner", "-v", "error", "-noaccurate_seek",

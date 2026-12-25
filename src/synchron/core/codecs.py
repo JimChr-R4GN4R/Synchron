@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 
 from synchron.core.cuts import active_cuts, cut_filter
 from synchron.core.ffmpeg_utils import ExportCancelled, FFmpegError, encoder_failed, ffprobe_json, pick_hwaccel
+from synchron.core.hdr import HDR_CURVES
 
 log = logging.getLogger(__name__)
 
@@ -219,11 +220,12 @@ def is_cover(stream: dict) -> bool:
 
 
 def probe_video(path: str, ffprobe: str) -> dict:
-    """{'vcodec', 'audio': [{codec, channels, title, language, default}], 'subs': [codec]} of the video file."""
+    """{'vcodec', 'hdr', 'audio': [{codec, channels, title, language, default}], 'subs': [codec]} of the video file."""
     if path in _video_cache:
         return _video_cache[path]
-    info: dict = {"vcodec": "", "audio": [], "subs": []}
-    data = _ffprobe_json(ffprobe, path, "stream=codec_type,codec_name,channels:stream_tags=title,language"
+    info: dict = {"vcodec": "", "hdr": False, "audio": [], "subs": []}
+    data = _ffprobe_json(ffprobe, path, "stream=codec_type,codec_name,channels,color_transfer"
+                                        ":stream_tags=title,language"
                                         ":stream_disposition=attached_pic,default") if path else None
     if data is None:
         return info
@@ -231,6 +233,7 @@ def probe_video(path: str, ffprobe: str) -> dict:
         t = st.get("codec_type")
         if t == "video" and not info["vcodec"] and not is_cover(st):
             info["vcodec"] = st.get("codec_name", "")
+            info["hdr"] = st.get("color_transfer") in HDR_CURVES
         elif t == "audio":
             info["audio"].append({"codec": st.get("codec_name", ""), "channels": st.get("channels") or 2,
                                   "title": (st.get("tags") or {}).get("title", ""),

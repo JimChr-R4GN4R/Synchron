@@ -224,6 +224,12 @@ def available_encoders(ffmpeg: str) -> frozenset[str]:
     return frozenset(found)
 
 
+@lru_cache(maxsize=4)
+def has_filter(ffmpeg: str, name: str) -> bool:
+    """False if this ffmpeg was built without the filter."""
+    return f" {name} " in run([ffmpeg, "-hide_banner", "-filters"], check=False).stdout
+
+
 def pick_hwaccel(ffmpeg: str, preference: str) -> str | None:
     """Resolve the configured hwaccel preference to a usable encoder name."""
     if preference == "none":
