@@ -114,6 +114,8 @@ class Exporter:
                "-fflags", "+genpts", "-i", profile.video_path]
         if copy_dub:
             cmd += _shift_args(audio.shift_ms)
+        else:
+            cmd += codecs.FULL_LEVEL
         cmd += ["-i", audio_input]
 
         if copy_dub:
