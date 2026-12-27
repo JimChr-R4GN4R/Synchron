@@ -220,6 +220,8 @@ CHANGELOG = [
          "2.3.4 the file could have no dub at all."),
         ("Ένα <b>MP4 με υπότιτλους</b>, ή μια εγγραφή από την τηλεόραση με teletext, εξάγεται και σε MKV.",
          "An <b>MP4 with subtitles</b>, or a TV recording with teletext, can be exported to MKV too."),
+        ("<b>Αρχεία TS και VOB</b>: η μεταγλώττιση μένει συγχρονισμένη και όταν ο ήχος και η εικόνα δεν ξεκινούν μαζί.",
+         "<b>TS and VOB files</b>: the dub stays in sync also when the sound and the picture don't start together."),
     ]),
     ("2.3.4", [
         ("Η <b>εξαγωγή με κοψίματα</b> είναι πιο γρήγορη, δεν χρειάζεται πια μεγάλο προσωρινό αρχείο, και η μπάρα "
