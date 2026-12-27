@@ -4,17 +4,20 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import time
 from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from synchron.config import load_config
 from synchron.core.video_processor import Exporter
 from synchron.models import ExportSettings, SyncProfile, SyncSettings
 from synchron.persistence import project_store as ps
 from synchron.ui import widgets
 from synchron.ui.queue_dialog import QueueDialog
+from synchron.ui.window import MainWindow
 
 FFMPEG, FFPROBE = shutil.which("ffmpeg"), shutil.which("ffprobe")
 TOOLS = SimpleNamespace(ffmpeg=FFMPEG, ffprobe=FFPROBE)
@@ -40,7 +43,7 @@ def queue(tmp_path, monkeypatch):
     QApplication.instance() or QApplication([])
     monkeypatch.setattr(widgets, "_settings", QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat))
     monkeypatch.setattr(QMessageBox, "information", lambda *a: None)
-    d = QueueDialog(None, TOOLS, "ffmpeg", lambda: ("open", SyncProfile()))
+    d = QueueDialog(None, TOOLS, "ffmpeg", lambda: ("open", SyncProfile()), lambda: False)
     d._folder = str(tmp_path / "out")
     (tmp_path / "out").mkdir()
     yield d
@@ -54,7 +57,7 @@ def codecs_in(folder) -> dict[str, list[str]]:
 
 def run(d) -> None:
     """In this thread; finished projects are reported as from the real one."""
-    w = d._new_worker()
+    w = d._new_worker(d._waiting())
     d._done, d._failed, d._count = 0, [], len(w._jobs)
     w.finished_file.connect(d._file_done)
     w.run()
@@ -87,7 +90,7 @@ def test_what_cannot_be_exported_is_left_out_until_it_is_added_again(queue, proj
 
 def test_stop_between_two_projects_starts_no_other(queue, project, tmp_path):
     queue._add([project("a", "ac3"), project("b", "flac")])
-    w = queue._new_worker()
+    w = queue._new_worker(queue._waiting())
     w.finished_file.connect(lambda *_: w.stop())
     w.run()
     assert len(codecs_in(tmp_path / "out")) == 1
@@ -101,3 +104,68 @@ def test_a_project_of_the_earlier_builds_keeps_its_cuts(project):
         json.dump(doc, f)
     p = ps.load_profile(path)
     assert p.sync.cuts == [{"src": 1.0, "gap_ms": 500}] and p.export.copy_offset_only
+
+
+def finish(d) -> None:
+    """Start, and wait for the real thread."""
+    d._start()
+    end = time.monotonic() + 60
+    while d.running() and time.monotonic() < end:
+        QApplication.processEvents()
+    assert not d.running()
+
+
+def test_the_summary_names_the_projects_that_were_left_out(queue, project, tmp_path, monkeypatch):
+    said = []
+    monkeypatch.setattr(QMessageBox, "information", lambda parent, title, text: said.append(text))
+    queue._add([project("a", "ac3"), project("b", "ac3", video=tmp_path / "gone.mkv")])
+    finish(queue)
+    summary, reason = said[0].split("\n\n")
+    assert "Skipped: 1" in summary and reason.startswith("b.synchronproj: ") and "gone.mkv" in reason
+
+
+def test_files_that_were_moved_before_the_start(queue, project, tmp_path):
+    queue._add([project("a", "ac3")])
+    (tmp_path / "dub.wav").rename(tmp_path / "moved.wav")
+    queue._start()
+    assert not queue.running() and not queue.start.isEnabled()
+
+
+def test_the_queue_waits_for_the_export_of_the_window(queue, project, monkeypatch):
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: said.append(a[-1]))
+    queue._add([project("a", "ac3")])
+    queue._exporting = lambda: True
+    queue._start()
+    assert len(said) == 1 and not queue.running()
+
+
+@pytest.fixture
+def window():
+    QApplication.instance() or QApplication([])
+    w = MainWindow(load_config())
+    w._autosave.timeout.disconnect()
+    w._error = pytest.fail
+    yield w
+    w.deleteLater()
+
+
+def test_the_window_exports_nothing_while_the_queue_runs(window, monkeypatch):
+    said = []
+    window._error = said.append
+    monkeypatch.setattr(window, "collect_profile", lambda: SyncProfile(video_path="v.mkv", audio_path="d.ac3"))
+    window.open_queue()
+    assert window._profile_to_export()
+    window._queue._worker = object()
+    assert window._profile_to_export() is None and len(said) == 1
+    window._queue._worker = None
+    window._queue.close()
+
+
+def test_closing_the_queue_keeps_its_list(window, project):
+    window.open_queue()
+    window._queue._add([project("a", "ac3")])
+    window._queue.close()
+    window.open_queue()
+    assert window._queue.isVisible() and window._queue.files.topLevelItemCount() == 1
+    window._queue.close()

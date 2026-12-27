@@ -7,24 +7,28 @@ At very high zoom the actual signal is drawn as a line.
 """
 from __future__ import annotations
 
-import numpy as np
-from PySide6.QtCore import QPointF, QThread, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
+from collections.abc import Callable
 
-from synchron.core.audio_processor import decode_mono, first_sound
+import numpy as np
+from PySide6.QtCore import QPointF, QRectF, QThread, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+
+from synchron.core.audio_processor import decode_samples, first_sound
 
 L1, L2 = 32, 512          # samples per bin of the two envelope levels
 
 
 class HD:
-    """Waveform data: signed samples (-1..1) + abs-max envelopes."""
+    """Waveform data: signed samples (``raw * scale``: -1..1) + abs-max envelopes."""
 
     def __init__(self, samples: np.ndarray, rate: int):
         self.rate = rate
-        self.raw = samples.astype(np.float32, copy=False)
+        self.raw = samples
         self.dur = len(self.raw) / rate if rate else 0.0
-        a = np.abs(self.raw)
-        self.l1 = _blockmax(a, L1)
+        self.l1 = _blockmax(samples, L1)
+        # normalise like the original (loudest point = full height)
+        self.scale = np.float32(1 / self.l1.max()) if len(self.l1) and self.l1.max() > 0 else np.float32(1)
+        self.l1 *= self.scale
         self.l2 = _blockmax(self.l1, L2 // L1)
 
     def first_sound(self) -> float | None:
@@ -41,20 +45,16 @@ class HD:
 
 
 def _blockmax(a: np.ndarray, k: int) -> np.ndarray:
-    if len(a) == 0:
-        return a[:0]
-    pad = (-len(a)) % k
-    if pad:
-        a = np.concatenate([a, np.zeros(pad, dtype=a.dtype)])
-    return a.reshape(-1, k).max(axis=1)
+    """Max of |a| for every ``k`` values, without a copy of ``a``."""
+    whole = len(a) - len(a) % k
+    blocks = a[:whole].reshape(-1, k)
+    top = np.maximum(blocks.max(axis=1).astype(np.float32), -blocks.min(axis=1).astype(np.float32))
+    return np.append(top, np.abs(a[whole:].astype(np.float32)).max()) if whole < len(a) else top
 
 
-def decode(ffmpeg: str, path: str, rate: int, on_video_time: bool = False, track: int | None = None) -> HD:
-    s = decode_mono(ffmpeg, path, rate, on_video_time, track)
-    peak = float(np.max(np.abs(s))) if len(s) else 0.0
-    if peak > 0:
-        s /= peak  # normalise like the original (loudest point = full height)
-    return HD(s, rate)
+def decode(ffmpeg: str, path: str, rate: int, on_video_time: bool = False, track: int | None = None,
+           start: float = 0.0, cancelled: Callable[[], bool] = lambda: False) -> HD:
+    return HD(decode_samples(ffmpeg, path, rate, on_video_time, track, cancelled, start), rate)
 
 
 class HDWorker(QThread):
@@ -62,20 +62,26 @@ class HDWorker(QThread):
     failed = Signal(str)
 
     def __init__(self, ffmpeg: str, path: str, rate: int, on_video_time: bool = False,
-                 track: int | None = None):
+                 track: int | None = None, start: float = 0.0):
         super().__init__()
-        self.args = (ffmpeg, path, rate, on_video_time, track)
+        self.args = (ffmpeg, path, rate, on_video_time, track, start)
+        self._stopped = False
+
+    def stop(self) -> None:
+        """Its result isn't needed any more."""
+        self._stopped = True
 
     def run(self) -> None:
         try:
-            self.done.emit(decode(*self.args))
+            self.done.emit(decode(*self.args, cancelled=lambda: self._stopped))
         except Exception as exc:
-            self.failed.emit(str(exc))
+            if not self._stopped:
+                self.failed.emit(str(exc))
 
 
 def _envelope(levels, rate: float, idx0: np.ndarray, idx1: np.ndarray) -> np.ndarray:
     """Max of |signal| for each pixel, sample-index ranges [idx0, idx1)."""
-    raw, l1, l2 = levels
+    raw, l1, l2, scale = levels
     spp = float(np.median(idx1 - idx0)) if len(idx0) else 1.0
     if spp >= 2 * L2:
         arr, k = l2, L2
@@ -87,7 +93,7 @@ def _envelope(levels, rate: float, idx0: np.ndarray, idx1: np.ndarray) -> np.nda
             return np.zeros(len(idx0), dtype=np.float32)
         lo = int(np.clip(idx0.min(), 0, len(raw) - 1))
         hi = int(np.clip(idx1.max(), lo + 1, len(raw)))
-        arr, k = np.abs(raw[lo:hi]), 1
+        arr, k = np.abs(raw[lo:hi] * scale), 1
         idx0, idx1 = idx0 - lo, idx1 - lo
     n = len(arr)
     if n == 0:
@@ -102,7 +108,7 @@ def _envelope(levels, rate: float, idx0: np.ndarray, idx1: np.ndarray) -> np.nda
     return np.maximum.reduceat(arr2, pairs)[0::2]   # max over exactly [a0, a1) per pixel
 
 
-def paint_lane(canvas, p: QPainter, peaks, dur, w, mid, lane_h, color: QColor, *, offset_s, tempo, span=None):
+def paint_lane(canvas, p: QPainter, peaks, dur, w, mid, lane_h, color: QColor, *, offset_s, tempo, span):
     """``span``: draw only these pixels (first, last + 1) of the width."""
     hd = None
     store = getattr(canvas, "_hd", {})
@@ -111,16 +117,17 @@ def paint_lane(canvas, p: QPainter, peaks, dur, w, mid, lane_h, color: QColor, *
     elif peaks is getattr(canvas, "_dub_peaks", None):
         hd = store.get("dub")
     if hd is not None:
-        raw, l1, l2, rate, total = hd.raw, hd.l1, hd.l2, hd.rate, len(hd.raw)
+        raw, l1, l2, scale, rate, total = hd.raw, hd.l1, hd.l2, hd.scale, hd.rate, len(hd.raw)
     else:  # no full-resolution data: use the given peaks, but without aliasing
         if peaks is None or len(peaks) == 0 or not dur:
             return
         raw = l1 = l2 = np.asarray(peaks, dtype=np.float32)
-        rate, total = len(peaks) / dur, len(peaks)
+        scale, rate, total = np.float32(1), len(peaks) / dur, len(peaks)
     if w <= 1 or total == 0:
         return
     amp_h = lane_h / 2.0 * 0.9
-    x0, x1 = span or (0, w)
+    gain = canvas.gain["video" if peaks is canvas._video_peaks else "dub"]
+    x0, x1 = span
     if x1 <= x0:
         return
     x = np.arange(x0, x1 + 1, dtype=np.float64)
@@ -142,15 +149,17 @@ def paint_lane(canvas, p: QPainter, peaks, dur, w, mid, lane_h, color: QColor, *
         if hi - lo < 2:
             p.restore()
             return
+        p.setClipRect(QRectF(x0, mid - amp_h, x1 - x0, 2 * amp_h), Qt.ClipOperation.IntersectClip)
+        amp_h *= gain
         si = np.arange(lo, hi)
         px = (si / (tempo * rate) + offset_s - vs) / vl * w
-        py = mid - raw[lo:hi] * amp_h
+        py = mid - raw[lo:hi] * scale * amp_h
         pen = QPen(color, 1.4)
         p.setPen(pen)
         p.drawPolyline(QPolygonF([QPointF(a, b) for a, b in zip(px.tolist(), py.tolist())]))
         p.restore()
         return
-    levels = (raw, l1, l2) if hd is not None else (raw, raw, raw)
+    levels = (raw, l1, l2, scale) if hd is not None else (raw, raw, raw, scale)
     if hd is None:
         env = _envelope(levels, rate, np.clip(i0[xs], 0, total - 1), np.clip(i1[xs], 1, total))
         if spp < 1.0:  # zoomed past the data: interpolate smoothly instead of steps
@@ -158,16 +167,12 @@ def paint_lane(canvas, p: QPainter, peaks, dur, w, mid, lane_h, color: QColor, *
             env = np.interp(centre, np.arange(total), raw)
     else:
         env = _envelope(levels, rate, np.clip(i0[xs], 0, total - 1), np.clip(i1[xs], 1, total))
-    env = np.minimum(env, 1.0)
-    top = mid - env * amp_h
-    bot = mid + env * amp_h
-    xc = xs + x0 + 0.5
-    pts = [QPointF(a, b) for a, b in zip(xc.tolist(), top.tolist())]
-    pts += [QPointF(a, b) for a, b in zip(xc[::-1].tolist(), bot[::-1].tolist())]
-    fill = QColor(color)
+    env = np.minimum(env * gain, 1.0)
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QBrush(fill))
-    p.drawPolygon(QPolygonF(pts))
-    p.setPen(QPen(QColor(fill.red(), fill.green(), fill.blue(), 255), 0.8))
-    p.drawLine(QPointF(float(xc[0]), mid), QPointF(float(xc[-1]), mid))
+    p.setBrush(color)
+    # a column for each pixel, never thinner than the line in the middle: one polygon takes 10 times longer.
+    # Not smoothed: on a screen at 125% or 150% the smoothed sides of the columns are stripes in the waveform
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+    half = np.maximum(env * amp_h, 0.5)
+    p.drawRects([QRectF(a, mid - b, 1, 2 * b) for a, b in zip((xs + x0).tolist(), half.tolist())])
     p.restore()

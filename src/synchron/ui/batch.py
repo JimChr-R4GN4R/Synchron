@@ -9,21 +9,13 @@ from PySide6.QtCore import QSize, Qt, QThread, Signal
 from PySide6.QtWidgets import (QDialog, QFileDialog, QGridLayout, QHeaderView, QLabel, QMessageBox, QProgressBar,
                                QStyledItemDelegate, QTreeWidget, QTreeWidgetItem)
 
-from synchron.core.video_processor import Exporter
+from synchron.core.video_processor import Exporter, when_complete
 from synchron.i18n import tr
 
 from .style import color
 from .widgets import Button
 
 log = logging.getLogger(__name__)
-
-
-def free_name(path: str) -> str:
-    """``path``, or "name (2).ext" etc. if it exists: never overwrite anything."""
-    p, n = Path(path), 2
-    while p.exists():
-        p, n = Path(path).with_stem(f"{Path(path).stem} ({n})"), n + 1
-    return str(p)
 
 
 class BatchWorker(QThread):
@@ -50,12 +42,12 @@ class BatchWorker(QThread):
     def run(self) -> None:
         for row, job in self._jobs:
             self.progress.emit(row, 0.0)
-            out = free_name(self.output(job))
+            out = self.output(job)
             try:
-                self.make(job, out, lambda f, r=row: self.progress.emit(r, f))
+                with when_complete(out, replace=False) as new:
+                    self.make(job, new, lambda f, r=row: self.progress.emit(r, f))
                 self.finished_file.emit(row, "")
             except Exception as exc:  # noqa: BLE001
-                Path(out).unlink(missing_ok=True)       # unfinished
                 if self._stopped:
                     return
                 log.exception("Failed: %s", out)
@@ -141,7 +133,15 @@ class BatchDialog(QDialog):
     def _refresh(self) -> None:
         raise NotImplementedError
 
-    def _new_worker(self) -> BatchWorker:
+    def _waiting(self) -> list[tuple[int, object]]:
+        """What is still to be made: (row, job)"""
+        raise NotImplementedError
+
+    def _left_out(self) -> list[str]:
+        """What can't be made, and why: for the summary."""
+        return []
+
+    def _new_worker(self, jobs: list[tuple[int, object]]) -> BatchWorker:
         raise NotImplementedError
 
     # -- texts -----------------------------------------------------------------------------------
@@ -186,9 +186,12 @@ class BatchDialog(QDialog):
 
     # -- running ---------------------------------------------------------------------------------
     def _start(self) -> None:
-        self._worker = self._new_worker()
-        jobs = self._worker._jobs
-        self._done, self._failed, self._count = 0, [], len(jobs)
+        jobs = self._waiting()
+        if not jobs:                        # e.g. a file was moved meanwhile
+            self._refresh()
+            return
+        self._worker = self._new_worker(jobs)
+        self._done, self._failed, self._skipped, self._count = 0, [], self._left_out(), len(jobs)
         self.total.setRange(0, 100 * len(jobs))
         self._show_progress(jobs[0][0], 0)
         self._worker.progress.connect(self._show_progress)
@@ -231,7 +234,9 @@ class BatchDialog(QDialog):
     def _all_done(self) -> None:
         self._idle()
         summary = tr("conv.summary", ok=self._done - len(self._failed), failed=len(self._failed))
-        QMessageBox.information(self, tr(self.title), "\n\n".join([summary, *self._failed]))
+        if self._skipped:
+            summary += tr("queue.skipped", n=len(self._skipped))
+        QMessageBox.information(self, tr(self.title), "\n\n".join([summary, *self._failed, *self._skipped]))
 
     def _cancel(self) -> None:
         if self._worker:
@@ -257,6 +262,11 @@ class BatchDialog(QDialog):
             self._worker.wait()
             self._idle()
         return True
+
+    def showEvent(self, e) -> None:  # noqa: N802
+        """Closing only hides it, and the files may have changed since."""
+        self._refresh()
+        super().showEvent(e)
 
     def reject(self) -> None:
         """Esc or the window's X."""

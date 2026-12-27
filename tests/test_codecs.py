@@ -150,11 +150,11 @@ def test_channel_plan(key, ch, layout, expected):
     assert C.channel_plan(C.BY_KEY[key], info(channels=ch, layout=layout)) == expected
 
 
-def test_needs_layout_tag():
-    assert C.needs_layout_tag(info(channels=6, layout=""))
-    assert C.needs_layout_tag(info(channels=6, layout="6 channels"))
-    assert not C.needs_layout_tag(info(channels=6, layout="5.1"))
-    assert not C.needs_layout_tag(info(channels=2, layout=""))
+def test_missing_layout():
+    assert C.missing_layout(info(channels=6, layout="")) == "5.1"
+    assert C.missing_layout(info(channels=6, layout="6 channels")) == "5.1"
+    assert not C.missing_layout(info(channels=6, layout="5.1"))
+    assert not C.missing_layout(info(channels=2, layout=""))
 
 
 def test_encoder_args():
@@ -184,7 +184,10 @@ def test_original_tracks():
 
 
 def test_subtitle_args():
-    assert C.subtitle_args(VINFO, "mkv") == ["-map", "0:s?", "-c:s", "copy", "-map", "0:t?", "-c:t", "copy"]
+    fonts = ["-map", "0:t?", "-c:t", "copy"]
+    assert C.subtitle_args(VINFO, "mkv") == ["-map", "0:s:0", "-map", "0:s:1", "-c:s", "copy", *fonts]
+    assert C.subtitle_args({"subs": ["dvb_teletext", "mov_text"]}, "mkv") == \
+        ["-map", "0:s:1", "-c:s", "copy", "-c:s:0", "srt", *fonts]      # MKV can't hold them as they are
     assert C.subtitle_args(VINFO, "mp4") == ["-map", "0:s:0", "-c:s", "mov_text"]   # text subs only
     assert C.subtitle_args({"subs": []}, "mkv") == []
 
@@ -244,7 +247,7 @@ def test_build_command_copies_and_compensates_delay(exporter, dub, monkeypatch):
     dub(info("ac3", delay=0.5))
     monkeypatch.setattr(C, "probe_video", lambda path, ffprobe, track=0: {"vcodec": "h264", "audio": [], "subs": []})
     cmd = C.build_command(exporter, profile(container="mkv", audio_codec="auto"), "o.mkv", None)
-    assert ["-ss", "0.200"] == cmd[cmd.index("d.ac3") - 3:cmd.index("d.ac3") - 1]   # 300 ms - 500 ms
+    assert ["-itsoffset", "-0.200"] == cmd[cmd.index("d.ac3") - 3:cmd.index("d.ac3") - 1]   # 300 ms - 500 ms
 
 
 # ------------------------------------------------------------------ ffmpeg helpers
@@ -269,3 +272,18 @@ def test_apples_aac_profiles_are_numbers():
     """FFmpeg 7 and newer refuse their names ("aac_he") for aac_at; the numbers work in every version."""
     profiles = {c.key: c.extra[c.extra.index("-profile:a:0") + 1] for c in C.CODECS if "-profile:a:0" in c.extra}
     assert profiles == {"aac-he": "4", "aac-hev2": "28", "aac-ld": "22", "aac-eld": "38"}
+
+
+@pytest.mark.parametrize("subs, transcode, by_size", [(["subrip"], False, True), ([], False, False),
+                                                      (["subrip"], True, False)])
+def test_the_bar_of_an_export_with_subtitles_goes_by_size(
+        tmp_path, monkeypatch, exporter, dub, subs, transcode, by_size):
+    video, sizes = tmp_path / "v.mkv", []
+    video.write_bytes(b"x" * 500)
+    dub(info())
+    monkeypatch.setattr(C, "probe_video", lambda path, ffprobe: {"vcodec": "h264", "hdr": False, "audio": [],
+                                                                   "subs": subs})
+    monkeypatch.setattr(exporter, "_run_with_progress", lambda cmd, cb, total, size: sizes.append(size))
+    exporter._export_base(SyncProfile(video_path=str(video), audio_path="d.ac3", export=ExportSettings(
+        container="mkv", audio_codec="ac3", transcode_video=transcode)), "out.mkv")
+    assert sizes == [500 if by_size else 0]

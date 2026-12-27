@@ -68,8 +68,8 @@ def test_subtitles_stay_with_the_picture_and_the_films_title_not_with_the_audio_
     m = C.Media("film.mkv", "h264", [track("aac", 256)], ["subrip"], 0.0)
     film = C.command("ffmpeg", m, C.ConvertSettings(), "o.mkv")
     audio = C.command("ffmpeg", m, C.ConvertSettings(with_picture=False), "o.mka")
-    assert film[film.index("0:s?") + 1:film.index("0:s?") + 3] == ["-c:s", "copy"] and "-map_metadata:g" not in film
-    assert "0:s?" not in audio and audio[audio.index("-map_metadata:g") + 1] == "-1"
+    assert film[film.index("0:s:0") + 1:film.index("0:s:0") + 3] == ["-c:s", "copy"] and "-map_metadata:g" not in film
+    assert "0:s:0" not in audio and audio[audio.index("-map_metadata:g") + 1] == "-1"
 
 
 @pytest.mark.skipif(not (FFMPEG and FFPROBE), reason="needs ffmpeg")

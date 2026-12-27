@@ -16,14 +16,14 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-import os
-import shutil
 import sys
-import tempfile
 from dataclasses import dataclass, field
 
-from synchron.core.cuts import active_cuts, cut_filter
-from synchron.core.ffmpeg_utils import ExportCancelled, FFmpegError, encoder_failed, ffprobe_json, pick_hwaccel
+from synchron.core.cuts import active_cuts
+from synchron.core.ffmpeg_utils import (
+    HWACCEL_ENCODERS, ExportCancelled, FFmpegError, encoder_failed, ffprobe_json, hwaccel_choices,
+)
+from synchron.core.hdr import HDR_CURVES
 
 log = logging.getLogger(__name__)
 
@@ -110,6 +110,7 @@ FROM_DUB = {
 MP4_COPY = {"aac", "mp3", "mp2", "ac3", "eac3", "dts", "opus", "flac", "alac"}
 MP4_VIDEO_OK = {"h264", "hevc", "mpeg4", "mpeg2video", "mpeg1video", "av1", "vp9", "mjpeg", "vc1"}
 TEXT_SUBS = {"subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"}
+MKV_SUBS = TEXT_SUBS | {"hdmv_pgs_subtitle", "hdmv_text_subtitle", "dvd_subtitle", "dvb_subtitle", "arib_caption"}
 FALLBACK = "eac3"
 # Files with only the dub's sound -> the one codec they hold (None: any, as chosen for the video).
 SOUND_FILES = {"wav": "pcm24", "mp3": "mp3", "mka": None}
@@ -213,27 +214,54 @@ def probe_audio(path: str, ffprobe: str, track: int = 0) -> dict | None:
     return info
 
 
+def is_cover(stream: dict) -> bool:
+    """The cover art of an MP3 or M4A is stored as a video stream with one picture."""
+    return bool((stream.get("disposition") or {}).get("attached_pic"))
+
+
 def probe_video(path: str, ffprobe: str) -> dict:
-    """{'vcodec', 'audio': [{codec, channels, title, language}], 'subs': [codec]} of the video file."""
+    """{'vcodec', 'hdr', 'audio': [{codec, channels, title, language, default}], 'subs': [codec], 'starts'} of the
+    video file. 'starts': see ``lost_start``."""
     if path in _video_cache:
         return _video_cache[path]
-    info: dict = {"vcodec": "", "audio": [], "subs": []}
-    data = _ffprobe_json(ffprobe, path, "stream=codec_type,codec_name,channels:stream_tags=title,language"
-                                        ":stream_disposition=attached_pic") if path else None
+    info: dict = {"vcodec": "", "hdr": False, "audio": [], "subs": [], "starts": {}}
+    data = _ffprobe_json(ffprobe, path, "format=format_name,start_time:"
+                                        "stream=codec_type,codec_name,channels,color_transfer,start_time"
+                                        ":stream_tags=title,language"
+                                        ":stream_disposition=attached_pic,default") if path else None
     if data is None:
         return info
     for st in data.get("streams", []):
         t = st.get("codec_type")
-        if t == "video" and not info["vcodec"] and not (st.get("disposition") or {}).get("attached_pic"):
+        if t == "video" and not info["vcodec"] and not is_cover(st):
             info["vcodec"] = st.get("codec_name", "")
+            info["hdr"] = st.get("color_transfer") in HDR_CURVES
         elif t == "audio":
             info["audio"].append({"codec": st.get("codec_name", ""), "channels": st.get("channels") or 2,
                                   "title": (st.get("tags") or {}).get("title", ""),
-                                  "language": (st.get("tags") or {}).get("language", "")})
+                                  "language": (st.get("tags") or {}).get("language", ""),
+                                  "default": bool((st.get("disposition") or {}).get("default"))})
         elif t == "subtitle":
             info["subs"].append(st.get("codec_name", ""))
+    whole = data.get("format", {})
+    if whole.get("format_name") in _OWN_CLOCK:
+        for kind in ("video", "audio", "subtitle"):
+            streams = [st for st in data["streams"] if st.get("codec_type") == kind and not is_cover(st)]
+            info["starts"] |= {f"{kind[0]}:{i}": float(st["start_time"]) - float(whole["start_time"])
+                               for i, st in enumerate(streams) if "start_time" in st}
     _video_cache[path] = info
     return info
+
+
+_OWN_CLOCK = ("mpegts", "mpeg")       # TS, and the VOB of a DVD
+
+
+def lost_start(path: str, ffprobe: str, *used: str) -> float:
+    """Seconds to add (``-itsoffset``) in a command that uses only the streams ``used`` ("v:0", "a:1", "s:0"). In
+    these files ffmpeg counts the time from the first stream that it uses, not from the beginning of the file: a sound
+    that starts later than the picture would be early when it is read alone."""
+    starts = probe_video(path, ffprobe).get("starts", {})
+    return max(0.0, min((s for name, s in starts.items() if name in used), default=0.0))
 
 
 LANG_ALIASES = {"ell": "gre", "fra": "fre", "deu": "ger"}     # ISO 639-2/T -> /B, as in the language list
@@ -248,6 +276,11 @@ def language_code(track: dict) -> str:
 def dub_track(tracks: list[dict], language: str) -> int:
     """Which of a file's audio tracks is probably the dub: the first in ``language``, else the first."""
     return next((i for i, t in enumerate(tracks) if language != "und" and language_code(t) == language), 0)
+
+
+def main_track(tracks: list[dict]) -> int:
+    """The audio track that ffmpeg takes by itself: marked as default, then with the most channels."""
+    return max(range(len(tracks)), key=lambda i: (tracks[i]["default"], tracks[i]["channels"]), default=0)
 
 
 def describe_audio(info: dict | None) -> str | None:
@@ -402,12 +435,12 @@ def layout_name(n: int | None) -> str:
     return {1: "mono", 2: "stereo", 3: "2.1", 6: "5.1", 7: "6.1", 8: "7.1"}.get(n or 0, f"{n}ch")
 
 
-def needs_layout_tag(info: dict | None) -> bool:
-    """Multichannel audio with no channel layout (e.g. some 5.1 AAC/WAV files): encoders refuse it."""
+def missing_layout(info: dict | None) -> str:
+    """The layout to name for multichannel audio without one (some 5.1 AAC/WAV files): encoders refuse it."""
     if not info:
-        return False
+        return ""
     n, lay = info.get("channels") or 0, (info.get("layout") or "")
-    return n > 2 and n in _DEFAULT_LAYOUT and (lay in ("", "unknown") or lay.endswith("channels"))
+    return _DEFAULT_LAYOUT.get(n, "") if lay in ("", "unknown") or lay.endswith("channels") else ""
 
 
 def channel_plan(c: Codec, info: dict | None) -> tuple[str | None, int | None]:
@@ -457,18 +490,15 @@ def encoder_args(c: Codec, bitrate: str | None, info: dict | None, container: st
     return args
 
 
-def cut_audio_cmd(ffmpeg: str, src: str, cuts, tempo: float, out: str, track: int = 0) -> list[str]:
-    """Command that renders the cut dub to a 24-bit WAV."""
-    return [ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex",
-            cut_filter(cuts, tempo, f"0:a:{track}"), "-map", "[out]", "-vn", "-sn", "-c:a", "pcm_s24le", out]
+# Before the dub's "-i" when it is decoded. AC3 can hold instructions to make loud parts quieter, for the device that
+# plays it; ffmpeg would follow them, and the export would stay that way.
+FULL_LEVEL = ["-drc_scale", "0"]
 
 
-def prepare_cmd(ffmpeg: str, src: str, info: dict, out: str, track: int = 0) -> list[str]:
-    """Command for a clean WAV copy of the dub: starts at its first sample, multichannel layout named."""
-    af = (["-af", f"channelmap=channel_layout={_DEFAULT_LAYOUT[info['channels']]}"]
-          if needs_layout_tag(info) else [])
-    return [ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-map", f"0:a:{track}", "-vn", "-sn", "-dn",
-            *af, "-c:a", "pcm_s24le", out]
+def dub_wav_cmd(ffmpeg: str, src: str, dub_filter: str, out: str) -> list[str]:
+    """Command that renders the dub to a 24-bit WAV, through the filter of ``sync_engine.audio_filter``."""
+    return [ffmpeg, "-y", "-hide_banner", "-v", "error", *FULL_LEVEL, "-i", src, "-filter_complex", dub_filter,
+            "-map", "[a]", "-vn", "-sn", "-dn", "-c:a", "pcm_s24le", out]
 
 
 # --- the video file: what can go into MP4, which tracks to keep ---------------------------------
@@ -480,7 +510,7 @@ class AudioOut:
     shift_ms: float = 0.0          # copy: delay (+) / advance (-) of the copied dub
     encoder: str = ""              # encode: ffmpeg encoder
     args: list[str] = field(default_factory=list)
-    reset_pts: bool = True         # encode: the dub's time starts at its first sample
+    layout: str = ""               # encode: names the channels, if the dub doesn't (see ``missing_layout``)
 
 
 @dataclass
@@ -514,16 +544,17 @@ def original_tracks(vinfo: dict, container: str) -> list[TrackOut]:
 
 
 def subtitle_args(vinfo: dict, container: str) -> list[str]:
-    """Keep the video's subtitles (and fonts): all of them in MKV, the text ones in MP4."""
-    subs = vinfo["subs"]
-    if not subs:
+    """Keep the subtitles that the container can hold, e.g. not a broadcast's teletext or pictures in MP4, and in MKV
+    also the fonts. MP4's own kind of text becomes SRT in MKV."""
+    mp4 = is_mp4(container)
+    kept = [(i, sc) for i, sc in enumerate(vinfo["subs"]) if sc in (TEXT_SUBS if mp4 else MKV_SUBS)]
+    if not kept:
         return []
-    if not is_mp4(container):
-        return ["-map", "0:s?", "-c:s", "copy", "-map", "0:t?", "-c:t", "copy"]
-    text = [i for i, sc in enumerate(subs) if sc in TEXT_SUBS]
-    if not text:
-        return []
-    return [x for i in text for x in ("-map", f"0:s:{i}")] + ["-c:s", "mov_text"]
+    args = [x for i, _ in kept for x in ("-map", f"0:s:{i}")] + ["-c:s", "mov_text" if mp4 else "copy"]
+    if mp4:
+        return args
+    srt = [x for n, (_, sc) in enumerate(kept) if sc == "mov_text" for x in (f"-c:s:{n}", "srt")]
+    return [*args, *srt, "-map", "0:t?", "-c:t", "copy"]
 
 
 # --- the export itself (Exporter.export / Exporter.build_command call these) -------------------
@@ -532,33 +563,39 @@ def _details(exc: BaseException) -> str:
     return getattr(exc, "details", "") or str(exc)
 
 
+def hevc_encoder(h264_encoder: str) -> str:
+    """The HEVC encoder of the same hardware: for HDR, which H.264 can't hold in a way that players know."""
+    return h264_encoder.replace("h264_", "hevc_")
+
+
 def export(exporter, profile, output, progress_cb=None, total_duration=0.0):
-    """Export; if the hardware video encoder can't be opened, do it again on the CPU."""
+    """Export; if a hardware video encoder can't be opened, do it again with the next one, or on the processor."""
     exporter.last_notes = {}
-    try:
-        return _export_audio(exporter, profile, output, progress_cb, total_duration)
-    except ExportCancelled:
-        raise
-    except Exception as exc:
-        ex = profile.export
-        if not ex.transcode_video or (ex.hwaccel or "auto") == "none":
+    ex, failed = profile.export, None
+    for choice in hwaccel_choices(exporter._tools.ffmpeg, (ex.hwaccel or "auto") if ex.transcode_video else "none"):
+        try:
+            out = _export_audio(exporter, dataclasses.replace(
+                profile, export=dataclasses.replace(ex, hwaccel=choice)), output, progress_cb, total_duration)
+        except ExportCancelled:
             raise
-        hw = pick_hwaccel(exporter._tools.ffmpeg, ex.hwaccel or "auto")
-        if not hw or not encoder_failed(_details(exc), (hw,)):
-            raise                                    # a different problem: report it as it is
-        log.warning("%s could not be opened (%s); encoding the video on the CPU", hw, str(exc)[-300:])
-        out = _export_audio(exporter, dataclasses.replace(profile, export=dataclasses.replace(ex, hwaccel="none")),
-                            output, progress_cb, total_duration)
-        exporter.last_notes["video_fallback"] = hw
-        return out
+        except Exception as exc:
+            hw = HWACCEL_ENCODERS.get(choice)
+            if not hw or not encoder_failed(_details(exc), (hw, hevc_encoder(hw))):
+                raise                                    # a different problem: report it as it is
+            log.warning("%s could not be opened: %s", hw, str(exc)[-300:])
+            failed = hw
+        else:
+            if failed and choice == "none":
+                exporter.last_notes["video_fallback"] = failed
+            return out
 
 
 def _export_audio(exporter, profile, output, progress_cb=None, total_duration=0.0):
     """Export; if an Apple / Windows audio encoder refuses the audio, use FFmpeg's instead."""
     from synchron.core import sync_engine
-    exporter._job = {"override": None, "orig_dub": None}
+    exporter._override = None
     try:
-        return _export(exporter, profile, output, progress_cb, total_duration)
+        return exporter._export_base(profile, output, progress_cb, total_duration)
     except ExportCancelled:
         raise
     except Exception as exc:
@@ -572,48 +609,15 @@ def _export_audio(exporter, profile, output, progress_cb=None, total_duration=0.
         fallback = BY_KEY["alac" if c.key == "alac-at" else "aac-forced"]
         br = dub_bitrate(fallback, profile.export, d.info)
         log.warning("%s refused to open (%s); retrying with %s %s", c.short, str(exc)[-300:], fallback.short, br)
-        exporter._job = {"override": fallback.key, "orig_dub": None}
+        exporter._override = fallback.key
         try:
-            out = _export(exporter, dataclasses.replace(
+            out = exporter._export_base(dataclasses.replace(
                 profile, export=dataclasses.replace(profile.export, audio_bitrate=br)),
                 output, progress_cb, total_duration)
         finally:
-            exporter._job = {}
+            exporter._override = None
         exporter.last_notes["audio_fallback"] = (c.short, fallback.short, br)
         return out
-
-
-def _export(exporter, profile, output, progress_cb=None, total_duration=0.0):
-    """Prepare the dub when needed (cuts, unnamed channel layout, delayed start), then export."""
-    from synchron.core import sync_engine
-    cuts = active_cuts(profile.sync.cuts)
-    plan = sync_engine.build_plan(profile.sync)
-    ffprobe = exporter._tools.ffprobe
-    d = audio_decision(profile.audio_path, profile.export, plan, bool(cuts), ffprobe,
-                       exporter._job.get("override"), profile.audio_track)
-    info = d.info
-    prepare = d.mode == "encode" and (needs_layout_tag(info) or (info or {}).get("delay", 0) > 0.001)
-    if not cuts and not prepare:
-        return exporter._export_base(profile, output, progress_cb, total_duration)
-    tmpdir = tempfile.mkdtemp(prefix="synchron_")
-    exporter._job["orig_dub"] = (profile.audio_path, profile.audio_track)
-    try:
-        src, track = profile.audio_path, profile.audio_track
-        if prepare:
-            log.info("Preparing the dub (%s)", "channel layout" if needs_layout_tag(info) else "delayed start")
-            out = os.path.join(tmpdir, "dub_prepared.wav")
-            exporter._run(prepare_cmd(exporter._tools.ffmpeg, src, info, out, track))
-            src, track = out, 0
-        if cuts:
-            log.info("Applying %d cut(s) to the dub", len(cuts))
-            out = os.path.join(tmpdir, "dub_cut.wav")
-            exporter._run(cut_audio_cmd(exporter._tools.ffmpeg, src, cuts, plan.tempo, out, track))
-            src, track = out, 0
-        return exporter._export_base(dataclasses.replace(profile, audio_path=src, audio_track=track), output, progress_cb,
-                                     total_duration)
-    finally:
-        exporter._job["orig_dub"] = None
-        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def build_command(exporter, profile, output, prepared_audio):
@@ -622,10 +626,8 @@ def build_command(exporter, profile, output, prepared_audio):
     ex = profile.export
     plan = sync_engine.build_plan(profile.sync)
     ffprobe = exporter._tools.ffprobe
-    job = exporter._job or {}
-    orig_dub = job.get("orig_dub")       # set while exporting a prepared dub (cuts etc.)
-    probe_path, track = orig_dub or (profile.audio_path, profile.audio_track)
-    d = audio_decision(probe_path, ex, plan, bool(orig_dub), ffprobe, job.get("override"), track)
+    d = audio_decision(profile.audio_path, ex, plan, bool(active_cuts(profile.sync.cuts)), ffprobe,
+                       exporter._override, profile.audio_track)
     if d.mode == "refused":
         raise ValueError(f"{d.codec.short} audio cannot be stored in MP4. Choose MKV as container, "
                          f"or another audio codec.")
@@ -640,12 +642,14 @@ def build_command(exporter, profile, output, prepared_audio):
         originals = original_tracks(vinfo, ex.container) if ex.keep_original_audio else None
         if d.mode == "copy":
             log.info("Copying dub audio as-is (%+.0f ms)", plan.offset_ms)
-            delay_ms = ((d.info or {}).get("delay") or 0.0) * 1000
-            audio = AudioOut(copy=True, shift_ms=plan.offset_ms - delay_ms)
+            delay = (d.info or {}).get("delay") or 0.0
+            lost = lost_start(profile.audio_path, ffprobe, f"a:{profile.audio_track}")
+            audio = AudioOut(copy=True, shift_ms=plan.offset_ms + (lost - delay) * 1000)
         else:
             log.info("Encoding dub audio: %s %s", d.codec.short, d.bitrate)
             audio = AudioOut(copy=False, encoder=d.codec.encoder,
-                             args=encoder_args(d.codec, d.bitrate, d.info, ex.container))
+                             args=encoder_args(d.codec, d.bitrate, d.info, ex.container),
+                             layout=missing_layout(d.info))
         cmd = exporter._build_base_command(profile, output, prepared_audio, audio=audio, originals=originals,
                                            subtitle_args=subtitle_args(vinfo, ex.container))
     log.info("Export command: %s", " ".join(cmd))

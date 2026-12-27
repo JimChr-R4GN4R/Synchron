@@ -12,11 +12,13 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
 from synchron import i18n
+from synchron.config import load_config
 from synchron.core import convert, video_processor
 from synchron.core.ffmpeg_utils import FFmpegError
 from synchron.core.video_processor import ExportCancelled, Exporter
 from synchron.ui import widgets
-from synchron.ui.convert_dialog import ConvertDialog, ConvertWorker
+from synchron.ui.convert_dialog import ConvertDialog, ConvertWorker, last_choice
+from synchron.ui.window import MainWindow
 
 TOOLS = SimpleNamespace(ffmpeg="ffmpeg", ffprobe="ffprobe")
 
@@ -48,10 +50,19 @@ def test_no_file_is_overwritten(tmp_path):
         "a [AC3].mkv": "old", "a [AC3] (2).mkv": "new", "b [AC3].mkv": "new"}
 
 
+def test_a_file_gets_its_name_only_when_it_is_complete(tmp_path):
+    names = []
+    w, _reports = worker(tmp_path, lambda cmd: (write(cmd), names.extend(p.name for p in tmp_path.iterdir())),
+                         files=("a.mkv",))
+    w.run()
+    assert len(names) == 1 and ".part" in names[0]
+    assert [p.name for p in tmp_path.iterdir()] == ["a [AC3].mkv"]
+
+
 def test_a_failed_file_is_deleted_and_the_next_one_is_converted(tmp_path):
     def run(cmd):
         write(cmd)
-        if "a [" in cmd[-1]:
+        if "a.mkv" in cmd[cmd.index("-i") + 1]:
             raise FFmpegError("disk full")
     w, reports = worker(tmp_path, run)
     w.run()
@@ -113,9 +124,10 @@ def test_a_cancel_while_ffmpeg_is_starting_stops_it(monkeypatch):
 @pytest.fixture
 def dialog(tmp_path, monkeypatch):
     QApplication.instance() or QApplication([])
-    monkeypatch.setattr(widgets, "_settings", QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat))
+    settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr(widgets, "_settings", settings)
     monkeypatch.setattr(convert, "probe", lambda path, ffprobe: media(path))
-    d = ConvertDialog(None, TOOLS, ("gre", "eng"), "*.mkv")
+    d = ConvertDialog(None, TOOLS, ("gre", "eng"), "*.mkv", settings)
     d._add(["film.mkv"])
     yield d
     d._worker = None
@@ -123,7 +135,8 @@ def dialog(tmp_path, monkeypatch):
 
 
 class FakeWorker:
-    def __init__(self):
+    def __init__(self, settings=None):
+        self._settings = settings
         self.stopped, self.finished = False, SimpleNamespace(disconnect=lambda slot: None)
 
     def stop(self):
@@ -178,3 +191,57 @@ def test_both_bars_move_during_a_file(dialog):
     dialog.total.setRange(0, 400)
     dialog._show_progress(0, 0.5)
     assert (dialog.current.value(), dialog.total.value(), dialog.total_text.text()) == (50, 150, "1 / 4")
+
+
+def choose(d, **choices) -> None:
+    d._choose(convert.ConvertSettings(**choices))
+    d._refresh()
+
+
+def test_the_choices_are_there_the_next_time(dialog, tmp_path, monkeypatch):
+    monkeypatch.setattr(ConvertWorker, "start", lambda self: None)
+    chosen = convert.ConvertSettings(codec="flac", bitrate="320k", language="eng", with_picture=False,
+                                     keep_original=True, channels=2, out_dir=str(tmp_path))
+    dialog._media[0].tracks[0].language = "eng"
+    choose(dialog, **vars(chosen))
+    dialog._start()
+    d = ConvertDialog(None, TOOLS, ("gre", "eng"), "*.mkv", dialog._settings)
+    assert d.settings() == chosen and d.out_dir.text() == str(tmp_path)
+    d.deleteLater()
+
+
+@pytest.mark.parametrize("saved", ["{", "3", '{"codec": "gone", "language": "xxx", "out_dir": "Z:/not there"}'])
+def test_choices_that_cannot_be_used_become_the_usual_ones(dialog, saved):
+    dialog._settings.setValue("convert", saved)
+    dialog._choose(last_choice(dialog._settings))
+    s = dialog.settings()
+    assert (s.codec, s.language, s.out_dir) == ("ac3", "", "")
+
+
+def test_a_converted_file_is_not_converted_again_with_the_same_settings(dialog):
+    dialog._add(["b.mkv"])
+    dialog._done, dialog._failed, dialog._count = 0, [], 2
+    dialog._worker = FakeWorker(dialog.settings())
+    dialog._file_done(0, "")
+    dialog._file_done(1, "disk full")
+    dialog._idle()
+    assert [i for i, _ in dialog._waiting()] == [1]             # only the one that failed
+    choose(dialog, codec="flac")
+    assert [i for i, _ in dialog._waiting()] == [0, 1] and dialog.files.topLevelItem(0).text(1) == ""
+    choose(dialog, codec="ac3")
+    assert dialog.files.topLevelItem(0).text(1) == "✓"
+
+
+def test_closing_the_window_keeps_its_list(monkeypatch):
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(convert, "probe", lambda path, ffprobe: media(path))
+    w = MainWindow(load_config())
+    w._autosave.timeout.disconnect()
+    w.tools = TOOLS
+    w.open_convert()
+    w._convert._add(["film.mkv"])
+    w._convert.close()
+    w.open_convert()
+    assert w._convert.isVisible() and w._convert.files.topLevelItemCount() == 1
+    w._convert.close()
+    w.deleteLater()

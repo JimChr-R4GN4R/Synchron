@@ -41,6 +41,37 @@ class Feature:
 
 # Newest first. "next" is renamed at a release, together with the one in help.CHANGELOG.
 TOURS: list[tuple[str, tuple[Feature, ...]]] = [
+    ("2.3.1", (
+        Feature(("Ένταση για τη σύγκριση", "Volume for comparing"), (
+            Step("volume_1", (
+                "Ακούγεται το βίντεο ή η μεταγλώττιση <b>πιο σιγά</b> από το άλλο; Δίπλα στα κουμπιά του ήχου, κάτω "
+                "από την κυματομορφή, γράψε πόσα <b>dB</b> να δυναμώσει ή να χαμηλώσει.",
+                "Is the video or the dub <b>quieter</b> than the other? Next to the sound buttons, under the waveform, "
+                "enter how many <b>dB</b> louder or quieter it should be.")),
+            Step("volume_2", (
+                "Μαζί μεγαλώνει ή μικραίνει και η κυματομορφή, για να φαίνονται και οι σιγανοί ήχοι. Αλλάζει μόνο ό,τι "
+                "βλέπεις και ακούς εδώ: <b>η εξαγωγή μένει ίδια</b>.",
+                "The waveform grows or shrinks with it, so quiet sounds show too. This changes only what you see and "
+                "hear here: <b>the export stays the same</b>.")))),
+        Feature(("Κομμάτι ήχου του βίντεο", "The video's audio track"), (
+            Step("vtrack_1", (
+                "Έχει το βίντεο <b>πολλά κομμάτια ήχου</b>; Διάλεξε από τη λίστα στα «Αρχεία» με ποιο συγκρίνεται η "
+                "μεταγλώττιση. Η εξαγωγή δεν αλλάζει.",
+                "Does the video have <b>several audio tracks</b>? Choose which one the dub is compared with from the "
+                "list under “Files”. The export doesn't change.")),)),
+        Feature(("Πιο γρήγορη σύγκριση σκηνών", "Faster scene comparison"), (
+            Step("reader_1", (
+                "Η Σύγκριση σκηνών δοκιμάζει τον <b>επεξεργαστή</b> και την <b>κάρτα γραφικών</b> και χρησιμοποιεί το "
+                "πιο γρήγορο. Από την Επεξεργασία το διαλέγεις και μόνος σου.",
+                "Compare scenes tries the <b>processor</b> and the <b>graphics card</b> and uses the faster one. You "
+                "can also choose it yourself in the Edit menu.")),)),
+        Feature(("Ταχύτητα με ακρίβεια", "Finer speed"), (
+            Step("speed_1", (
+                "Τα βελάκια του <b>συντελεστή</b> αλλάζουν την ταχύτητα κατά 0.0001, και με <b>Shift</b> κατά 0.001. "
+                "Σε ταινία δύο ωρών το 0.0001 είναι λιγότερο από ένα δευτερόλεπτο.",
+                "The arrows of the <b>factor</b> change the speed by 0.0001, and with <b>Shift</b> by 0.001. Over a "
+                "two-hour film, 0.0001 is less than a second.")),)),
+    )),
     ("2.3.0", (
         Feature(("Κομμάτια της μεταγλώττισης", "The dub in parts"), (
             Step("parts_1", (

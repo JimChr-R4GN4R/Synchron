@@ -84,7 +84,7 @@ class Player(PreviewPlayer):
         root, bar = self.layout(), self.controls
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
-        self.view = PictureView()                # instead of the video widget while the dub's picture is shown
+        self.view = PictureView()                # instead of the video widget: with the dub's picture, or for HDR
         self.view.setVisible(False)
         root.insertWidget(1, self.view, 1)
         bar.setSpacing(12)
@@ -113,8 +113,8 @@ class Player(PreviewPlayer):
         self.positionChanged.connect(lambda sec: self._now.setText(fmt_dur(int(sec))))
         self.refresh()
 
-    def show_two_pictures(self, on: bool) -> None:
-        """Draw the video in ``view``, which can show the dub's picture too, or in the usual widget."""
+    def draw_in_view(self, on: bool) -> None:
+        """Draw the video in ``view``, which can show the dub's picture too and corrects HDR, or in the usual widget."""
         if on == self.view.isVisibleTo(self):
             return
         self.view.setVisible(on)
@@ -145,6 +145,6 @@ class Player(PreviewPlayer):
         """Draw the icons and texts again, after a change of theme or language."""
         self._show_playing(self._playing)
         self._refresh_volume()
-        self._vol.setToolTip(tr("pl.volume"))
+        self._vol.setToolTip(tr("pl.volume.tip"))
         self._vol.setAccessibleName(tr("pl.volume"))
         self._seek_slider.setAccessibleName(tr("pl.time"))

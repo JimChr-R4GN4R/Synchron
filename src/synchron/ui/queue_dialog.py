@@ -51,10 +51,11 @@ class QueueDialog(BatchDialog):
     column = "queue.col.project"
     asks = ("ask.quit_export.title", "queue.ask_stop.text", "ask.quit_export.wait")
 
-    def __init__(self, parent, tools, backend: str, open_project: Callable[[], tuple[str, SyncProfile]]) -> None:
+    def __init__(self, parent, tools, backend: str, open_project: Callable[[], tuple[str, SyncProfile]],
+                 exporting: Callable[[], bool]) -> None:
         super().__init__(parent, "queue.start")
         self.resize(900, 560)
-        self._tools, self._backend, self._open_project = tools, backend, open_project
+        self._tools, self._backend, self._open_project, self._exporting = tools, backend, open_project, exporting
         self._jobs: list[Job] = []
         add, add_open = (self._t(Button(), k) for k in ("queue.add", "queue.add_open"))
         add.clicked.connect(self._add_files)
@@ -120,6 +121,10 @@ class QueueDialog(BatchDialog):
     def _waiting(self) -> list[tuple[int, Job]]:
         return [(i, j) for i, j in enumerate(self._jobs) if not j.done and self._plan(j.profile)[1]]
 
+    def _left_out(self) -> list[str]:
+        plans = [(j.source, *self._plan(j.profile)) for j in self._jobs if not j.done]
+        return [f"{Path(source).name}: {text}" for source, text, possible in plans if not possible]
+
     def _refresh(self) -> None:
         for i, j in enumerate(self._jobs):
             text, possible = self._plan(j.profile)
@@ -128,8 +133,17 @@ class QueueDialog(BatchDialog):
         self.start.setEnabled(self._worker is None and bool(self._waiting()))
 
     # -- running ---------------------------------------------------------------------------------
-    def _new_worker(self) -> QueueWorker:
-        return QueueWorker(self._tools, self._backend, self._waiting(), self._folder)
+    def running(self) -> bool:
+        return self._worker is not None
+
+    def _start(self) -> None:
+        if self._exporting():
+            QMessageBox.warning(self, tr(self.title), tr("err.one_export"))
+            return
+        super()._start()
+
+    def _new_worker(self, jobs: list[tuple[int, Job]]) -> QueueWorker:
+        return QueueWorker(self._tools, self._backend, jobs, self._folder)
 
     def _file_done(self, row: int, error: str) -> None:
         self._jobs[row].done = not error

@@ -14,12 +14,16 @@ pictures are the same.
 from __future__ import annotations
 
 import logging
+import re
+import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
-from synchron.core.ffmpeg_utils import run_streaming
+from synchron.core.ffmpeg_utils import FFmpegError, run, run_streaming
 from synchron.models import STANDARD_FPS
 
 log = logging.getLogger(__name__)
@@ -34,6 +38,11 @@ MIN_DIFF_S = 0.3              # shorter differences can't be told from inaccurac
 TOLERANCE_S = 0.2             # how far from its line an anchor may be
 MIN_ANCHORS = 4               # a line needs this many
 MAX_SPEED_DIFF = 0.08         # 25 / 23.976 is 4%
+READERS = ("auto", "cpu", "gpu")
+_TRY_S = 10                   # how much video is read to see which one is faster
+_TRY_FROM_S = 300.0           # not worth it for shorter videos
+_AT_ONCE = 5000               # pictures: as floats they take 4 times the memory
+_PLACES_AT_ONCE = 8
 
 
 class NoMatch(RuntimeError):
@@ -77,12 +86,10 @@ class SceneMatch:
 
 # ---------------------------------------------------------------- pictures
 def read_pictures(ffmpeg: str, path: str, on_seconds: Callable[[float], None] = lambda s: None,
-                  cancelled: Callable[[], bool] = lambda: False) -> np.ndarray:
-    """(n, _H, _W) grey pictures; picture k is what the file shows at k / FPS seconds."""
-    # the loop filter only smooths details that are far too small to see here: 20% faster without it
-    cmd = [ffmpeg, "-hide_banner", "-v", "error", "-skip_loop_filter", "all", "-i", path,
-           "-map", "0:V:0", "-an", "-sn", "-dn",
-           "-vf", f"fps={FPS}:start_time=0,scale={_W}:{_H}:flags=area,format=gray", "-f", "rawvideo", "-"]
+                  cancelled: Callable[[], bool] = lambda: False, gpu: bool = False,
+                  start: float = 0.0) -> np.ndarray:
+    """(n, _H, _W) grey pictures; picture k is what the file shows at k / FPS seconds. ``start``: see
+    ``codecs.lost_start``."""
     size = _W * _H
     data = bytearray()
 
@@ -90,9 +97,48 @@ def read_pictures(ffmpeg: str, path: str, on_seconds: Callable[[float], None] = 
         data.extend(chunk)
         on_seconds(len(data) / size / FPS)
 
-    run_streaming(cmd, add, cancelled)
+    run_streaming(_command(ffmpeg, path, gpu, ("-itsoffset", f"{start:.6f}")), add, cancelled)
     n = len(data) // size
-    return np.frombuffer(bytes(data[:n * size]), np.uint8).reshape(n, _H, _W)
+    return np.frombuffer(data, np.uint8, n * size).reshape(n, _H, _W)
+
+
+def _command(ffmpeg: str, path: str, gpu: bool = False, part: tuple[str, ...] = ()) -> list[str]:
+    way, fetch = _gpu_way(ffmpeg, path) if gpu else ([], "")
+    # the loop filter only smooths details that are far too small to see here: 20% faster without it
+    return [ffmpeg, "-hide_banner", "-v", "error", *way,
+            "-skip_loop_filter", "all", *part, "-i", path, "-map", "0:V:0", "-an", "-sn", "-dn",
+            "-vf", f"fps={FPS}:start_time=0,{fetch}scale={_W}:{_H}:flags=area,format=gray", "-f", "rawvideo", "-"]
+
+
+@lru_cache(maxsize=4)
+def _gpu_way(ffmpeg: str, path: str) -> tuple[list[str], str]:
+    """(options, filter) to read on the graphics card. Copying the pictures from it takes longest, so on Windows only
+    those that are compared are copied: twice as fast in 4K."""
+    if sys.platform != "win32":
+        return ["-hwaccel", "auto"], ""
+    about = run([ffmpeg, "-hide_banner", "-i", path], check=False).stderr
+    layout = "p010" if re.search(r"Video: .*\byuv420p10", about) else "nv12"        # as the card keeps 10 and 8 bit
+    return ["-hwaccel", "d3d11va", "-hwaccel_output_format", "d3d11"], f"hwdownload,format={layout},"
+
+
+def gpu_is_faster(ffmpeg: str, path: str, duration: float, cancelled: Callable[[], bool] = lambda: False) -> bool:
+    """Read a little from the middle of the video both ways. Which one is faster depends on the computer and on the
+    codec: an Apple M4 reads HEVC faster on the graphics card, but H.264 7 times slower."""
+    if duration < _TRY_FROM_S:
+        return False
+    part = ("-ss", f"{duration / 2:.0f}", "-t", str(_TRY_S))
+    took = []
+    try:
+        for gpu in (False, False, True):            # the first time only brings the file into memory
+            start = time.monotonic()
+            run_streaming(_command(ffmpeg, path, gpu, part), lambda chunk: None, cancelled)
+            took.append(time.monotonic() - start)
+    except FFmpegError as exc:
+        if cancelled() or str(exc) == "stopped":
+            raise
+        return False                                # the graphics card can't read it
+    log.info("Reading %d s takes %.1f s on the processor, %.1f s on the graphics card", _TRY_S, *took[1:])
+    return took[2] < took[1]
 
 
 def _picture_area(pictures: np.ndarray) -> tuple[slice, slice]:
@@ -112,7 +158,12 @@ def features(pictures: np.ndarray) -> np.ndarray:
     Brightness and contrast don't count. Black or flat pictures come out near 0: they look like any other.
     """
     rows, cols = _picture_area(pictures)
-    x = pictures[:, rows, cols].astype(np.float32)
+    parts = [_features(pictures[i:i + _AT_ONCE, rows, cols]) for i in range(0, max(1, len(pictures)), _AT_ONCE)]
+    return np.concatenate(parts)
+
+
+def _features(pictures: np.ndarray) -> np.ndarray:
+    x = pictures.astype(np.float32)
     # leave out the edges: overscan, channel logos and slightly different crops
     x = _resample(_resample(x, 1, _FH), 2, _FW).reshape(len(x), _FH * _FW)
     x -= x.mean(axis=1, keepdims=True)
@@ -139,15 +190,19 @@ def find_anchors(video: np.ndarray, dub: np.ndarray, on_progress: Callable[[floa
     if n < 1 or not len(starts):
         return np.empty((0, 2)), 0
     options = []                                         # per place: [(dub second, score)]
-    for k, s in enumerate(starts):
+    for i in range(0, len(starts), _PLACES_AT_ONCE):
         if cancelled():
             return np.empty((0, 2)), 0
-        sim = dub @ video[s + picks].T
-        score = np.zeros(n, np.float32)
-        for j, p in enumerate(picks):
-            score += sim[p:p + n, j]
-        options.append(_peaks(score / len(picks)))
-        on_progress((k + 1) / len(starts))
+        block = starts[i:i + _PLACES_AT_ONCE]
+        # neighbouring places share pictures: each is compared with the dub once
+        sim = video[block[0]:block[-1] + span:every] @ dub.T
+        for s in block:
+            first = (s - block[0]) // every
+            score = np.zeros(n, np.float32)
+            for j, p in enumerate(picks):
+                score += sim[first + j, p:p + n]
+            options.append(_peaks(score / len(picks)))
+        on_progress(len(options) / len(starts))
     middle = (span - 1) / 2 / FPS                        # with another speed only the middle fits exactly
     path = _best_path(starts / FPS, options)
     return np.array([(v + middle, d + middle) for v, d in path]).reshape(-1, 2), len(starts)
@@ -364,11 +419,29 @@ def fps_pair(tempo: float, video_fps: float) -> tuple[float, float] | None:
 
 def compare_scenes(ffmpeg: str, video_path: str, dub_path: str, video_s: float, dub_s: float,
                    dub_delay: float = 0.0, on_progress: Callable[[float], None] = lambda f: None,
-                   cancelled: Callable[[], bool] = lambda: False) -> SceneMatch:
-    """Read both videos and compare them; ``on_progress`` gets 0..1."""
+                   cancelled: Callable[[], bool] = lambda: False, reader: str = "auto",
+                   on_reader: Callable[[str], None] = lambda name: None,
+                   starts: tuple[float, float] = (0.0, 0.0)) -> SceneMatch:
+    """Read both videos and compare them; ``on_progress`` gets 0..1. ``reader``: one of ``READERS``; ``on_reader`` gets
+    the one that reads now ("auto": it is being chosen). ``starts``: ``codecs.lost_start`` of each."""
     total = max(1.0, video_s + dub_s)
     reading = 0.9                                        # share of the time spent on reading
-    v = features(read_pictures(ffmpeg, video_path, lambda s: on_progress(min(1.0, s / total) * reading), cancelled))
-    d = features(read_pictures(ffmpeg, dub_path,
-                               lambda s: on_progress(min(1.0, (video_s + s) / total) * reading), cancelled))
+
+    def read(path: str, seconds: float, before: float, start: float) -> np.ndarray:
+        def pictures(gpu: bool) -> np.ndarray:
+            on_reader("gpu" if gpu else "cpu")
+            return features(read_pictures(ffmpeg, path, lambda s: on_progress(min(1.0, (before + s) / total) * reading),
+                                          cancelled, gpu, start))
+        on_reader(reader)
+        if reader == "cpu" or reader == "auto" and not gpu_is_faster(ffmpeg, path, seconds, cancelled):
+            return pictures(False)
+        try:
+            return pictures(True)
+        except FFmpegError as exc:
+            if cancelled() or str(exc) == "stopped":
+                raise
+            log.info("Reading on the processor instead: %s", exc)
+            return pictures(False)
+    v = read(video_path, video_s, 0.0, starts[0])
+    d = read(dub_path, dub_s, video_s, starts[1])
     return match_features(v, d, dub_delay, lambda f: on_progress(reading + f * (1 - reading)), cancelled)

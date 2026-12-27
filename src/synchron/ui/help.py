@@ -218,12 +218,108 @@ CHANGELOG = [
          "Tools → <b>Batch audio conversion</b>: many files to another codec, with the picture or audio only."),
         ("Εργαλεία → <b>Ουρά εξαγωγών</b>: πολλά έργα εξάγονται το ένα μετά το άλλο, με τις ρυθμίσεις του το καθένα.",
          "Tools → <b>Export queue</b>: many projects are exported one after the other, each with its own settings."),
-        ("Οι λίστες επιλογών ανοίγουν όσο φαρδιές χρειάζεται: δεν κόβεται πια το κείμενό τους.",
-         "Drop-down lists open as wide as they need: their text is no longer cut."),
-        ("Στο Mac το παράθυρο με τις νέες λειτουργίες έχει πλέον κουμπί για να κλείνει.",
-         "On the Mac the window with the new features now has a close button."),
-        ("Εικόνα της μεταγλώττισης: σωστά χρώματα και σε βίντεο 10-bit (έδειχνε πράσινες και μωβ ρίγες).",
-         "The dub's video: right colours for 10-bit video too (it showed green and purple stripes)."),
+    ]),
+    ("2.3.5", [
+        ("<b>Εξαγωγή</b>: η μεταγλώττιση ακούγεται και όταν το πρώτο κομμάτι της είναι διαγραμμένο και αλλάζει η "
+         "ταχύτητα ή η μετατόπιση. Στην 2.3.4 το αρχείο μπορεί να μην είχε καθόλου μεταγλώττιση.",
+         "<b>Export</b>: the dub is heard also when its first part is deleted and the speed or the offset changes. In "
+         "2.3.4 the file could have no dub at all."),
+        ("Ένα <b>MP4 με υπότιτλους</b>, ή μια εγγραφή από την τηλεόραση με teletext, εξάγεται και σε MKV.",
+         "An <b>MP4 with subtitles</b>, or a TV recording with teletext, can be exported to MKV too."),
+        ("<b>Αρχεία TS και VOB</b>: η μεταγλώττιση μένει συγχρονισμένη και όταν ο ήχος και η εικόνα δεν ξεκινούν μαζί.",
+         "<b>TS and VOB files</b>: the dub stays in sync also when the sound and the picture don't start together."),
+        ("<b>Επιτάχυνση υλικού</b>: το «auto» βρίσκει και τις κάρτες γραφικών της AMD και της Intel.",
+         "<b>Hardware acceleration</b>: \"auto\" finds AMD and Intel graphics cards too."),
+        ("Η <b>κυματομορφή</b> σχεδιάζεται πιο γρήγορα, και το παράθυρο δεν κολλάει όσο παίζει μια μεγάλη ταινία.",
+         "The <b>waveform</b> is drawn faster, and the window doesn't stutter while a long film plays."),
+        ("<b>Πιο εύκολα χειριστήρια</b>: διπλό κλικ επαναφέρει την ένταση και την αδιαφάνεια, Shift + βελάκια αλλάζουν "
+         "τη μετατόπιση κατά 10 ms, και το Space παίζει μετά από κλικ στην κυματομορφή.",
+         "<b>Easier controls</b>: a double click resets the volume and the opacity, Shift + arrows change the offset "
+         "by 10 ms, and Space plays after a click on the waveform."),
+    ]),
+    ("2.3.4", [
+        ("Η <b>εξαγωγή με κοψίματα</b> είναι πιο γρήγορη, δεν χρειάζεται πια μεγάλο προσωρινό αρχείο, και η μπάρα "
+         "προχωρά από την αρχή.",
+         "<b>Exporting with cuts</b> is faster, no longer needs a large temporary file, and the bar moves from the "
+         "beginning."),
+    ]),
+    ("2.3.3", [
+        ("Η <b>εξαγωγή</b> παίρνει την ταινία και όταν το εξώφυλλο είναι αποθηκευμένο πριν από αυτήν στο αρχείο.",
+         "The <b>export</b> takes the film, also when the file has its cover art stored before it."),
+        ("<b>Επανακωδικοποίηση βίντεο</b>: δουλεύει και με βίντεο που έχουν μονό πλάτος ή ύψος, όπως κάποιες "
+         "καταγραφές οθόνης.",
+         "<b>Re-encode video</b> also works with videos that have an odd width or height, like some screen "
+         "recordings."),
+        ("Αν μια <b>προεπιλογή</b> δεν μπορεί να αποθηκευτεί, εμφανίζεται μήνυμα. Αν αποτύχει το <b>Αποθήκευση ως</b>, "
+         "το έργο μένει στο αρχείο που είχε.",
+         "If a <b>preset</b> can't be saved, a message says so. If <b>Save as</b> fails, the project stays with the "
+         "file that it had."),
+        ("Αν μια <b>αποθήκευση έργου</b> αποτύχει, π.χ. επειδή γέμισε ο δίσκος, το έργο που υπήρχε δεν χάνεται.",
+         "If <b>saving a project</b> fails, e.g. because the disk is full, the project that was there is not lost."),
+        ("Μια <b>εξαγωγή</b> που αποτυγχάνει ή σταματά δεν αφήνει μισό αρχείο, και δεν χάνεται η παλιά με το ίδιο "
+         "όνομα.",
+         "An <b>export</b> that fails or is stopped leaves no broken file, and an older one with the same name is "
+         "not lost."),
+        ("Όταν αλλάζεις αρχείο πριν φορτώσει η <b>κυματομορφή</b>, η νέα είναι έτοιμη πιο γρήγορα.",
+         "When you change the file before its <b>waveform</b> has loaded, the new one is ready sooner."),
+    ]),
+    ("2.3.2", [
+        ("Η <b>εικόνα της μεταγλώττισης</b> δεν γεμίζει πια τη μνήμη όταν πηγαίνεις γρήγορα από σημείο σε "
+         "σημείο σε μεγάλο βίντεο.",
+         "<b>The dub's picture</b> no longer fills the memory when you jump around quickly in a large video."),
+        ("Η <b>σύγκριση σκηνών</b> είναι πιο γρήγορη, κυρίως σε βίντεο 4K στα Windows, και χρειάζεται λιγότερη "
+         "μνήμη.",
+         "<b>Compare scenes</b> is faster, mostly with 4K videos on Windows, and needs less memory."),
+        ("Τα <b>βίντεο HDR</b> φαίνονται με τα σωστά χρώματα, όπως η εικόνα της μεταγλώττισης, και όχι πιο "
+         "σκοτεινά και ξεπλυμένα.",
+         "<b>HDR videos</b> are shown in the right colours, like the dub's picture, not darker and washed out."),
+        ("Μεταγλωττίσεις <b>AC3</b> που κωδικοποιούνται ξανά (ταχύτητα, κοψίματα, άλλη μορφή) μένουν όσο δυνατές "
+         "ήταν.",
+         "<b>AC3</b> dubs that are encoded again (speed, cuts, another format) stay as loud as they were."),
+        ("Μετά από πολλές αλλαγές στα <b>κοψίματα</b>, η νέα προεπισκόπηση είναι έτοιμη πολύ πιο γρήγορα.",
+         "After many changes to the <b>cuts</b>, the new preview is ready much sooner."),
+        ("<b>Εύρεση μαύρων οθονών</b>: τα αποτελέσματα δεν χάνονται αν κλείσεις την ενότητα, και η αναζήτηση "
+         "σταματά όταν ανοίγεις άλλο βίντεο.",
+         "<b>Find black screens</b>: the results stay if you close the section, and the search stops when you "
+         "open another video."),
+        ("Η εξαγωγή με <b>κάρτα γραφικών</b> δουλεύει και σε Mac, και η ποιότητα του βίντεο ισχύει και σε AMD "
+         "και Intel.",
+         "Exporting with the <b>graphics card</b> works on the Mac too, and the video quality also counts on "
+         "AMD and Intel."),
+        ("Ένα MP3 ή M4A με <b>εξώφυλλο</b> δεν περνιέται πια για βίντεο, και αρχείο <b>χωρίς ήχο</b> δεν γίνεται "
+         "δεκτό ως μεταγλώττιση.",
+         "An MP3 or M4A with <b>cover art</b> is no longer taken for a video, and a file <b>without sound</b> is not "
+         "accepted as the dub."),
+        ("Βίντεο <b>HEVC</b> (H.265) που αντιγράφονται σε MP4 παίζουν και σε QuickTime, iPhone, iPad και Apple TV.",
+         "<b>HEVC</b> (H.265) videos copied into an MP4 also play in QuickTime and on iPhone, iPad and Apple TV."),
+        ("<b>Επανακωδικοποίηση βίντεο</b>: τα βίντεο 10-bit γίνονται 8-bit, ώστε να παίζουν παντού. Τα HDR μένουν HDR, "
+         "ή γίνονται SDR αν το διαλέξεις.",
+         "<b>Re-encode video</b>: 10-bit videos become 8-bit, so that they play everywhere. HDR videos stay HDR, or "
+         "become SDR if you choose so."),
+    ]),
+    ("2.3.1", [
+        ("Οι <b>κυματομορφές</b> χρειάζονται πολύ λιγότερη μνήμη όταν φορτώνεις βίντεο και μεταγλώττιση.",
+         "The <b>waveforms</b> need much less memory when you load a video and a dub."),
+        ("<b>Κομμάτι ήχου του βίντεο</b>: όταν το βίντεο έχει πολλά, διαλέγεις με ποιο συγκρίνεται η μεταγλώττιση.",
+         "<b>The video's audio track</b>: when the video has several, choose which one the dub is compared with."),
+        ("<b>Ένταση</b> (dB) για το βίντεο και τη μεταγλώττιση κάτω από την κυματομορφή, για να συγκρίνονται πιο "
+         "εύκολα. Η εξαγωγή δεν αλλάζει.",
+         "<b>Volume</b> (dB) for the video and the dub under the waveform, to compare them more easily. The export "
+         "doesn't change."),
+        ("<b>Σύγκριση σκηνών</b>: διαβάζει τα βίντεο με τον επεξεργαστή ή την κάρτα γραφικών, όποιο είναι πιο γρήγορο. "
+         "Αλλάζει και από το μενού Επεξεργασία.",
+         "<b>Compare scenes</b>: reads the videos with the processor or the graphics card, whichever is faster. You "
+         "can also choose in the Edit menu."),
+        ("<b>Ταχύτητα</b>: τα βελάκια την αλλάζουν κατά 0.0001, και με Shift κατά 0.001.",
+         "<b>Speed</b>: the arrows change it by 0.0001, and with Shift by 0.001."),
+        ("<b>Εικόνα της μεταγλώττισης</b>: σωστά χρώματα σε βίντεο 10-bit και HDR, και ανοίγει πιο γρήγορα.",
+         "<b>The dub's video</b>: the right colours for 10-bit and HDR videos, and it opens faster."),
+        ("<b>Εξαγωγή</b>: η μπάρα προχωράει κανονικά και όταν το βίντεο έχει υπότιτλους.",
+         "<b>Export</b>: the bar also moves evenly when the video has subtitles."),
+        ("Στο Mac οι ανοιχτές λίστες δεν κόβουν πια το κείμενό τους, και το παράθυρο με τις νέες λειτουργίες έχει "
+         "κουμπί για να κλείνει.",
+         "On the Mac the open drop-down lists no longer cut their text, and the new features window has a close "
+         "button."),
     ]),
     ("2.3.0", [
         ("Μεταγλώττιση <b>από βίντεο με πολλά κομμάτια ήχου</b>: διαλέγεις ποιο είναι η μεταγλώττιση (αρχικά αυτό στη "
