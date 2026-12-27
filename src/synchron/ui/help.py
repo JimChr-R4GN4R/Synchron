@@ -218,6 +218,8 @@ CHANGELOG = [
          "ταχύτητα ή η μετατόπιση. Στην 2.3.4 το αρχείο μπορεί να μην είχε καθόλου μεταγλώττιση.",
          "<b>Export</b>: the dub is heard also when its first part is deleted and the speed or the offset changes. In "
          "2.3.4 the file could have no dub at all."),
+        ("Ένα <b>MP4 με υπότιτλους</b>, ή μια εγγραφή από την τηλεόραση με teletext, εξάγεται και σε MKV.",
+         "An <b>MP4 with subtitles</b>, or a TV recording with teletext, can be exported to MKV too."),
     ]),
     ("2.3.4", [
         ("Η <b>εξαγωγή με κοψίματα</b> είναι πιο γρήγορη, δεν χρειάζεται πια μεγάλο προσωρινό αρχείο, και η μπάρα "
