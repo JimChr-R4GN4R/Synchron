@@ -255,11 +255,11 @@ _OWN_CLOCK = ("mpegts", "mpeg")       # TS, and the VOB of a DVD
 
 
 def lost_start(path: str, ffprobe: str, *used: str) -> float:
-    """Seconds to add (``-itsoffset``) in a command that uses only the streams ``used`` ("v:0", "a:1", "s": all the
-    subtitles). In these files ffmpeg counts the time from the first stream that it uses, not from the beginning of
-    the file: a sound that starts later than the picture would be early when it is read alone."""
+    """Seconds to add (``-itsoffset``) in a command that uses only the streams ``used`` ("v:0", "a:1", "s:0"). In
+    these files ffmpeg counts the time from the first stream that it uses, not from the beginning of the file: a sound
+    that starts later than the picture would be early when it is read alone."""
     starts = probe_video(path, ffprobe).get("starts", {})
-    return max(0.0, min((s for name, s in starts.items() if name in used or name[0] in used), default=0.0))
+    return max(0.0, min((s for name, s in starts.items() if name in used), default=0.0))
 
 
 LANG_ALIASES = {"ell": "gre", "fra": "fre", "deu": "ger"}     # ISO 639-2/T -> /B, as in the language list
