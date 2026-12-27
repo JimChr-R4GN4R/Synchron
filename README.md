@@ -74,6 +74,12 @@ Synchron checks for a new version at startup (at most once a day; it can be turn
 or any time from **Help → Check for updates…**. To update, download the new zip and replace the old folder
 (Windows) or the app in Applications (Mac). Your settings and projects are kept.
 
+### Reporting a problem
+
+Choose **Help → Open log folder** and attach `synchron.log` to your
+[issue](https://github.com/JimChr-R4GN4R/Synchron/issues). Nothing is sent automatically. The log contains the names and
+folders of your files, so look through it first and remove what you don't want others to see.
+
 ## Run from source (Python)
 
 ### Requirements

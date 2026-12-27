@@ -25,6 +25,7 @@ from synchron.core.scene_match import READERS
 from synchron.core.video_processor import Exporter, probe, replaces_source
 from synchron.gui.waveform_widget import WaveformWidget
 from synchron.gui.workers import ExportWorker, stop_jobs
+from synchron.logging_setup import log_dir
 from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
 from synchron.persistence import project_store as ps
 
@@ -252,6 +253,7 @@ class MainWindow(QMainWindow):
         self.a_updates_auto = act("menu.updates_auto", None, lambda on: self.updates.set_enabled(on))
         self.a_updates_auto.setCheckable(True)
         self.a_updates_auto.setChecked(self.updates.enabled)
+        self.a_log = act("menu.log", None, lambda: open_file(str(log_dir())))
         self.a_about.setMenuRole(QAction.MenuRole.AboutRole)
         self.a_preset_save = act("menu.preset_save", None, self.save_preset)
         self.a_preset_load = act("menu.preset_load", None, self.load_preset)
@@ -336,6 +338,7 @@ class MainWindow(QMainWindow):
         self.m_help.addAction(self.a_updates)
         self.m_help.addAction(self.a_updates_auto)
         self.m_help.addSeparator()
+        self.m_help.addAction(self.a_log)
         self.m_help.addAction(self.a_about)
 
     def _build_toolbar(self) -> None:
