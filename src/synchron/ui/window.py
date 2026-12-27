@@ -1884,8 +1884,8 @@ class MainWindow(QMainWindow):
         if not self.tools:
             self._error(tr("err.ffmpeg"))
             return
-        if not (self._convert and self._convert.isVisible()):
-            self._convert = ConvertDialog(self, self.tools, DUB_LANGS, DUB_EXT)
+        if not self._convert:           # closing it only hides it: its list stays
+            self._convert = ConvertDialog(self, self.tools, DUB_LANGS, DUB_EXT, self.settings)
         self._convert.show()
         self._convert.raise_()
 

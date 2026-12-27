@@ -7,7 +7,8 @@ import shutil
 import subprocess
 import tempfile
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from itertools import pairwise
 from pathlib import Path
 
@@ -26,6 +27,29 @@ log = logging.getLogger(__name__)
 _EVEN_SIZE = "crop=trunc(iw/2)*2:trunc(ih/2)*2"         # the encoders and zscale refuse odd ones
 
 ProgressCb = Callable[[float], None]  # 0.0..1.0
+
+
+def free_name(path: str | Path) -> Path:
+    """``path``, or "name (2).ext" etc. if it exists."""
+    first, n = Path(path), 2
+    p = first
+    while p.exists():
+        p, n = first.with_stem(f"{first.stem} ({n})"), n + 1
+    return p
+
+
+@contextmanager
+def when_complete(output: str | Path, replace: bool = True) -> Iterator[str]:
+    """The name to write to: the file is called ``output`` only when it is complete, and one that fails or is stopped
+    leaves nothing. If ``output`` exists it is replaced, or else the new file gets a free name."""
+    target = Path(output)
+    new = target.with_name(f"synchron-{os.getpid()}-{threading.get_ident()}.part{target.suffix}")
+    try:
+        yield str(new)
+        os.replace(new, target if replace else free_name(target))
+    except BaseException:
+        new.unlink(missing_ok=True)
+        raise
 
 
 def _frac(value: str) -> float:
@@ -234,13 +258,8 @@ class Exporter:
         if target.exists():                 # read-only or in use: say so now, not after the export
             target.open("ab").close()
             os.replace(target, target)      # Windows: fails when another program has it open
-        new = target.with_name(f"synchron-{os.getpid()}.part{target.suffix}")
-        try:
-            codecs.export(self, profile, str(new), progress_cb, total_duration)
-        except BaseException:
-            new.unlink(missing_ok=True)
-            raise
-        os.replace(new, target)
+        with when_complete(target) as new:
+            codecs.export(self, profile, new, progress_cb, total_duration)
         return output
 
     def cancel(self) -> None:
