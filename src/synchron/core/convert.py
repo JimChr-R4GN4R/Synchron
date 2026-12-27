@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from synchron import APP_NAME
-from synchron.core.codecs import (_DEFAULT_LAYOUT, BY_KEY, MP4_COPY, MP4_VIDEO_OK, _dub_codec, _ffprobe_json,
-                                  channel_plan, encoder_args, fit_bitrate, kbps, language_code, needs_layout_tag,
+from synchron.core.codecs import (BY_KEY, MP4_COPY, MP4_VIDEO_OK, _dub_codec, _ffprobe_json,
+                                  channel_plan, encoder_args, fit_bitrate, kbps, language_code, missing_layout,
                                   same_quality, subtitle_args)
 
 DOWNMIX = {8: "7.1", 6: "5.1", 2: "stereo", 1: "mono"}
@@ -135,8 +135,8 @@ def command(ffmpeg: str, m: Media, s: ConvertSettings, out: str) -> list[str]:
                 ch = channels_out(t, s)
                 info = {**vars(t), "channels": ch, "layout": t.layout if ch == t.channels else DOWNMIX[ch]}
                 enc = [a.replace(":a:0", f":a:{n}") for a in encoder_args(c, br, info, suffix[1:])]
-                if needs_layout_tag(vars(t)):     # encoders refuse it unnamed
-                    enc += [f"-filter:a:{n}", f"channelmap=channel_layout={_DEFAULT_LAYOUT[t.channels]}"]
+                if layout := missing_layout(vars(t)):     # encoders refuse it unnamed
+                    enc += [f"-filter:a:{n}", f"channelmap=channel_layout={layout}"]
                 if ch < t.channels:
                     layout, most = channel_plan(c, {"channels": t.channels})     # DTS, TrueHD: 5.1(side)
                     enc += [f"-ch_layout:a:{n}", layout if layout and most == ch else DOWNMIX[ch]]

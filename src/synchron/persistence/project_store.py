@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 from pathlib import Path
 
@@ -15,13 +16,28 @@ PRESET_SUFFIX = ".synchronpreset"
 _SCHEMA = 1
 
 
-def save_profile(profile: SyncProfile, path: str | Path) -> Path:
+def _write(path: Path, doc: dict) -> None:
+    """Replace the file only when the new one is complete: a full disk must not cost the project that was there."""
+    new = path.with_name(f"synchron-{os.getpid()}.tmp")
+    try:
+        with new.open("w", encoding="utf-8") as f:
+            json.dump(doc, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(new, path)
+    except OSError:
+        new.unlink(missing_ok=True)
+        raise
+
+
+def save_profile(profile: SyncProfile, path: str | Path, session: dict | None = None) -> Path:
+    """``session``: what only the auto-saved session keeps."""
     p = Path(path)
     if p.suffix != FILE_SUFFIX:
         p = p.with_suffix(FILE_SUFFIX)
     profile.modified = time.time()
     doc = {"schema": _SCHEMA, "profile": profile.to_dict()}
-    p.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+    _write(p, doc | ({"session": session} if session else {}))
     log.info("Saved profile -> %s", p)
     return p
 
@@ -50,7 +66,7 @@ def save_preset(sync: SyncSettings, export: ExportSettings,
         "sync": sync.to_dict(),
         "export": export.to_dict(),
     }
-    p.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+    _write(p, doc)
     log.info("Saved preset -> %s", p)
     return p
 

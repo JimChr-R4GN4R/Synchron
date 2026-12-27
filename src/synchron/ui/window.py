@@ -22,7 +22,7 @@ from synchron.core import sync_engine
 from synchron.core.cuts import active_cuts, clipped_cuts, set_gap
 from synchron.core.ffmpeg_utils import FFmpegError, resolve_tools
 from synchron.core.scene_match import READERS
-from synchron.core.video_processor import Exporter, probe
+from synchron.core.video_processor import Exporter, probe, replaces_source
 from synchron.gui.waveform_widget import WaveformWidget
 from synchron.gui.workers import ExportWorker, stop_jobs
 from synchron.models import STANDARD_FPS, ExportSettings, SyncProfile, SyncSettings
@@ -32,8 +32,8 @@ from .convert_dialog import ConvertDialog
 from .cuts import (BlackDetectWorker, CutPreviewWorker, cleanup_previews, player_offset_ms, preview_path, preview_plan,
                    src_at_video)
 from synchron.gui.hdwave import HDWorker
-from .dub_picture import DubPicture, DubPictureBar, DubPlace, Hold, dub_place
-from .export_dialog import (DUB_LANGS, ask_file, ask_settings, is_same_file, last_choice, outcome, remember_choice,
+from .dub_picture import DubPicture, DubPictureBar, DubPlace, Hold, USUAL_OPACITY, dub_place
+from .export_dialog import (DUB_LANGS, ask_file, ask_settings, last_choice, outcome, remember_choice,
                             video_settings)
 from .help import HelpDialog
 from .icons import icon
@@ -48,7 +48,7 @@ from .timeline import TimelineFilter
 from .updates import Updates
 from synchron.i18n import IS_MAC, IS_WIN, LANGS, lang, relabel, tr
 from .widgets import (Button, ComboBox, CutRow, ElidedLabel, ExportArrow, ExportButton, FadeAway, FileCard, Section,
-                      SpeedSpin, Switch, ToolButton, hint, set_label_icon)
+                      ShiftSpin, Switch, ToolButton, hint, set_label_icon)
 
 log = logging.getLogger(__name__)
 
@@ -196,6 +196,9 @@ class MainWindow(QMainWindow):
     @property
     def _ffprobe(self) -> str:
         return self.tools.ffprobe if self.tools else "ffprobe"
+
+    def _lost_start(self, path: str, stream: str) -> float:
+        return ext.lost_start(path, self._ffprobe, stream)
 
     def _t(self, obj, key: str, method: str = "setText"):
         self._tr.append((obj, key, method))
@@ -412,6 +415,7 @@ class MainWindow(QMainWindow):
         self.main_split.addWidget(right)
         self.main_split.setStretchFactor(0, 1)
         self.main_split.setSizes([800, 440])
+        self.main_split.setFocusPolicy(Qt.FocusPolicy.ClickFocus)   # a click outside a box ends the typing in it
         self.setCentralWidget(self.main_split)
 
         self.player.positionChanged.connect(self._on_position)
@@ -420,14 +424,15 @@ class MainWindow(QMainWindow):
     def _build_picture(self) -> QWidget:
         """The player, and under it the option to show the dub's own picture."""
         try:
-            percent = int(self.settings.value("dub_picture_opacity", 40))
+            percent = int(self.settings.value("dub_picture_opacity", USUAL_OPACITY))
         except (TypeError, ValueError):
-            percent = 40
+            percent = USUAL_OPACITY
         self._hold: Hold | None = None
         self.dub_bar = DubPictureBar(self.settings.value("dub_picture", "false") == "true", percent)
         self.dub_bar.toggled.connect(self._on_dub_picture)
         self.dub_bar.opacityChanged.connect(self._on_dub_opacity)
         self.player.view.set_opacity(self.dub_bar.slider.value() / 100)
+        self.player.view.ffmpeg = self.tools.ffmpeg if self.tools else ""
         self.dub_picture = DubPicture(self.player._video, self.player.view, self._dub_place, self._start_worker,
                                       self.tools.ffmpeg if self.tools else "", self)
         box = QWidget()
@@ -543,7 +548,7 @@ class MainWindow(QMainWindow):
 
     def _build_offset_section(self) -> Section:
         s = self.offset_section = self._section("offset", "sec.offset")
-        self.offset_spin = QDoubleSpinBox()
+        self.offset_spin = ShiftSpin()
         self.offset_spin.setObjectName("Big")
         self.offset_spin.setRange(-36_000_000, 36_000_000)
         self.offset_spin.setDecimals(1)
@@ -551,6 +556,7 @@ class MainWindow(QMainWindow):
         self.offset_spin.setSuffix(" ms")
         self.offset_spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.offset_spin.setKeyboardTracking(False)
+        self._t(self.offset_spin, "off.tip", "setToolTip")
         self.offset_spin.valueChanged.connect(lambda _: self._on_change())
         self.frames_lbl = hint()
         self.frames_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -666,7 +672,7 @@ class MainWindow(QMainWindow):
         st = self._section("stretch", "sec.stretch", expanded=False, nested=True)
         self.str_enable = self._t(Switch(), "str.enable")
         self.str_enable.toggled.connect(lambda _: self._on_change())
-        self.str_factor = SpeedSpin()
+        self.str_factor = ShiftSpin()
         self.str_factor.setRange(0.25, 4.0)
         self.str_factor.setDecimals(5)
         self.str_factor.setSingleStep(0.0001)
@@ -932,11 +938,13 @@ class MainWindow(QMainWindow):
                          (self.dub_detail or {}).get("delay") or 0.0, self._hold)
 
     def _update_dub_picture(self) -> None:
-        """Offer the option when the dub is a video, and show its picture when it is on."""
+        """Offer the option when the dub is a video, and show its picture when it is on. An HDR video needs the same
+        view for its colours."""
         there = bool(self.profile.video_path and self.dub_info and self.dub_info.has_video)
         self.dub_bar.setVisible(there)
         on = there and self.dub_bar.switch.isChecked()
-        self.player.show_two_pictures(on)
+        hdr = bool(self.profile.video_path and self.video_info and self.video_info.hdr)
+        self.player.draw_in_view(on or hdr)
         self.dub_picture.show(self.profile.audio_path if on else "", on and self.dub_info.hdr)
 
     def _on_dub_picture(self, on: bool) -> None:
@@ -1229,7 +1237,12 @@ class MainWindow(QMainWindow):
     def _schedule_preview(self) -> None:
         self._preview_timer.start()
 
+    def _stop_preview(self) -> None:
+        if self._preview_worker:
+            self._preview_worker.stop()
+
     def _render_preview(self) -> None:
+        self._stop_preview()
         if not (self.tools and self.profile.audio_path):
             return
         plan = self._plan()
@@ -1307,15 +1320,17 @@ class MainWindow(QMainWindow):
         self.black_list.setVisible(False)
         self.black_add.setVisible(False)
         self.black_cancel.setVisible(True)
+        self.black_cancel.setText(tr("cut.cancel"))
         self.black_progress.setVisible(True)
         self.black_progress.setValue(0)
         self.black_lbl.setText(tr("cut.detecting", p=0))
         self.detect_btn.setEnabled(False)
-        w = BlackDetectWorker(self.tools.ffmpeg, self.profile.video_path, self.video_info.duration)
+        w = BlackDetectWorker(self.tools.ffmpeg, self.profile.video_path, self.video_info.duration,
+                              start=self._lost_start(self.profile.video_path, "v:0"))
         w.progress.connect(lambda f: (self.black_progress.setValue(int(f * 100)),
                                       self.black_lbl.setText(tr("cut.detecting", p=int(f * 100)))))
         w.done.connect(self._on_black_done)
-        w.failed.connect(lambda err: (self._black_finished(), self._error(err[:400])))
+        w.failed.connect(lambda err: (self._cancel_black(), self._error(err[:400])))
         self._black_worker = w
         self._start_worker(w)
 
@@ -1332,8 +1347,6 @@ class MainWindow(QMainWindow):
 
     def _on_black_done(self, found: list) -> None:
         self._black_finished()
-        if not self.black_box.isVisible():
-            return  # cancelled
         dur = self.video_info.duration if self.video_info else 0
         inner = [(a, b) for a, b in found if a > 0.5 and (not dur or b < dur - 0.5)]
         self.black_list.clear()
@@ -1364,7 +1377,6 @@ class MainWindow(QMainWindow):
             if self._add_cut(src, (b - a) * 1000.0, quiet=True):
                 added += 1
         self.black_box.setVisible(False)
-        self.black_cancel.setText(tr("cut.cancel"))
         if added:
             self.cuts_section.set_expanded(True)
 
@@ -1379,7 +1391,9 @@ class MainWindow(QMainWindow):
         w = SceneMatchWorker(self.tools.ffmpeg, self.profile.video_path, self.profile.audio_path,
                              self.video_info.duration, self.dub_info.duration,
                              (self.dub_detail or {}).get("delay") or 0.0,
-                             self.settings.value("scene_reader", "auto"))
+                             self.settings.value("scene_reader", "auto"),
+                             (self._lost_start(self.profile.video_path, "v:0"),
+                              self._lost_start(self.profile.audio_path, "v:0")))
         self.scene_box.watch(w)
         self._start_worker(w)
 
@@ -1469,6 +1483,7 @@ class MainWindow(QMainWindow):
         if not info:
             return
         self._remember_dir("video", path)
+        self._cancel_black()            # it was about the previous video
         self.video_info = info
         self._new_file_starts("video")
         self.profile.video_path = path
@@ -1482,7 +1497,7 @@ class MainWindow(QMainWindow):
         if info.has_audio:
             self._load_waveform(path, video=True)
         else:
-            self._wave_loads.pop("video", None)
+            self._stop_waveform("video")
             self.waveform.clear_video_waveform()
         self._reload_preview()
         self._update_cards()
@@ -1509,6 +1524,9 @@ class MainWindow(QMainWindow):
         info = self._probe(path)
         if not info:
             return
+        if not info.has_audio:
+            self._error(tr("err.no_sound", file=path))
+            return
         self._remember_dir("dub", path)
         if self.profile.audio_path and self.profile.audio_path != path and not self._loading:
             self.cuts = []           # cuts belong to the previous dub
@@ -1533,11 +1551,17 @@ class MainWindow(QMainWindow):
         if mark and not self._loading:
             self._hist_reset()
 
+    def _stop_waveform(self, lane: str) -> None:
+        """Another file (or none) is wanted: its reading would only slow the new one down."""
+        if w := self._wave_loads.pop(lane, None):
+            w.stop()
+
     def _load_waveform(self, path: str, video: bool) -> None:
         if not self.tools:
             return
         w = HDWorker(self.tools.ffmpeg, path, self.wf_rate, on_video_time=video,
-                     track=self.profile.video_audio_track if video else self.profile.audio_track)
+                     track=self.profile.video_audio_track if video else self.profile.audio_track,
+                     start=self._lost_start(path, f"a:{self.profile.video_audio_track}") if video else 0.0)
         lane = "video" if video else "dub"
 
         def on_done(hd):
@@ -1564,6 +1588,7 @@ class MainWindow(QMainWindow):
 
         w.done.connect(on_done)
         w.failed.connect(on_failed)
+        self._stop_waveform(lane)
         self._wave_loads[lane] = w
         if not video:
             self._dub_hd = None
@@ -1655,12 +1680,11 @@ class MainWindow(QMainWindow):
         infos = [(p, self._probe(p)) for p in paths[:2]]
         infos = [(p, i) for p, i in infos if i]
         if len(infos) == 2:
-            (p1, i1), (p2, i2) = infos
-            if i1.has_video and not i2.has_video:
-                self.set_video(p1); self.set_dub(p2); return
-            if i2.has_video and not i1.has_video:
-                self.set_video(p2); self.set_dub(p1); return
-            self.set_video(p1); self.set_dub(p2); return
+            # the video is the one with pictures; if both have them, the one without sound; else the first
+            (video, _), (dub, _) = sorted(infos, key=lambda f: (not f[1].has_video, f[1].has_audio))
+            self.set_video(video)
+            self.set_dub(dub)
+            return
         for p, info in infos:
             if not info.has_video:
                 self.set_dub(p)
@@ -1705,11 +1729,7 @@ class MainWindow(QMainWindow):
         state kept only in the auto-saved session file (which project it was, unsaved changes)."""
         p = self.collect_profile()
         p.name = Path(path).stem
-        out = ps.save_profile(p, path)
-        if session:
-            data = json.loads(Path(out).read_text(encoding="utf-8"))
-            data["session"] = session
-            Path(out).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        ps.save_profile(p, path, session)
 
     def save_project(self) -> bool:
         if not self.project_path:
@@ -1735,8 +1755,11 @@ class MainWindow(QMainWindow):
         if not path.endswith(ps.FILE_SUFFIX):
             path += ps.FILE_SUFFIX
         self._remember_dir("project", path)
-        self.project_path = path
-        return self.save_project()
+        before, self.project_path = self.project_path, path
+        if self.save_project():
+            return True
+        self.project_path = before
+        return False
 
     def open_project_dialog(self) -> None:
         if not self._maybe_save():
@@ -1832,11 +1855,13 @@ class MainWindow(QMainWindow):
         self._dub_hd = None
         self.starts.clear("video")
         self.starts.clear("dub")
-        self._wave_loads.clear()
+        self._stop_waveform("video")
+        self._stop_waveform("dub")
         self._preview_audio = None
         self._preview_token += 1        # a preview still being prepared belongs to the old project: ignore it
+        self._stop_preview()
         if hasattr(self, "black_box"):
-            self.black_box.setVisible(False)
+            self._cancel_black()
             self.scene_box.clear()
         self._rebuild_cut_rows()
         try:
@@ -1939,7 +1964,10 @@ class MainWindow(QMainWindow):
         self._remember_dir("preset", path)
         sync = self.sync_settings()
         sync.cuts, sync.locked_start = [], None      # they belong to one dub file, not to a preset
-        ps.save_preset(sync, self.export_settings(), path, Path(path).stem)
+        try:
+            ps.save_preset(sync, self.export_settings(), path, Path(path).stem)
+        except OSError as exc:
+            self._error(str(exc))
 
     def load_preset(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, tr("menu.preset_load"), self._last_dir("preset"),
@@ -2041,7 +2069,7 @@ class MainWindow(QMainWindow):
             self._start_export(replace(p, export=ex), out)
 
     def _start_export(self, p: SyncProfile, out: str) -> None:
-        if is_same_file(out, p.video_path) or is_same_file(out, p.audio_path):
+        if replaces_source(p, out):
             self._error(tr("err.export_over"))
             return
         self.player.stop()
@@ -2127,7 +2155,7 @@ class MainWindow(QMainWindow):
                 split.restoreState(s)
 
     def _confirm_stop_export(self) -> bool:
-        """Closing while exporting: ask, and if confirmed stop ffmpeg and delete the unfinished file."""
+        """Closing while exporting: ask, and if confirmed stop ffmpeg, which deletes the unfinished file."""
         if not self._exporting():
             return True
         w = self._export_worker
@@ -2144,11 +2172,6 @@ class MainWindow(QMainWindow):
             return False
         self.exporter.cancel()
         w.wait(15000)
-        try:
-            if os.path.exists(w.output):
-                os.remove(w.output)
-        except OSError as exc:
-            log.warning("Could not delete the unfinished export %s: %s", w.output, exc)
         return True
 
     def closeEvent(self, event) -> None:

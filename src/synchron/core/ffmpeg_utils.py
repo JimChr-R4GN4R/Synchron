@@ -111,17 +111,19 @@ def _no_window_kwargs() -> dict:
 _running: set[subprocess.Popen] = set()
 _stopped: set[subprocess.Popen] = set()
 _lock = threading.Lock()
+_CANCEL_CHECK_S = 0.05
 
 
-def run_capture(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
+def run_capture(cmd: list[str], *, input: bytes | None = None, **kwargs) -> subprocess.CompletedProcess:
     """Like ``subprocess.run(cmd, capture_output=True, ...)``, but the process can be ended with
     :func:`stop_running` (raises :class:`FFmpegError` then)."""
     opts = {**_no_window_kwargs(), **kwargs}          # a caller's own creationflags win
-    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **opts)
+    stdin = subprocess.DEVNULL if input is None else subprocess.PIPE
+    proc = subprocess.Popen(cmd, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **opts)
     with _lock:
         _running.add(proc)
     try:
-        out, err = proc.communicate()
+        out, err = proc.communicate(input)
     finally:
         with _lock:
             _running.discard(proc)
@@ -135,7 +137,7 @@ def run_capture(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
 def run_streaming(cmd: list[str], on_data: Callable[[bytes], None],
                   cancelled: Callable[[], bool] = lambda: False) -> None:
     """Run ffmpeg and hand over its output while it works. Ends early, raising :class:`FFmpegError`, when
-    ``cancelled()`` turns true or on :func:`stop_running`."""
+    ``cancelled()`` turns true (it is called from another thread) or on :func:`stop_running`."""
     log.debug("exec: %s", " ".join(cmd))
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             **_no_window_kwargs())
@@ -144,6 +146,15 @@ def run_streaming(cmd: list[str], on_data: Callable[[bytes], None],
     err: list[bytes] = []
     reader = threading.Thread(target=lambda: err.append(proc.stderr.read()), daemon=True)
     reader.start()
+    ended, killed = threading.Event(), threading.Event()
+
+    def watch() -> None:            # ffmpeg can work for seconds, with 1 GB for 4K, before its first output
+        while not ended.wait(_CANCEL_CHECK_S):
+            if cancelled():
+                killed.set()
+                proc.kill()
+                return
+    threading.Thread(target=watch, daemon=True).start()
     chunk, stopped = b"", False
     try:
         while chunk := proc.stdout.read1(1 << 16):
@@ -152,6 +163,7 @@ def run_streaming(cmd: list[str], on_data: Callable[[bytes], None],
                 break
             on_data(chunk)
     finally:
+        ended.set()
         if proc.poll() is None and (stopped or chunk):   # cancelled, or on_data failed
             proc.kill()
         proc.wait()
@@ -160,7 +172,7 @@ def run_streaming(cmd: list[str], on_data: Callable[[bytes], None],
         reader.join(timeout=5)
         with _lock:
             _running.discard(proc)
-            stopped = stopped or proc in _stopped
+            stopped = stopped or killed.is_set() or proc in _stopped
             _stopped.discard(proc)
     if stopped:
         raise FFmpegError("stopped")
@@ -214,20 +226,26 @@ def available_encoders(ffmpeg: str) -> frozenset[str]:
     return frozenset(found)
 
 
+@lru_cache(maxsize=4)
+def has_filter(ffmpeg: str, name: str) -> bool:
+    """False if this ffmpeg was built without the filter."""
+    return f" {name} " in run([ffmpeg, "-hide_banner", "-filters"], check=False).stdout
+
+
+def hwaccel_choices(ffmpeg: str, preference: str) -> list[str]:
+    """What to encode the video with, in this order until one can be opened: that this FFmpeg knows an encoder doesn't
+    mean that the computer has the graphics card for it. "none", the processor, is always the last."""
+    wanted = HWACCEL_ENCODERS if preference == "auto" else (preference,)
+    avail = available_encoders(ffmpeg) if preference != "none" else ()
+    known = [name for name in wanted if name in avail]
+    if not known and preference not in ("auto", "none"):
+        log.warning("This FFmpeg has no encoder for '%s'; encoding the video on the processor", preference)
+    return [*known, "none"]
+
+
 def pick_hwaccel(ffmpeg: str, preference: str) -> str | None:
-    """Resolve the configured hwaccel preference to a usable encoder name."""
-    if preference == "none":
-        return None
-    avail = available_encoders(ffmpeg)
-    if preference == "auto":
-        for name in ("nvenc", "qsv", "videotoolbox", "amf"):
-            if name in avail:
-                return HWACCEL_ENCODERS[name]
-        return None
-    if preference in avail:
-        return HWACCEL_ENCODERS[preference]
-    log.warning("Requested hwaccel '%s' unavailable; falling back to software.", preference)
-    return None
+    """The encoder of the first of the ``hwaccel_choices`` (None: the processor)."""
+    return HWACCEL_ENCODERS.get(hwaccel_choices(ffmpeg, preference)[0])
 
 
 def atempo_chain(tempo: float) -> list[str]:

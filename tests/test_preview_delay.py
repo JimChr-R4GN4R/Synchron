@@ -6,7 +6,7 @@ from synchron.ui import cuts as C
 
 def preview_cmd(monkeypatch, cuts):
     seen = {}
-    monkeypatch.setattr(C, "run", lambda cmd: seen.setdefault("cmd", cmd))
+    monkeypatch.setattr(C, "run_streaming", lambda cmd, *_: seen.setdefault("cmd", cmd))
     C.make_preview("ffmpeg", "dub.mp4", cuts, 1.0, "out.wav")
     return seen["cmd"][seen["cmd"].index("-filter_complex") + 1]
 
@@ -15,7 +15,7 @@ def test_preview_starts_at_the_first_sample(monkeypatch):
     fc = preview_cmd(monkeypatch, [{"src": 2.3, "gap_ms": 1000}])
     assert fc.startswith("[0:a:0]asetpts=N/SR/TB[d];[d]asplit=2")
     fc = preview_cmd(monkeypatch, [])
-    assert fc == "[0:a:0]asetpts=N/SR/TB[d];[d]anull[p]"
+    assert fc == "[0:a:0]asetpts=N/SR/TB[p]"
 
 
 def test_player_offset_makes_up_for_the_delay():
@@ -42,4 +42,4 @@ def test_export_and_preview_start_the_dub_at_its_first_sample(monkeypatch):
     cmd = Exporter(FFTools("ffmpeg", "ffprobe"))._build_base_command(
         prof, "o.mkv", None, audio=codecs.AudioOut(copy=False, encoder="ac3"))
     assert cmd[cmd.index("-filter_complex") + 1].startswith(f"[1:a:0]{FIRST_SAMPLE},")
-    assert preview_cmd(monkeypatch, []).startswith(f"[0:a:0]{FIRST_SAMPLE}[d]")
+    assert preview_cmd(monkeypatch, []).startswith(f"[0:a:0]{FIRST_SAMPLE}")

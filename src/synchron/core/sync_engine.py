@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 
+from synchron.core.cuts import active_cuts, cut_filter
 from synchron.core.ffmpeg_utils import atempo_chain
 from synchron.models import AudioPlan, SyncSettings
 
@@ -73,14 +74,16 @@ def speed_filters(tempo: float, preserve_pitch: bool, sample_rate: int = 0) -> l
     return [f"asetrate={round(sample_rate * tempo)}", f"aresample={sample_rate}"]
 
 
-def audio_filter(plan: AudioPlan, *, apply_tempo: bool, input_label: str = "1:a",
-                 output_label: str = "a", sample_rate: int = 0) -> str:
-    """Build a single ``filter_complex`` chain for the dub audio.
+def audio_filter(plan: AudioPlan, *, apply_tempo: bool, input_label: str = "1:a", output_label: str = "a",
+                 sample_rate: int = 0, cuts: list[dict] | None = None, layout: str = "") -> str:
+    """The ``filter_complex`` chain for the dub, from its first sample: cuts, speed, offset. The export and the
+    preview both use it.
 
-    ``apply_tempo`` is False when the audio was already pre-stretched offline
-    (e.g. via Rubberband); only the offset is then applied here.
+    ``apply_tempo`` is False when something else changes the speed (Rubberband beforehand, or the preview's player).
     ``sample_rate``: the dub's sample rate, needed when the pitch is not kept.
+    ``layout``: names the channels of a file that doesn't say which is which.
     """
+    first = [FIRST_SAMPLE] + ([f"channelmap=channel_layout={layout}"] if layout else [])
     chain: list[str] = []
     if apply_tempo and plan.needs_stretch:
         chain.extend(speed_filters(plan.tempo, plan.preserve_pitch, sample_rate))
@@ -94,6 +97,7 @@ def audio_filter(plan: AudioPlan, *, apply_tempo: bool, input_label: str = "1:a"
             chain.append(f"atrim=start={start:.6f}")
             chain.append("asetpts=PTS-STARTPTS")
 
-    if not chain:
-        chain.append("anull")
-    return f"[{input_label}]{','.join(chain)}[{output_label}]"
+    if cuts := active_cuts(cuts):
+        return (f"[{input_label}]{','.join(first)}[d];{cut_filter(cuts, plan.tempo, 'd')};"
+                f"[out]{','.join(chain) or 'anull'}[{output_label}]")
+    return f"[{input_label}]{','.join(first + chain)}[{output_label}]"

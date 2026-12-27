@@ -127,6 +127,7 @@ T: dict[str, tuple[str, str]] = {
     # offset
     "off.label": ("Μετατόπιση", "Offset"),
     "off.frames": ("= {f} καρέ στα {fps} fps", "= {f} frames @ {fps} fps"),
+    "off.tip": ("Βελάκια: ±1 ms · με Shift: ±10 ms", "Arrows: ±1 ms · with Shift: ±10 ms"),
     "off.hint": ("Θετικό: η μεταγλώττιση ξεκινά αργότερα · Αρνητικό: νωρίτερα.\n"
                  "Μπορείς και να σύρεις την κάτω κυματομορφή (μεταγλώττιση) με το ποντίκι.",
                  "Positive: the dub starts later · Negative: earlier.\n"
@@ -165,6 +166,7 @@ T: dict[str, tuple[str, str]] = {
     "pl.play": ("Αναπαραγωγή (Space)", "Play (Space)"),
     "pl.pause": ("Παύση (Space)", "Pause (Space)"),
     "pl.volume": ("Ένταση μεταγλώττισης", "Dub volume"),
+    "pl.volume.tip": ("Ένταση μεταγλώττισης · διπλό κλικ: η αρχική", "Dub volume · double click: the usual one"),
     "pl.time": ("Χρόνος βίντεο", "Video time"),
     "off.lock.tip": ("Όταν είναι κλειδωμένο, το σύρσιμο στην κυματομορφή δεν αλλάζει τη μετατόπιση\n"
                      "(μόνο μετακινεί τη θέση αναπαραγωγής). Κουμπιά και πλήκτρα δουλεύουν κανονικά. Πλήκτρο: L",
@@ -248,6 +250,11 @@ T: dict[str, tuple[str, str]] = {
     "exp.quality": ("Ποιότητα βίντεο (CRF)", "Video quality (CRF)"),
     "exp.quality.tip": ("Μικρότερο = καλύτερη ποιότητα, μεγαλύτερο αρχείο. 18–23 είναι καλές τιμές.",
                         "Lower = better quality, bigger file. 18–23 are good values."),
+    "exp.sdr": ("Μετατροπή HDR σε SDR", "Convert HDR to SDR"),
+    "exp.sdr.tip": ("Κλειστό: το βίντεο μένει HDR (HEVC 10-bit). Ανοιχτό: κανονικά χρώματα (H.264 8-bit), για να "
+                    "παίζει και όπου δεν υπάρχει HDR.",
+                    "Off: the video stays HDR (HEVC 10-bit). On: normal colours (H.264 8-bit), so that it also plays "
+                    "where there is no HDR."),
     "exp.more": ("Άλλες επιλογές εξαγωγής", "More ways to export"),
     "exp.button": ("Εξαγωγή…", "Export…"),
 
@@ -327,8 +334,10 @@ T: dict[str, tuple[str, str]] = {
                         "Shows the dub's video at the top right. Click it to lay it see-through over the original; "
                         "click again to put it back in the corner"),
     "dubpic.opacity": ("Αδιαφάνεια", "Opacity"),
-    "dubpic.opacity.tip": ("Πόσο φαίνεται η εικόνα της μεταγλώττισης όταν είναι μπροστά από το αρχικό",
-                           "How strongly the dub's video shows when it lies over the original"),
+    "dubpic.opacity.tip": ("Πόσο φαίνεται η εικόνα της μεταγλώττισης όταν είναι μπροστά από το αρχικό · "
+                           "διπλό κλικ: η αρχική τιμή",
+                           "How strongly the dub's video shows when it lies over the original · "
+                           "double click: the usual value"),
     "cut.none": ("Δεν υπάρχουν κοψίματα.", "No cuts yet."),
     "cut.gap": ("Κενό", "Gap"),
     "cut.goto": ("Μετάβαση σε αυτό το σημείο", "Go to this point"),
@@ -381,6 +390,8 @@ T: dict[str, tuple[str, str]] = {
     "dlg.export_suffix": ("μεταγλώττιση", "dub"),
     "err.title": ("Κάτι πήγε στραβά", "Something went wrong"),
     "err.probe": ("Δεν μπόρεσα να διαβάσω το αρχείο:\n{file}\n\n{err}", "Could not read the file:\n{file}\n\n{err}"),
+    "err.no_sound": ("Αυτό το αρχείο δεν έχει ήχο, οπότε δεν μπορεί να είναι η μεταγλώττιση:\n{file}",
+                     "This file has no sound, so it can't be the dub:\n{file}"),
     "err.need_both": ("Διάλεξε πρώτα βίντεο και μεταγλώττιση.", "Choose a video and a dub first."),
     "ask.quit_export.title": ("Η εξαγωγή δεν έχει τελειώσει", "The export hasn't finished"),
     "ask.quit_export.text": ("Αν κλείσεις τώρα, η εξαγωγή σταματά και το μισό αρχείο σβήνεται.\n\n{name}",

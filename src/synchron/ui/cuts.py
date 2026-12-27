@@ -8,13 +8,16 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
-from synchron.core.cuts import active_cuts, cut_filter, place_parts
-from synchron.core.sync_engine import FIRST_SAMPLE
-from synchron.core.ffmpeg_utils import _no_window_kwargs, atempo_chain, progress_seconds, run
+from synchron.core.cuts import active_cuts, place_parts
+from synchron.core.ffmpeg_utils import _no_window_kwargs, progress_seconds, run_streaming
+from synchron.core.sync_engine import audio_filter
+from synchron.models import AudioPlan
 
 
 # ---------------------------------------------------------------- position maths
@@ -71,24 +74,19 @@ def preview_plan(cuts: list[dict], tempo: float, keep_pitch: bool, player_handle
 
 
 def make_preview(ffmpeg: str, src: str, cuts: list[dict], tempo: float, out: str,
-                 bake_speed: bool = True, track: int = 0) -> str:
+                 bake_speed: bool = True, track: int = 0, cancelled: Callable[[], bool] = lambda: False) -> str:
     """Audio-only WAV for the preview with cuts AND speed already applied (pitch preserved).
 
     The player then plays plain PCM at normal rate: exact seeking and no video decoding of a dub that
     is a video file. ``bake_speed`` False: only the cuts are applied and the player plays the file
     faster / slower itself (when the pitch is meant to change with the speed).
+    Ends early, raising FFmpegError, when ``cancelled()`` turns true.
     """
-    chain = ",".join(atempo_chain(tempo)) if bake_speed and abs(tempo - 1.0) > 1e-6 else "anull"
-    active = active_cuts(cuts)
-    # the dub's time starts at its first sample, as in the export and the waveform (a dub whose sound
-    # starts later inside its file, e.g. a video, would otherwise put the cuts that much too early)
-    first = f"[0:a:{track}]{FIRST_SAMPLE}[d];"
-    if active:
-        fc = first + cut_filter(active, tempo, "d") + f";[out]{chain}[p]"
-    else:
-        fc = first + f"[d]{chain}[p]"
-    run([ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex", fc, "-map", "[p]",
-         "-vn", "-sn", "-dn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", out])
+    fc = audio_filter(AudioPlan(tempo, 0.0, True), apply_tempo=bake_speed, input_label=f"0:a:{track}",
+                      output_label="p", cuts=cuts)
+    run_streaming([ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", src, "-filter_complex", fc, "-map", "[p]",
+                   "-vn", "-sn", "-dn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", out],
+                  lambda _: None, cancelled)
     return out
 
 
@@ -103,13 +101,22 @@ class CutPreviewWorker(QThread):
         self.args = (ffmpeg, src, [dict(c) for c in cuts], tempo, out, bake_speed, track)
         self.token = token
         self.baked_tempo = float(tempo) if bake_speed else 1.0   # the speed inside the file; the player plays the rest
+        self._stopped = False
+
+    def stop(self) -> None:
+        """Its result isn't needed any more."""
+        self._stopped = True
 
     def run(self) -> None:
         try:
-            make_preview(*self.args)
-            self.done.emit(self.args[4], self.token, self.baked_tempo)
+            make_preview(*self.args, cancelled=lambda: self._stopped)
+            if not self._stopped:
+                self.done.emit(self.args[4], self.token, self.baked_tempo)
         except Exception as exc:
-            self.failed.emit(str(exc))
+            if not self._stopped:
+                self.failed.emit(str(exc))
+        if self._stopped:                       # also when it was ready just before
+            Path(self.args[4]).unlink(missing_ok=True)
 
 
 # preview files live in a private folder of this session: <temp>/synchron_preview_<pid>_xxxx
@@ -184,15 +191,17 @@ class BlackDetectWorker(QThread):
 
     RE = re.compile(r"black_start:\s*([\d.]+)\s+black_end:\s*([\d.]+)\s+black_duration:\s*([\d.]+)")
 
-    def __init__(self, ffmpeg: str, video: str, duration: float, min_len: float = 0.5):
+    def __init__(self, ffmpeg: str, video: str, duration: float, min_len: float = 0.5,
+                 start: float = 0.0):
         super().__init__()
         self.ffmpeg, self.video, self.duration, self.min_len = ffmpeg, video, duration, min_len
+        self.start_s = start                    # see ``codecs.lost_start``
         self._proc = None
         self._cancelled = False
 
     def run(self) -> None:
-        cmd = [self.ffmpeg, "-hide_banner", "-nostats", "-i", self.video, "-an", "-sn", "-dn",
-               "-vf", f"scale=320:-2,blackdetect=d={self.min_len}:pic_th=0.97:pix_th=0.10",
+        cmd = [self.ffmpeg, "-hide_banner", "-nostats", "-itsoffset", f"{self.start_s:.6f}", "-i", self.video,
+               "-an", "-sn", "-dn", "-vf", f"scale=320:-2,blackdetect=d={self.min_len}:pic_th=0.97:pix_th=0.10",
                "-progress", "pipe:1", "-f", "null", "-"]
         found = []
         try:
