@@ -19,6 +19,7 @@ import logging
 import sys
 from dataclasses import dataclass, field
 
+from synchron import APP_NAME
 from synchron.core.cuts import active_cuts
 from synchron.core.ffmpeg_utils import (
     HWACCEL_ENCODERS, ExportCancelled, FFmpegError, encoder_failed, ffprobe_json, hwaccel_choices,
@@ -531,9 +532,11 @@ def video_problem(video_path: str, ex, ffprobe: str) -> str | None:
     return vc if vc and vc not in MP4_VIDEO_OK else None
 
 
-def stored_as(codec: str, container: str) -> str:
-    """The encoder for a track that is kept: "copy", or FLAC (lossless) if MKV can't hold it."""
-    return "flac" if codec in MKV_NO_COPY and not is_mp4(container) else "copy"
+def stored_as(codec: str, container: str, n: int) -> list[str]:
+    """What follows ``-c:a:n`` for a track that is kept: a copy, or FLAC (lossless) if MKV can't hold it."""
+    if codec in MKV_NO_COPY and not is_mp4(container):
+        return ["flac", f"-metadata:s:a:{n}", f"encoder={APP_NAME}"]
+    return ["copy"]
 
 
 def original_tracks(vinfo: dict, container: str) -> list[TrackOut]:
@@ -545,7 +548,7 @@ def original_tracks(vinfo: dict, container: str) -> list[TrackOut]:
             if a["channels"] > 6:
                 args += ["-ac:a:%d" % (i + 1), "6"]
         else:
-            args = [stored_as(a["codec"], container)]
+            args = stored_as(a["codec"], container, i + 1)
         out.append(TrackOut(i, args, a["title"] or "Original"))
     return out
 
