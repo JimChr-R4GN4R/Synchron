@@ -90,6 +90,12 @@ def test_almost_equal_speeds_are_told_apart(video_fps):
     assert m.tempo == pytest.approx(video_fps / 25, abs=1e-5) and not m.differences
 
 
+def test_what_follows_a_long_part_without_a_match_is_found():
+    times = np.arange(0, 800, 4.0)
+    options = [[(t + 3, 0.9)] if t < 200 or t > 500 else [] for t in times]
+    assert sm._best_path(times, options) == [(t, t + 3) for t in times if t < 200 or t > 500]
+
+
 @pytest.mark.parametrize("speed", [1, 1 / PAL])
 @pytest.mark.parametrize("gap", [0.12, -0.2])
 def test_a_small_jump_is_found(speed, gap):

@@ -257,32 +257,22 @@ def _sharpen(video: np.ndarray, dub: np.ndarray, anchors: np.ndarray, tempo: flo
 def _best_path(times: np.ndarray, options: list[list[tuple[float, float]]]) -> list[tuple[float, float]]:
     """One option per place, so that the dub moves forward with as few jumps as possible. A picture that
     also appears elsewhere (opening titles, a repeated scene) is resolved by its neighbours."""
-    jump, back = 0.5, 40                                 # price of a jump; places looked back at
-    nodes: list[list[tuple[float, float, int, int]]] = []   # (dub second, total, previous place, option)
-    for i, opts in enumerate(options):
-        row = []
-        for d, score in opts:
-            best, pi, pj = 0.0, -1, -1
-            for q in range(max(0, i - back), i):
-                dv = times[i] - times[q]
-                for j, (d0, total, _, _) in enumerate(nodes[q]):
-                    if d <= d0:
-                        continue
-                    smooth = abs((d - d0) - dv) <= MAX_SPEED_DIFF * dv + 0.15
-                    t = total - (0.0 if smooth else jump)
-                    if t > best:
-                        best, pi, pj = t, q, j
-            row.append((d, best + score, pi, pj))
-        nodes.append(row)
-    ends = [(node[1], i, j) for i, row in enumerate(nodes) for j, node in enumerate(row)]
-    if not ends:
-        return []
-    _, i, j = max(ends)
+    jump = 0.5                                           # price of a jump
+    nodes = np.array([(t, d, score) for t, opts in zip(times, options) for d, score in opts]).reshape(-1, 3)
+    total = nodes[:, 2].copy()
+    before = np.full(len(nodes), -1)
+    for i, (t, d, score) in enumerate(nodes):
+        dv, dd = t - nodes[:i, 0], d - nodes[:i, 1]
+        smooth = np.abs(dd - dv) <= MAX_SPEED_DIFF * dv + 0.15
+        so_far = np.where((dv > 0) & (dd > 0), total[:i] - np.where(smooth, 0.0, jump), 0.0)
+        if i and so_far.max() > 0:
+            before[i] = so_far.argmax()
+            total[i] = score + so_far.max()
     path = []
+    i = int(total.argmax()) if len(nodes) else -1
     while i >= 0:
-        d, _, pi, pj = nodes[i][j]
-        path.append((float(times[i]), d))
-        i, j = pi, pj
+        path.append((float(nodes[i, 0]), float(nodes[i, 1])))
+        i = before[i]
     return path[::-1]
 
 
