@@ -12,9 +12,11 @@ from synchron.core.video_processor import Exporter
 from synchron.models import ExportSettings, SyncProfile
 
 
-def codecs_in(path) -> list[str]:
-    return subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_name",
-                           "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout.split()
+def sound_of(path) -> list[str]:
+    """The codec of each audio track, and who encoded it."""
+    return subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
+                           "stream=codec_name:stream_tags=encoder", "-of", "csv=p=0", str(path)],
+                          capture_output=True, text=True, check=True).stdout.split()
 
 
 @pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="needs ffmpeg")
@@ -26,11 +28,11 @@ def test_the_original_is_kept(tmp_path):
     subprocess.run([*make, "sine=d=1", dub], check=True)
     Exporter(FFTools("ffmpeg", "ffprobe")).export(SyncProfile(video_path=video, audio_path=dub, export=ExportSettings(
         container="mkv", audio_codec="ac3", copy_offset_only=False, keep_original_audio=True)), out)
-    assert codecs_in(out) == ["ac3", "flac"]
+    assert sound_of(out) == ["ac3,Synchron", "flac,Synchron"]
     m = convert.probe(video, "ffprobe")
     subprocess.run(convert.command("ffmpeg", m, convert.ConvertSettings("ac3", keep_original=True), converted),
                    check=True, capture_output=True)
-    assert codecs_in(converted) == ["ac3", "flac"]
+    assert sound_of(converted) == ["ac3,Synchron", "flac,Synchron"]
 
 
 def test_as_the_dub_it_is_encoded():
