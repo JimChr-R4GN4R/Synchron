@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 import sys
 import threading
 
@@ -12,7 +13,7 @@ from PySide6.QtWidgets import QApplication
 import synchron
 from synchron import logging_setup
 from synchron.config import AppConfig
-from synchron.core.ffmpeg_utils import FFTools
+from synchron.core.ffmpeg_utils import FFTools, ffmpeg_version
 from synchron.ui import window
 
 
@@ -48,6 +49,13 @@ def test_versions_are_at_the_start(start):
     text = start()()
     assert f"Starting Synchron {synchron.__version__} on " in text
     assert "ffmpeg version 7.1.1 (my-ffmpeg)" in text
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+def test_version_of_the_real_ffmpeg():
+    version = ffmpeg_version(shutil.which("ffmpeg"))
+    assert version.startswith("ffmpeg version ")
+    assert "Copyright" not in version and "\n" not in version
 
 
 def test_starts_without_ffmpeg(start, monkeypatch):
