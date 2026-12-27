@@ -117,7 +117,7 @@ def command(ffmpeg: str, m: Media, s: ConvertSettings, out: str) -> list[str]:
     # +genpts: MPEG-PS / some AVI files have packets without timestamps
     cmd = [ffmpeg, "-y", "-hide_banner", "-v", "error", "-fflags", "+genpts", "-i", m.path]
     if s.with_picture:
-        cmd += ["-map", "0:v?", "-c:v", "copy"]
+        cmd += ["-map", "0:v?" if suffix == ".mp4" else "0:V?", "-c:v", "copy"]    # MKV: a cover would become a video
     else:       # ffmpeg would also copy the film's title, tags and chapters
         cmd += ["-map_metadata:g", "-1", "-map_chapters", "-1"]
     args, n = [], 0
