@@ -220,7 +220,7 @@ def test_choices_that_cannot_be_used_become_the_usual_ones(dialog, saved):
 
 def test_a_converted_file_is_not_converted_again_with_the_same_settings(dialog):
     dialog._add(["b.mkv"])
-    dialog._done, dialog._failed, dialog._count = 0, 0, 2
+    dialog._done, dialog._failed, dialog._count = 0, [], 2
     dialog._worker = FakeWorker(dialog.settings())
     dialog._file_done(0, "")
     dialog._file_done(1, "disk full")

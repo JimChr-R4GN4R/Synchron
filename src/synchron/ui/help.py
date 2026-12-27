@@ -216,6 +216,8 @@ CHANGELOG = [
     ("next", [
         ("Εργαλεία → <b>Μαζική μετατροπή ήχου</b>: πολλά αρχεία σε άλλον codec, με την εικόνα ή μόνο ο ήχος.",
          "Tools → <b>Batch audio conversion</b>: many files to another codec, with the picture or audio only."),
+        ("Εργαλεία → <b>Ουρά εξαγωγών</b>: πολλά έργα εξάγονται το ένα μετά το άλλο, με τις ρυθμίσεις του το καθένα.",
+         "Tools → <b>Export queue</b>: many projects are exported one after the other, each with its own settings."),
     ]),
     ("2.3.5", [
         ("<b>Εξαγωγή</b>: η μεταγλώττιση ακούγεται και όταν το πρώτο κομμάτι της είναι διαγραμμένο και αλλάζει η "
