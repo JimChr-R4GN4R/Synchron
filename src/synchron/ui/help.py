@@ -213,6 +213,20 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("next", [
+        ("<b>Εξαγωγή</b>: η μεταγλώττιση ακούγεται και όταν το πρώτο κομμάτι της είναι διαγραμμένο και αλλάζει η "
+         "ταχύτητα ή η μετατόπιση. Στην 2.3.4 το αρχείο μπορεί να μην είχε καθόλου μεταγλώττιση.",
+         "<b>Export</b>: the dub is heard also when its first part is deleted and the speed or the offset changes. In "
+         "2.3.4 the file could have no dub at all."),
+        ("Ένα <b>MP4 με υπότιτλους</b>, ή μια εγγραφή από την τηλεόραση με teletext, εξάγεται και σε MKV.",
+         "An <b>MP4 with subtitles</b>, or a TV recording with teletext, can be exported to MKV too."),
+        ("<b>Αρχεία TS και VOB</b>: η μεταγλώττιση μένει συγχρονισμένη και όταν ο ήχος και η εικόνα δεν ξεκινούν μαζί.",
+         "<b>TS and VOB files</b>: the dub stays in sync also when the sound and the picture don't start together."),
+        ("<b>Επιτάχυνση υλικού</b>: το «auto» βρίσκει και τις κάρτες γραφικών της AMD και της Intel.",
+         "<b>Hardware acceleration</b>: \"auto\" finds AMD and Intel graphics cards too."),
+        ("Η <b>κυματομορφή</b> σχεδιάζεται πιο γρήγορα, και το παράθυρο δεν κολλάει όσο παίζει μια μεγάλη ταινία.",
+         "The <b>waveform</b> is drawn faster, and the window doesn't stutter while a long film plays."),
+    ]),
     ("2.3.4", [
         ("Η <b>εξαγωγή με κοψίματα</b> είναι πιο γρήγορη, δεν χρειάζεται πια μεγάλο προσωρινό αρχείο, και η μπάρα "
          "προχωρά από την αρχή.",

@@ -184,7 +184,10 @@ def test_original_tracks():
 
 
 def test_subtitle_args():
-    assert C.subtitle_args(VINFO, "mkv") == ["-map", "0:s?", "-c:s", "copy", "-map", "0:t?", "-c:t", "copy"]
+    fonts = ["-map", "0:t?", "-c:t", "copy"]
+    assert C.subtitle_args(VINFO, "mkv") == ["-map", "0:s:0", "-map", "0:s:1", "-c:s", "copy", *fonts]
+    assert C.subtitle_args({"subs": ["dvb_teletext", "mov_text"]}, "mkv") == \
+        ["-map", "0:s:1", "-c:s", "copy", "-c:s:0", "srt", *fonts]      # MKV can't hold them as they are
     assert C.subtitle_args(VINFO, "mp4") == ["-map", "0:s:0", "-c:s", "mov_text"]   # text subs only
     assert C.subtitle_args({"subs": []}, "mkv") == []
 
@@ -244,7 +247,7 @@ def test_build_command_copies_and_compensates_delay(exporter, dub, monkeypatch):
     dub(info("ac3", delay=0.5))
     monkeypatch.setattr(C, "probe_video", lambda path, ffprobe, track=0: {"vcodec": "h264", "audio": [], "subs": []})
     cmd = C.build_command(exporter, profile(container="mkv", audio_codec="auto"), "o.mkv", None)
-    assert ["-ss", "0.200"] == cmd[cmd.index("d.ac3") - 3:cmd.index("d.ac3") - 1]   # 300 ms - 500 ms
+    assert ["-itsoffset", "-0.200"] == cmd[cmd.index("d.ac3") - 3:cmd.index("d.ac3") - 1]   # 300 ms - 500 ms
 
 
 # ------------------------------------------------------------------ ffmpeg helpers
