@@ -226,6 +226,10 @@ CHANGELOG = [
          "<b>Hardware acceleration</b>: \"auto\" finds AMD and Intel graphics cards too."),
         ("Η <b>κυματομορφή</b> σχεδιάζεται πιο γρήγορα, και το παράθυρο δεν κολλάει όσο παίζει μια μεγάλη ταινία.",
          "The <b>waveform</b> is drawn faster, and the window doesn't stutter while a long film plays."),
+        ("<b>Πιο εύκολα χειριστήρια</b>: διπλό κλικ επαναφέρει την ένταση και την αδιαφάνεια, Shift + βελάκια αλλάζουν "
+         "τη μετατόπιση κατά 10 ms, και το Space παίζει μετά από κλικ στην κυματομορφή.",
+         "<b>Easier controls</b>: a double click resets the volume and the opacity, Shift + arrows change the offset "
+         "by 10 ms, and Space plays after a click on the waveform."),
     ]),
     ("2.3.4", [
         ("Η <b>εξαγωγή με κοψίματα</b> είναι πιο γρήγορη, δεν χρειάζεται πια μεγάλο προσωρινό αρχείο, και η μπάρα "
