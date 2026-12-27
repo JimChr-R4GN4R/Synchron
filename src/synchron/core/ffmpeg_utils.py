@@ -235,7 +235,10 @@ def hwaccel_choices(ffmpeg: str, preference: str) -> list[str]:
     mean that the computer has the graphics card for it. "none", the processor, is always the last."""
     wanted = HWACCEL_ENCODERS if preference == "auto" else (preference,)
     avail = available_encoders(ffmpeg) if preference != "none" else ()
-    return [name for name in wanted if name in avail] + ["none"]
+    known = [name for name in wanted if name in avail]
+    if not known and preference not in ("auto", "none"):
+        log.warning("This FFmpeg has no encoder for '%s'; encoding the video on the processor", preference)
+    return [*known, "none"]
 
 
 def pick_hwaccel(ffmpeg: str, preference: str) -> str | None:

@@ -12,8 +12,8 @@ from synchron.models import ExportSettings, SyncProfile
 @pytest.mark.parametrize("chosen, present, tried, note", [
     ("auto", "nvenc", ["nvenc"], None), ("auto", "amf", ["nvenc", "qsv", "amf"], None),
     ("auto", "none", ["nvenc", "qsv", "amf", "none"], "h264_amf"), ("nvenc", "none", ["nvenc", "none"], "h264_nvenc"),
-    ("none", "none", ["none"], None)])
-def test_the_cards_are_tried_in_turn(monkeypatch, chosen, present, tried, note):
+    ("none", "none", ["none"], None), ("videotoolbox", "none", ["none"], None)])
+def test_the_cards_are_tried_in_turn(monkeypatch, caplog, chosen, present, tried, note):
     asked = []
 
     def export(_exporter, profile, *_):
@@ -26,3 +26,4 @@ def test_the_cards_are_tried_in_turn(monkeypatch, chosen, present, tried, note):
     exporter = Exporter(FFTools("ffmpeg", "ffprobe"))
     codecs.export(exporter, SyncProfile(export=ExportSettings(transcode_video=True, hwaccel=chosen)), "o.mkv")
     assert asked == tried and exporter.last_notes.get("video_fallback") == note
+    assert ("no encoder for" in caplog.text) == (chosen == "videotoolbox")      # why it was not tried
