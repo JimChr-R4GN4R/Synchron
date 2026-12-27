@@ -170,7 +170,9 @@ def paint_lane(canvas, p: QPainter, peaks, dur, w, mid, lane_h, color: QColor, *
     env = np.minimum(env * gain, 1.0)
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(color)
-    # a column for each pixel, never thinner than the line in the middle: one polygon takes 10 times longer
-    half = np.maximum(env * amp_h, 0.4)
+    # a column for each pixel, never thinner than the line in the middle: one polygon takes 10 times longer.
+    # Not smoothed: on a screen at 125% or 150% the smoothed sides of the columns are stripes in the waveform
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+    half = np.maximum(env * amp_h, 0.5)
     p.drawRects([QRectF(a, mid - b, 1, 2 * b) for a, b in zip((xs + x0).tolist(), half.tolist())])
     p.restore()
