@@ -218,6 +218,10 @@ CHANGELOG = [
          "Tools → <b>Batch audio conversion</b>: many files to another codec, with the picture or audio only."),
         ("Εργαλεία → <b>Ουρά εξαγωγών</b>: πολλά έργα εξάγονται το ένα μετά το άλλο, με τις ρυθμίσεις του το καθένα.",
          "Tools → <b>Export queue</b>: many projects are exported one after the other, each with its own settings."),
+        ("Βοήθεια → <b>Άνοιγμα φακέλου καταγραφής</b>: το <code>synchron.log</code> γράφει πλέον και τα απρόσμενα "
+         "σφάλματα και τις εκδόσεις, για όταν αναφέρεις ένα πρόβλημα. Δεν στέλνεται τίποτα αυτόματα.",
+         "Help → <b>Open log folder</b>: <code>synchron.log</code> now also has the unexpected errors and the "
+         "versions, for when you report a problem. Nothing is sent automatically."),
     ]),
     ("2.3.5", [
         ("<b>Εξαγωγή</b>: η μεταγλώττιση ακούγεται και όταν το πρώτο κομμάτι της είναι διαγραμμένο και αλλάζει η "

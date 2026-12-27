@@ -54,6 +54,7 @@ T: dict[str, tuple[str, str]] = {
     "menu.tour": ("Νέες λειτουργίες με εικόνες…", "New features in pictures…"),
     "menu.updates": ("Έλεγχος για ενημερώσεις…", "Check for updates…"),
     "menu.updates_auto": ("Έλεγχος για ενημερώσεις στην εκκίνηση", "Check for updates at startup"),
+    "menu.log": ("Άνοιγμα φακέλου καταγραφής", "Open log folder"),
     # the new features, step by step
     "tour.title": ("Νέες λειτουργίες", "New features"),
     "tour.next": ("Επόμενη έκδοση", "Next version"),

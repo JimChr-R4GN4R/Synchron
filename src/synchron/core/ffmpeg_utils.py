@@ -100,6 +100,11 @@ def resolve_tools(ffmpeg_path: str = "", ffprobe_path: str = "") -> FFTools:
                    ffprobe=_resolve(ffprobe_path, "ffprobe"))
 
 
+def ffmpeg_version(ffmpeg: str) -> str:
+    """What ``ffmpeg`` says it is, e.g. ``ffmpeg version 7.1.1-full_build``."""
+    return run([ffmpeg, "-version"]).stdout.partition("\n")[0].partition(" Copyright")[0].strip()
+
+
 def _no_window_kwargs() -> dict:
     import sys
     if sys.platform == "win32":

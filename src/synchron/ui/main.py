@@ -1,7 +1,6 @@
 """Start the Synchron interface (the classic one is ``synchron --classic``)."""
 from __future__ import annotations
 
-import logging
 import os
 import sys
 
@@ -12,7 +11,7 @@ from PySide6.QtWidgets import QApplication
 def main() -> int:
     from synchron.app import _app_icon
     from synchron.config import load_config
-    from synchron.logging_setup import setup_logging
+    from synchron.logging_setup import start_logging
 
     app = QApplication(["Synchron", *sys.argv[1:]])     # macOS shows this name in the menu: About / Quit Synchron
     app.setApplicationName("Synchron")
@@ -21,10 +20,7 @@ def main() -> int:
     app.setWindowIcon(_app_icon())
 
     config = load_config()
-    log_cfg = config.section("logging") or {}
-    setup_logging(level=log_cfg.get("level", "INFO"), console=bool(log_cfg.get("console", True)),
-                  file=bool(log_cfg.get("file", True)))
-    logging.getLogger(__name__).info("Starting Synchron")
+    start_logging(config)
 
     from synchron.ui.window import MainWindow
     win = MainWindow(config)
