@@ -222,6 +222,8 @@ CHANGELOG = [
          "An <b>MP4 with subtitles</b>, or a TV recording with teletext, can be exported to MKV too."),
         ("<b>Αρχεία TS και VOB</b>: η μεταγλώττιση μένει συγχρονισμένη και όταν ο ήχος και η εικόνα δεν ξεκινούν μαζί.",
          "<b>TS and VOB files</b>: the dub stays in sync also when the sound and the picture don't start together."),
+        ("<b>Επιτάχυνση υλικού</b>: το «auto» βρίσκει και τις κάρτες γραφικών της AMD και της Intel.",
+         "<b>Hardware acceleration</b>: \"auto\" finds AMD and Intel graphics cards too."),
     ]),
     ("2.3.4", [
         ("Η <b>εξαγωγή με κοψίματα</b> είναι πιο γρήγορη, δεν χρειάζεται πια μεγάλο προσωρινό αρχείο, και η μπάρα "
