@@ -110,6 +110,7 @@ FROM_DUB = {
 MP4_COPY = {"aac", "mp3", "mp2", "ac3", "eac3", "dts", "opus", "flac", "alac"}
 MP4_VIDEO_OK = {"h264", "hevc", "mpeg4", "mpeg2video", "mpeg1video", "av1", "vp9", "mjpeg", "vc1"}
 TEXT_SUBS = {"subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"}
+MKV_SUBS = TEXT_SUBS | {"hdmv_pgs_subtitle", "hdmv_text_subtitle", "dvd_subtitle", "dvb_subtitle", "arib_caption"}
 FALLBACK = "eac3"
 # Files with only the dub's sound -> the one codec they hold (None: any, as chosen for the video).
 SOUND_FILES = {"wav": "pcm24", "mp3": "mp3", "mka": None}
@@ -219,11 +220,13 @@ def is_cover(stream: dict) -> bool:
 
 
 def probe_video(path: str, ffprobe: str) -> dict:
-    """{'vcodec', 'hdr', 'audio': [{codec, channels, title, language, default}], 'subs': [codec]} of the video file."""
+    """{'vcodec', 'hdr', 'audio': [{codec, channels, title, language, default}], 'subs': [codec], 'starts'} of the
+    video file. 'starts': see ``lost_start``."""
     if path in _video_cache:
         return _video_cache[path]
-    info: dict = {"vcodec": "", "hdr": False, "audio": [], "subs": []}
-    data = _ffprobe_json(ffprobe, path, "stream=codec_type,codec_name,channels,color_transfer"
+    info: dict = {"vcodec": "", "hdr": False, "audio": [], "subs": [], "starts": {}}
+    data = _ffprobe_json(ffprobe, path, "format=format_name,start_time:"
+                                        "stream=codec_type,codec_name,channels,color_transfer,start_time"
                                         ":stream_tags=title,language"
                                         ":stream_disposition=attached_pic,default") if path else None
     if data is None:
@@ -240,8 +243,25 @@ def probe_video(path: str, ffprobe: str) -> dict:
                                   "default": bool((st.get("disposition") or {}).get("default"))})
         elif t == "subtitle":
             info["subs"].append(st.get("codec_name", ""))
+    whole = data.get("format", {})
+    if whole.get("format_name") in _OWN_CLOCK:
+        for kind in ("video", "audio", "subtitle"):
+            streams = [st for st in data["streams"] if st.get("codec_type") == kind and not is_cover(st)]
+            info["starts"] |= {f"{kind[0]}:{i}": float(st["start_time"]) - float(whole["start_time"])
+                               for i, st in enumerate(streams) if "start_time" in st}
     _video_cache[path] = info
     return info
+
+
+_OWN_CLOCK = ("mpegts", "mpeg")       # TS, and the VOB of a DVD
+
+
+def lost_start(path: str, ffprobe: str, *used: str) -> float:
+    """Seconds to add (``-itsoffset``) in a command that uses only the streams ``used`` ("v:0", "a:1", "s:0"). In
+    these files ffmpeg counts the time from the first stream that it uses, not from the beginning of the file: a sound
+    that starts later than the picture would be early when it is read alone."""
+    starts = probe_video(path, ffprobe).get("starts", {})
+    return max(0.0, min((s for name, s in starts.items() if name in used), default=0.0))
 
 
 LANG_ALIASES = {"ell": "gre", "fra": "fre", "deu": "ger"}     # ISO 639-2/T -> /B, as in the language list
@@ -524,16 +544,17 @@ def original_tracks(vinfo: dict, container: str) -> list[TrackOut]:
 
 
 def subtitle_args(vinfo: dict, container: str) -> list[str]:
-    """Keep the video's subtitles (and fonts): all of them in MKV, the text ones in MP4."""
-    subs = vinfo["subs"]
-    if not subs:
+    """Keep the subtitles that the container can hold, e.g. not a broadcast's teletext or pictures in MP4, and in MKV
+    also the fonts. MP4's own kind of text becomes SRT in MKV."""
+    mp4 = is_mp4(container)
+    kept = [(i, sc) for i, sc in enumerate(vinfo["subs"]) if sc in (TEXT_SUBS if mp4 else MKV_SUBS)]
+    if not kept:
         return []
-    if not is_mp4(container):
-        return ["-map", "0:s?", "-c:s", "copy", "-map", "0:t?", "-c:t", "copy"]
-    text = [i for i, sc in enumerate(subs) if sc in TEXT_SUBS]
-    if not text:
-        return []
-    return [x for i in text for x in ("-map", f"0:s:{i}")] + ["-c:s", "mov_text"]
+    args = [x for i, _ in kept for x in ("-map", f"0:s:{i}")] + ["-c:s", "mov_text" if mp4 else "copy"]
+    if mp4:
+        return args
+    srt = [x for n, (_, sc) in enumerate(kept) if sc == "mov_text" for x in (f"-c:s:{n}", "srt")]
+    return [*args, *srt, "-map", "0:t?", "-c:t", "copy"]
 
 
 # --- the export itself (Exporter.export / Exporter.build_command call these) -------------------
@@ -621,8 +642,9 @@ def build_command(exporter, profile, output, prepared_audio):
         originals = original_tracks(vinfo, ex.container) if ex.keep_original_audio else None
         if d.mode == "copy":
             log.info("Copying dub audio as-is (%+.0f ms)", plan.offset_ms)
-            delay_ms = ((d.info or {}).get("delay") or 0.0) * 1000
-            audio = AudioOut(copy=True, shift_ms=plan.offset_ms - delay_ms)
+            delay = (d.info or {}).get("delay") or 0.0
+            lost = lost_start(profile.audio_path, ffprobe, f"a:{profile.audio_track}")
+            audio = AudioOut(copy=True, shift_ms=plan.offset_ms + (lost - delay) * 1000)
         else:
             log.info("Encoding dub audio: %s %s", d.codec.short, d.bitrate)
             audio = AudioOut(copy=False, encoder=d.codec.encoder,
