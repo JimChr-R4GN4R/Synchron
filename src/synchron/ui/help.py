@@ -213,6 +213,10 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("next", [
+        ("Εργαλεία → <b>Μαζική μετατροπή ήχου</b>: πολλά αρχεία σε άλλον codec, με την εικόνα ή μόνο ο ήχος.",
+         "Tools → <b>Batch audio conversion</b>: many files to another codec, with the picture or audio only."),
+    ]),
     ("2.3.5", [
         ("<b>Εξαγωγή</b>: η μεταγλώττιση ακούγεται και όταν το πρώτο κομμάτι της είναι διαγραμμένο και αλλάζει η "
          "ταχύτητα ή η μετατόπιση. Στην 2.3.4 το αρχείο μπορεί να μην είχε καθόλου μεταγλώττιση.",
