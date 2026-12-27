@@ -213,7 +213,7 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
-    ("next", [
+    ("2.3.5", [
         ("<b>Εξαγωγή</b>: η μεταγλώττιση ακούγεται και όταν το πρώτο κομμάτι της είναι διαγραμμένο και αλλάζει η "
          "ταχύτητα ή η μετατόπιση. Στην 2.3.4 το αρχείο μπορεί να μην είχε καθόλου μεταγλώττιση.",
          "<b>Export</b>: the dub is heard also when its first part is deleted and the speed or the offset changes. In "
