@@ -363,7 +363,6 @@ class MainWindow(QMainWindow):
         self.waveform = None
         self._new_waveform()
         editor.setStretchFactor(0, 3)
-        editor.setStretchFactor(1, 2)
         editor.setSizes([600, 300])
         self.pages = QStackedWidget()
         self.pages.addWidget(self._build_welcome())
@@ -460,6 +459,7 @@ class MainWindow(QMainWindow):
             self.editor_split.setSizes(sizes)
         else:
             self.editor_split.addWidget(w)
+        self.editor_split.setStretchFactor(1, 2)        # belongs to the widget: without it only the picture shrinks
         self.waveform = w
         self._set_wave_look()
         self.player.set_video_muted(True)
