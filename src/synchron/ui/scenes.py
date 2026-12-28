@@ -1,4 +1,4 @@
-"""Compare the scenes of the video and of a dub that is a video too: the job, its box and what applying it sets."""
+"""Compare the scenes or the sound of the video and the dub: the jobs, their box and what applying a result sets."""
 from __future__ import annotations
 
 import logging
@@ -9,12 +9,13 @@ from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QLabel, QListWidg
                                QVBoxLayout)
 
 from synchron.core.scene_match import Difference, NoMatch, SceneMatch, compare_scenes, fps_pair
+from synchron.core.sound_match import compare_sound
 from synchron.core.sync_engine import build_plan
 from synchron.i18n import tr
 from synchron.models import SyncSettings
 
 from .dub_picture import Hold
-from .player import fmt_pos
+from .player import fmt_dur, fmt_pos
 from .widgets import Button, hint
 
 log = logging.getLogger(__name__)
@@ -51,6 +52,21 @@ def chosen_settings(sync: SyncSettings, match: SceneMatch, chosen: list[Differen
     return replace(sync, cuts=sorted(cuts, key=lambda c: c["src"]))
 
 
+def _length(sec: float) -> str:
+    return fmt_dur(sec) if sec >= 60 else f"{sec:.{1 if sec >= 1 else 2}f} s"
+
+
+def summary(match: SceneMatch) -> str:
+    """The offset, and the cuts and the speed if there are any to set."""
+    n, speed = len(match.differences), match.tempo * 100
+    parts = [tr("scene.offset", off=round(match.offset_ms / 1000, 2) + 0.0)]
+    if n:
+        parts.append(tr("scene.cut" if n == 1 else "scene.cuts", n=n))
+    if abs(speed - 100) >= 0.005:
+        parts.append(tr("scene.speed", speed=f"{speed:.{1 if abs(speed - 100) >= 0.05 else 2}f}"))
+    return " · ".join(parts)
+
+
 def result_lines(match: SceneMatch) -> list[tuple[Hold, str, Difference | None]]:
     """[(what to show, text, the difference that can be cut)] for the list of results, in video order.
 
@@ -59,7 +75,7 @@ def result_lines(match: SceneMatch) -> list[tuple[Hold, str, Difference | None]]
     for d in match.differences:
         key = "scene.only_video" if d.gap_s > 0 else "scene.only_dub"
         out.append((Hold(d.video_s, d.dub_s, match.tempo, abs(d.gap_s)),
-                    tr(key, at=fmt_pos(d.video_s), d=abs(d.gap_s)), d))
+                    tr(key, at=fmt_pos(d.video_s), d=_length(abs(d.gap_s))), d))
     for ln in match.other_speed:
         out.append((Hold(ln.first, ln.dub_at(ln.first), ln.tempo, ln.last - ln.first),
                     tr("scene.other_speed", a=fmt_pos(ln.first), b=fmt_pos(ln.last),
@@ -74,6 +90,7 @@ def look_at(hold: Hold) -> float:
 
 class SceneMatchWorker(QThread):
     """Reads and compares the two videos in the background."""
+    running_text, no_match_text = "scene.comparing", "scene.no_match"
     progress = Signal(float)
     reader = Signal(str)        # the one that reads now
     done = Signal(object)
@@ -86,16 +103,19 @@ class SceneMatchWorker(QThread):
         self.args = (ffmpeg, video, dub, video_s, dub_s, dub_delay)
         self._cancelled = False
 
+    def compare(self) -> SceneMatch:
+        return compare_scenes(*self.args, on_progress=self.progress.emit, cancelled=lambda: self._cancelled,
+                              reader=self._reader, on_reader=self.reader.emit, starts=self._starts)
+
     def run(self) -> None:
         try:
-            match = compare_scenes(*self.args, on_progress=self.progress.emit, cancelled=lambda: self._cancelled,
-                                   reader=self._reader, on_reader=self.reader.emit, starts=self._starts)
+            match = self.compare()
         except NoMatch:
             if not self._cancelled:
-                self.failed.emit(tr("scene.no_match"))
+                self.failed.emit(tr(self.no_match_text))
         except Exception as exc:  # noqa: BLE001
             if not self._cancelled:
-                log.exception("Comparing the scenes failed")
+                log.exception("Comparing failed")
                 self.failed.emit(str(exc)[:400])
         else:
             if not self._cancelled:
@@ -105,10 +125,22 @@ class SceneMatchWorker(QThread):
         self._cancelled = True
 
 
+class SoundMatchWorker(SceneMatchWorker):
+    """Reads and compares the two sounds. ``args``: those of ``compare_sound``."""
+    running_text, no_match_text = "sound.comparing", "sound.no_match"
+
+    def __init__(self, *args):
+        QThread.__init__(self)
+        self.args, self._cancelled = args, False
+
+    def compare(self) -> SceneMatch:
+        return compare_sound(*self.args, on_progress=self.progress.emit, cancelled=lambda: self._cancelled)
+
+
 class SceneBox(QFrame):
     """Progress, then the differences found: which of them to cut, and a button that applies them.
 
-    They stay after applying, to choose others without comparing again."""
+    They stay after applying, to choose others without comparing again. Without any, the box closes."""
     showRequested = Signal(object)      # a Hold
     applyRequested = Signal(object, list, bool)     # the match, the differences to cut, applied before?
     runningChanged = Signal(bool)
@@ -129,7 +161,6 @@ class SceneBox(QFrame):
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
         self.list = QListWidget()
-        self.list.setMaximumHeight(170)
         self.list.itemPressed.connect(self._on_pressed)     # not sent for the tick box
         self.list.itemClicked.connect(self._on_clicked)
         self.list.itemActivated.connect(self._show)     # Enter
@@ -169,6 +200,9 @@ class SceneBox(QFrame):
     def running(self) -> bool:
         return self._worker is not None
 
+    def reads_pictures(self) -> bool:
+        return self.running() and not isinstance(self._worker, SoundMatchWorker)
+
     def clear(self) -> None:
         """Stop and forget everything (cancelled, or another file was chosen)."""
         if self._worker is not None:
@@ -190,7 +224,7 @@ class SceneBox(QFrame):
             self._show_running()
 
     def _show_running(self) -> None:
-        self.label.setText(tr("scene.comparing", p=self._percent, how=tr("scene.reader." + self._reader)))
+        self.label.setText(tr(self._worker.running_text, p=self._percent, how=tr("scene.reader." + self._reader)))
 
     def _on_done(self, match: SceneMatch) -> None:
         if self.sender() is self._worker:
@@ -210,6 +244,8 @@ class SceneBox(QFrame):
         again, self._applied = self._applied, True
         chosen = [d for d in self.match.differences if d not in self._skipped]
         self.applyRequested.emit(self.match, chosen, again)
+        if not self.list.count():
+            self.clear()                # nothing to choose from
 
     def _show(self, item: QListWidgetItem) -> None:
         self.showRequested.emit(item.data(Qt.ItemDataRole.UserRole)[0])
@@ -247,6 +283,7 @@ class SceneBox(QFrame):
 
     def refresh(self) -> None:
         running, m = self._worker is not None, self.match
+        self.label.setToolTip(tr("scene.matched.tip", p=m.matched * 100) if m else "")
         self.bar.setVisible(running)
         self.bar.setValue(self._percent)
         self.apply_btn.setVisible(m is not None)
@@ -265,11 +302,13 @@ class SceneBox(QFrame):
             self.list.addItem(it)
         blocked.unblock()
         self.list.setVisible(self.list.count() > 0)
+        rows = sum(self.list.sizeHintForRow(i) for i in range(self.list.count()))
+        self.list.setFixedHeight(min(170, rows + 2 * self.list.frameWidth()))       # no empty lines
         self._refresh_choice()
         if running:
             self._show_running()
         elif m:
-            text = tr("scene.found", n=len(m.differences), speed=m.tempo * 100, off=m.offset_ms / 1000)
-            self.label.setText(text + (" " + tr("scene.other_speed.note") if m.other_speed else ""))
+            text = summary(m)
+            self.label.setText(text + ("\n" + tr("scene.other_speed.note") if m.other_speed else ""))
         else:
             self.label.setText(self._error)
