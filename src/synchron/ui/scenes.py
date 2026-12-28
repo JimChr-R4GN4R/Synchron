@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
+from functools import partial
 
 from PySide6.QtCore import QSignalBlocker, Qt, QThread, Signal
 from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QProgressBar,
                                QVBoxLayout)
 
+from synchron.core.auto_sync import compare_both
 from synchron.core.scene_match import Difference, NoMatch, SceneMatch, compare_scenes, fps_pair
 from synchron.core.sound_match import compare_sound
 from synchron.core.sync_engine import build_plan
@@ -137,6 +139,35 @@ class SoundMatchWorker(SceneMatchWorker):
         return compare_sound(*self.args, on_progress=self.progress.emit, cancelled=lambda: self._cancelled)
 
 
+class AutoMatchWorker(SceneMatchWorker):
+    """The sound first, then the scenes if they are needed. ``sound`` and ``scenes``: what the two workers above get,
+    None if the files don't have it."""
+    running_text, no_match_text = "sound.comparing", "auto.no_match"
+
+    def __init__(self, sound: tuple | None, scenes: tuple | None, video_s: float, dub_s: float):
+        QThread.__init__(self)
+        self._parts = [SoundMatchWorker(*sound) if sound else None, SceneMatchWorker(*scenes) if scenes else None]
+        self._seconds, self._cancelled = (video_s, dub_s), False
+        for part in filter(None, self._parts):
+            part.progress.connect(self.progress)
+            part.reader.connect(self.reader)
+
+    def _run_part(self, part: SceneMatchWorker) -> SceneMatch:
+        if self._cancelled:
+            raise NoMatch
+        self.running_text = part.running_text
+        self.progress.emit(0.0)
+        return part.compare()
+
+    def compare(self) -> SceneMatch:
+        return compare_both(*(p and partial(self._run_part, p) for p in self._parts), *self._seconds)
+
+    def stop(self) -> None:
+        super().stop()
+        for part in filter(None, self._parts):
+            part.stop()
+
+
 class SceneBox(QFrame):
     """Progress, then the differences found: which of them to cut, and a button that applies them.
 
@@ -199,6 +230,9 @@ class SceneBox(QFrame):
 
     def running(self) -> bool:
         return self._worker is not None
+
+    def running_auto(self) -> bool:
+        return isinstance(self._worker, AutoMatchWorker)
 
     def reads_pictures(self) -> bool:
         return self.running() and not isinstance(self._worker, SoundMatchWorker)
@@ -309,6 +343,9 @@ class SceneBox(QFrame):
             self._show_running()
         elif m:
             text = summary(m)
+            if m.by_scenes is not None:
+                scenes = round(m.by_scenes * 100)
+                text += "\n" + tr("auto.used", sound=100 - scenes, scenes=scenes)
             self.label.setText(text + ("\n" + tr("scene.other_speed.note") if m.other_speed else ""))
         else:
             self.label.setText(self._error)
