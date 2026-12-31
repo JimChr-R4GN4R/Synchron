@@ -27,4 +27,5 @@ def test_the_buttons_of_a_part_fit_in_the_panel():
     box = PartBox(lambda: None, lambda: None)
     box.toggle_btn.setText("Επαναφορά κομματιού")
     box.join_btn.setText("Ένωση με το προηγούμενο")
-    assert box.minimumSizeHint().width() < 300
+    side_by_side = box.toggle_btn.minimumSizeHint().width() + box.join_btn.minimumSizeHint().width()
+    assert box.minimumSizeHint().width() < side_by_side     # whatever the font
