@@ -6,7 +6,7 @@ import subprocess
 import time
 
 import pytest
-from PySide6.QtMultimedia import QMediaPlayer
+from PySide6.QtMultimedia import QMediaPlayer, QVideoFrame
 from PySide6.QtWidgets import QApplication
 
 from synchron.ui.player import Player
@@ -43,6 +43,11 @@ def test_a_picture_before_the_first_play_and_after_the_end(tmp_path, sound, in_v
         app.processEvents()
         time.sleep(0.005)
     assert sink.videoFrame().isValid() and p._audio.playbackState() != State.PlayingState
+    assert sink.videoFrame().startTime() > 900_000      # the last one
+    p.seek_ms(300)
+    p._on_picture(QVideoFrame())
+    assert not p._last_picture.isValid()                # never the picture of another place
+    p.seek_ms(p._video.duration())
     p.play()                                            # again from the start
     assert wait(lambda: 0 < p._video.position() < p._video.duration())
     p.stop()
