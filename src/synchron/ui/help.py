@@ -213,6 +213,20 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
+    ("2.3.6", [
+        ("<b>Αριθμοί</b>: στη μετατόπιση, στην ταχύτητα και στο κενό γράφεις τα δεκαδικά με τελεία ή με κόμμα. Πριν, το "
+         "832.8 μπορούσε να γίνει 8328 ms.",
+         "<b>Numbers</b>: the offset, the speed and the gap take decimals with a point or a comma. Before, 832.8 could "
+         "become 8328 ms."),
+        ("<b>Εξαγωγή</b>: η προεπισκόπηση κρατά την εικόνα και τη θέση της.",
+         "<b>Export</b>: the preview keeps its picture and its place."),
+        ("<b>Σύγκριση σκηνών</b>: όταν την εφαρμόζεις ξανά, τα κοψίματα που έκανες με το χέρι μένουν σε κάθε ταχύτητα.",
+         "<b>Compare scenes</b>: when you apply it again, the cuts you made by hand stay at any speed."),
+        ("<b>Εντοπισμός μαύρων οθονών</b>: αν τον σταματήσεις αμέσως, δεν συνεχίζει στο παρασκήνιο.",
+         "<b>Find black screens</b>: if you stop it at once, it doesn't go on in the background."),
+        ("Σε <b>μικρό παράθυρο</b> τα κουμπιά ενός κομματιού χωρούν στο πλαίσιο.",
+         "In a <b>small window</b> the buttons of a part fit in the panel."),
+    ]),
     ("2.3.5", [
         ("<b>Εξαγωγή</b>: η μεταγλώττιση ακούγεται και όταν το πρώτο κομμάτι της είναι διαγραμμένο και αλλάζει η "
          "ταχύτητα ή η μετατόπιση. Στην 2.3.4 το αρχείο μπορεί να μην είχε καθόλου μεταγλώττιση.",
