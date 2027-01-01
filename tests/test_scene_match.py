@@ -115,6 +115,13 @@ def test_a_speed_slightly_off_the_standard_one_is_measured(off):
     assert max(dub_error(m, s, s * PAL / off) for s in (50, 600, 1150)) < 0.06
 
 
+@pytest.mark.parametrize("tempo", [1.0, PAL, 1.00006, PAL - 0.00006, 1.0012])
+def test_the_speed_that_was_found_is_applied(tempo):
+    sync = matched_settings(SyncSettings(), sm.SceneMatch(tempo, 0.0, []), 23.976)
+    assert sync_engine.build_plan(sync).tempo == pytest.approx(tempo, abs=6e-6)
+    assert sync.enable_fps_conversion == (tempo == PAL)
+
+
 def test_a_part_with_another_speed_is_reported():
     m = compare([(0, 400, 1)], [(0, 80, 1), (80, 400, 1 / PAL)])
     assert m.tempo == pytest.approx(PAL)
@@ -347,6 +354,7 @@ def test_the_result_says_only_what_changes():
     assert summary(sm.SceneMatch(1.0, -0.4, [])) == "Offset +0.00 s"
     assert summary(MATCH) == "Offset +3.11 s · 2 cuts · Speed 95.9%"
     assert summary(sm.SceneMatch(0.9998, 0, [sm.Difference(400, 396, 300)])) == "Offset +0.00 s · 1 cut · Speed 99.98%"
+    assert summary(sm.SceneMatch(0.99997, 0, [])) == "Offset +0.00 s · Speed 99.997%"      # it is applied too
     assert result_lines(sm.SceneMatch(1.0, 0, [sm.Difference(400.2, 396, 300)]))[0][1] == "6:40.2 · 5:00 missing from the dub"
 
 
@@ -398,6 +406,17 @@ def test_the_findings_stay_after_applying(window):
     assert [c["src"] for c in window.cuts] == [397, 500]
     window.undo()
     assert [c["src"] for c in window.cuts] == [313.9, 397, 500] and box.match is MATCH
+
+
+def test_a_cut_made_by_hand_stays_with_any_speed(window):
+    box = window.scene_box
+    # the box of the speed has 5 decimals
+    box._finish(sm.SceneMatch(1.0012345, 3110.3, MATCH.differences), "")
+    box.apply_btn.click()
+    window._add_cut(500.0, 250)
+    box.list.item(1).setCheckState(OFF)
+    box.apply_btn.click()
+    assert [c["src"] for c in window.cuts] == [313.9, 500]
 
 
 @pytest.mark.parametrize("change", ["offset", "speed", "undo"])

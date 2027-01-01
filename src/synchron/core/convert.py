@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from synchron import APP_NAME
-from synchron.core.codecs import (BY_KEY, MP4_COPY, MP4_VIDEO_OK, _dub_codec, _ffprobe_json,
+from synchron.core.codecs import (BY_KEY, FULL_LEVEL, MP4_COPY, MP4_VIDEO_OK, _dub_codec, _ffprobe_json,
                                   channel_plan, encoder_args, fit_bitrate, kbps, language_code, missing_layout,
-                                  same_quality, subtitle_args)
+                                  same_quality, stored_as, subtitle_args)
 
 DOWNMIX = {8: "7.1", 6: "5.1", 2: "stereo", 1: "mono"}
 
@@ -110,21 +110,28 @@ def output_path(m: Media, s: ConvertSettings, suffix: str) -> str:
     return str(folder / f"{Path(m.path).stem} [{BY_KEY[s.codec].short}]{suffix}")
 
 
-def command(ffmpeg: str, m: Media, s: ConvertSettings, out: str) -> list[str]:
+# mkvmerge's statistics of a track: they are not true for the converted one. Older versions write them as "BPS-eng".
+STATISTICS = ("BPS", "NUMBER_OF_BYTES", "NUMBER_OF_FRAMES", "_STATISTICS_TAGS", "_STATISTICS_WRITING_APP",
+              "_STATISTICS_WRITING_DATE_UTC")
+
+
+def command(ffmpeg: str, m: Media, s: ConvertSettings, out: str, late: float = 0.0) -> list[str]:
+    """``late``: ``codecs.lost_start`` of the tracks to convert, for the audio alone."""
     tracks, suffix = plan(m, s)
     c = BY_KEY[s.codec]
     chosen = {t.index: br for t, br in tracks}
     # +genpts: MPEG-PS / some AVI files have packets without timestamps
-    cmd = [ffmpeg, "-y", "-hide_banner", "-v", "error", "-fflags", "+genpts", "-i", m.path]
+    cmd = [ffmpeg, "-y", "-hide_banner", "-v", "error", "-fflags", "+genpts", *FULL_LEVEL, "-i", m.path]
     if s.with_picture:
-        cmd += ["-map", "0:v?", "-c:v", "copy"]
+        cmd += ["-map", "0:v?" if suffix == ".mp4" else "0:V?", "-c:v", "copy"]    # MKV: a cover would become a video
     else:       # ffmpeg would also copy the film's title, tags and chapters
         cmd += ["-map_metadata:g", "-1", "-map_chapters", "-1"]
+        cmd[1:1] = ["-itsoffset", f"{late:.3f}"]
     args, n = [], 0
     for t in m.tracks:
         if t.index not in chosen and s.with_picture:
             cmd += ["-map", f"0:a:{t.index}"]             # another language: stays as it is
-            args += [f"-c:a:{n}", "copy"]
+            args += [f"-c:a:{n}", *stored_as(t.codec, suffix[1:], n)]
             n += 1
         elif t.index in chosen:
             cmd += ["-map", f"0:a:{t.index}"]
@@ -141,10 +148,12 @@ def command(ffmpeg: str, m: Media, s: ConvertSettings, out: str) -> list[str]:
                     layout, most = channel_plan(c, {"channels": t.channels})     # DTS, TrueHD: 5.1(side)
                     enc += [f"-ch_layout:a:{n}", layout if layout and most == ch else DOWNMIX[ch]]
                 args += [f"-c:a:{n}", c.encoder, *enc, f"-metadata:s:a:{n}", f"encoder={APP_NAME}"]
+                for tag in STATISTICS:
+                    args += [f"-metadata:s:a:{n}", f"{tag}=", f"-metadata:s:a:{n}", f"{tag}-eng="]
             n += 1
             if s.with_picture and s.keep_original and br != "copy":
                 cmd += ["-map", f"0:a:{t.index}"]
-                args += [f"-c:a:{n}", "copy", f"-disposition:a:{n}", "0"]
+                args += [f"-c:a:{n}", *stored_as(t.codec, suffix[1:], n), f"-disposition:a:{n}", "0"]
                 n += 1
     if suffix != ".mp4":
         cmd += ["-fflags", "+bitexact", "-metadata:s", "encoder="]     # no ffmpeg tags, as in the export

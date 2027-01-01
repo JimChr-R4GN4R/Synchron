@@ -42,6 +42,7 @@ TOLERANCE_S = 0.2             # how far from its line an anchor may be
 MIN_ANCHORS = 4               # a line needs this many
 STEP_ANCHORS = 5              # and each side of a small step this many
 MAX_SPEED_DIFF = 0.08         # 25 / 23.976 is 4%
+SAME_TEMPO = 1e-5             # closer speeds are the same one: 0.05 s over a film of 90 minutes
 READERS = ("auto", "cpu", "gpu")
 _TRY_S = 10                   # how much video is read to see which one is faster
 _TRY_FROM_S = 300.0           # not worth it for shorter videos
@@ -477,10 +478,10 @@ def fps_pair(tempo: float, video_fps: float) -> tuple[float, float] | None:
 
     None when it is no standard conversion (or no change at all): then it is a plain speed.
     """
-    if abs(tempo - 1) < 1e-4:
+    if abs(tempo - 1) < SAME_TEMPO:
         return None
     pairs = [(v, d) for v in sorted(STANDARD_FPS, key=lambda v: abs(v - video_fps))
-             for d in STANDARD_FPS if abs(v / d - tempo) < 1e-4]
+             for d in STANDARD_FPS if abs(v / d - tempo) < SAME_TEMPO]
     return pairs[0] if pairs else None
 
 

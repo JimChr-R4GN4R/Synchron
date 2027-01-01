@@ -25,6 +25,11 @@ def test_downmix():
     assert "channelmap=channel_layout=5.1" in cmd           # the file doesn't name its layout: encoders refuse it
 
 
+def test_ac3_is_read_at_full_level():
+    cmd = C.command("ffmpeg", C.Media("film.mkv", "h264", [track("ac3", 448)], [], 0.0), C.ConvertSettings("flac"), "o")
+    assert cmd[cmd.index("-drc_scale") + 1] == "0" and cmd.index("-drc_scale") < cmd.index("-i")
+
+
 def test_channel_choices():
     assert C.channel_choices("flac") == [8, 6, 2, 1]
     assert C.channel_choices("ac3") == [6, 2, 1]
@@ -72,6 +77,13 @@ def test_subtitles_stay_with_the_picture_and_the_films_title_not_with_the_audio_
     assert "0:s:0" not in audio and audio[audio.index("-map_metadata:g") + 1] == "-1"
 
 
+def test_a_cover_does_not_become_a_video_in_mkv():
+    def pictures(name):
+        cmd = C.command("ffmpeg", C.Media(name, "h264", [track("aac", 256)], [], 0.0), C.ConvertSettings(), "o")
+        return cmd[cmd.index("-map") + 1]
+    assert pictures("film.mkv") == "0:V?" and pictures("film.mp4") == "0:v?"       # MP4 keeps it as a cover
+
+
 @pytest.mark.skipif(not (FFMPEG and FFPROBE), reason="needs ffmpeg")
 def test_real_conversion(tmp_path):
     src, out = tmp_path / "v.mkv", tmp_path / "o.mkv"
@@ -86,3 +98,10 @@ def test_real_conversion(tmp_path):
                                       "-of", "json", str(out)], capture_output=True, text=True, check=True).stdout)
     assert [(s["codec_name"], s.get("tags", {}).get("language")) for s in info["streams"]] == [
         ("mpeg4", None), ("ac3", "gre"), ("aac", "gre"), ("aac", "eng")]
+
+
+def test_the_old_bitrate_is_not_left_on_the_converted_track():
+    m = C.Media("film.mkv", "h264", [track("dts", 1509, language="eng"), track("aac", 256, index=1)], [], 0.0)
+    cmd = C.command("ffmpeg", m, C.ConvertSettings("aac-forced", language="eng"), "o.mkv")
+    for tag in ("BPS=", "BPS-eng="):
+        assert [cmd[i - 1] for i, x in enumerate(cmd) if x == tag] == ["-metadata:s:a:0"]      # not on the other one

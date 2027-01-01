@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication
 
 from synchron import i18n
 from synchron.config import load_config
-from synchron.core import convert, video_processor
+from synchron.core import codecs, convert, video_processor
 from synchron.core.ffmpeg_utils import FFmpegError
 from synchron.core.video_processor import ExportCancelled, Exporter
 from synchron.ui import widgets
@@ -132,6 +132,12 @@ def dialog(tmp_path, monkeypatch):
     yield d
     d._worker = None
     d.deleteLater()
+
+
+def test_a_file_that_is_added_is_read_again(dialog, monkeypatch):
+    monkeypatch.setitem(codecs._video_cache, "new.ts", {"starts": {"a:0": 1.0}})       # of the one that it replaced
+    dialog._add(["new.ts"])
+    assert "new.ts" not in codecs._video_cache
 
 
 class FakeWorker:
