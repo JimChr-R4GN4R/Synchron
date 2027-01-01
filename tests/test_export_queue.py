@@ -96,6 +96,9 @@ def test_projects_that_are_not_saved_are_told_apart(queue):
     add("S02/01.mkv", "b.wav")
     add("S01/01.mkv", "a.wav", 500)             # again, after a change
     assert [j.profile.sync.offset_ms for j in queue._jobs] == [500, 0, 0]
+    queue._refresh()
+    tips = [queue.files.topLevelItem(i).toolTip(0).splitlines()[:2] for i in range(3)]
+    assert tips == [["S01/01.mkv", "a.wav"], ["S02/01.mkv", "a.wav"], ["S02/01.mkv", "b.wav"]]
 
 
 def test_stop_between_two_projects_starts_no_other(queue, project, tmp_path):

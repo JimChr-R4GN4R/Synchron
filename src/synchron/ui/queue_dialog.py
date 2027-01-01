@@ -131,7 +131,7 @@ class QueueDialog(BatchDialog):
         for i, j in enumerate(self._jobs):
             text, possible = self._plan(j.profile)
             where = ["", output_path(j.profile, self._folder)] if possible else []
-            self._set_plan(i, text, "\n".join([j.source, "", text, *where]))
+            self._set_plan(i, text, "\n".join([j.source, j.profile.audio_path, "", text, *where]))
         self.start.setEnabled(self._worker is None and bool(self._waiting()))
 
     # -- running ---------------------------------------------------------------------------------
