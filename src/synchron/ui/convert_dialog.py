@@ -150,6 +150,7 @@ class ConvertDialog(BatchDialog):
         for p in paths:
             if p in known or Path(p).is_dir():
                 continue
+            codecs.forget(p)                      # it may be another file by now
             m = convert.probe(p, self._tools.ffprobe)
             if m is None or not m.tracks:
                 continue                          # not media, or no audio to convert

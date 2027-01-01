@@ -110,7 +110,7 @@ def output_path(m: Media, s: ConvertSettings, suffix: str) -> str:
     return str(folder / f"{Path(m.path).stem} [{BY_KEY[s.codec].short}]{suffix}")
 
 
-# mkvmerge's statistics of a track: they are not true for the converted one
+# mkvmerge's statistics of a track: they are not true for the converted one. Older versions write them as "BPS-eng".
 STATISTICS = ("BPS", "NUMBER_OF_BYTES", "NUMBER_OF_FRAMES", "_STATISTICS_TAGS", "_STATISTICS_WRITING_APP",
               "_STATISTICS_WRITING_DATE_UTC")
 
@@ -148,7 +148,8 @@ def command(ffmpeg: str, m: Media, s: ConvertSettings, out: str, late: float = 0
                     layout, most = channel_plan(c, {"channels": t.channels})     # DTS, TrueHD: 5.1(side)
                     enc += [f"-ch_layout:a:{n}", layout if layout and most == ch else DOWNMIX[ch]]
                 args += [f"-c:a:{n}", c.encoder, *enc, f"-metadata:s:a:{n}", f"encoder={APP_NAME}"]
-                args += [x for tag in STATISTICS for x in (f"-metadata:s:a:{n}", f"{tag}=")]
+                for tag in STATISTICS:
+                    args += [f"-metadata:s:a:{n}", f"{tag}=", f"-metadata:s:a:{n}", f"{tag}-eng="]
             n += 1
             if s.with_picture and s.keep_original and br != "copy":
                 cmd += ["-map", f"0:a:{t.index}"]
