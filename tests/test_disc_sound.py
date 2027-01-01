@@ -35,6 +35,14 @@ def test_the_original_is_kept(tmp_path):
     assert sound_of(converted) == ["ac3,Synchron", "flac,Synchron"]
 
 
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+@pytest.mark.parametrize("codec", ["pcm_s8", "pcm_s16be", "pcm_s24be", "pcm_f32be", "pcm_f64be", "pcm_u8"])
+def test_mkv_holds_what_is_copied(tmp_path, codec):
+    made = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=0.1", "-c:a", codec,
+                           str(tmp_path / "a.mkv")], capture_output=True)
+    assert codecs.can_copy({"codec": codec}, "mkv") == (made.returncode == 0)
+
+
 def test_as_the_dub_it_is_encoded():
     assert not codecs.can_copy({"codec": "pcm_bluray"}, "mkv") and codecs.can_copy({"codec": "pcm_s24le"}, "mkv")
     assert codecs._dub_codec("pcm_bluray") == "pcm24"
