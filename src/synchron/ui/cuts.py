@@ -47,8 +47,8 @@ def faded(level: np.ndarray, per_s: float, src: float, longest: float) -> float:
         return src
     near = np.convolve(near, np.full(some, 1 / some), "valid")
     louder = np.flatnonzero(near > 2 * np.minimum.accumulate(near))
-    quietest = int(near[:louder[0] if len(louder) else None].argmin())
-    return src + (quietest + some / 2) / per_s if near[quietest] < near[0] / 2 else src
+    low = int(near[:louder[0] if len(louder) else None].argmin())
+    return src + (low + some / 2) / per_s if near[low] < near[0] / 2 else src
 
 
 def quietest(level: np.ndarray, per_s: float, start: float, end: float) -> tuple[float, bool]:
@@ -73,9 +73,9 @@ _MIN_BLACK_GAP_S = 0.1      # each end of a black screen is found to about one p
 def black_cuts(blacks: list[tuple[float, float]], dub_blacks: list[tuple[float, float]], cuts: list[dict],
                offset_ms: float, tempo: float, heard: tuple[np.ndarray, float] | None = None
                ) -> list[tuple[tuple[float, float], dict, bool]]:
-    """[(black screen of the video, cut for it, if it is worth it)]. If the dub has it too (``dub_blacks``, in the dub's seconds), the gap
-    is only the difference: 0, only a cut, if they are as long; that isn't worth it where the
-    sound goes on. ``heard``: the dub's peaks and how many in a second."""
+    """[(black screen of the video, cut for it, if it is worth it)]. If the dub has it too (``dub_blacks``, in the
+    dub's seconds), the gap is only the difference: 0, only a cut, if they are as long; that isn't worth it where
+    the sound goes on. ``heard``: the dub's peaks and how many in a second."""
     out, earlier = [], [c["src"] for c in cuts if c["src"]]
     for a, b in sorted(blacks):         # in video order: each gap shifts what follows
         src, gap, room = src_at_video(cuts, a, offset_ms, tempo), b - a, b - a
