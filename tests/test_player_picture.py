@@ -16,13 +16,16 @@ State = QMediaPlayer.PlaybackState
 
 
 @pytest.mark.skipif(not FFMPEG, reason="needs ffmpeg")
-def test_a_picture_before_the_first_play_and_after_the_end(tmp_path):
+@pytest.mark.parametrize("sound, in_view", [(0, False), (1.5, False), (1.5, True)])    # 1.5 s: longer than the picture
+def test_a_picture_before_the_first_play_and_after_the_end(tmp_path, sound, in_view):
     app = QApplication.instance() or QApplication([])
     video, dub = str(tmp_path / "v.mkv"), str(tmp_path / "d.wav")
     ff = [FFMPEG, "-v", "error", "-f", "lavfi", "-i"]
-    subprocess.run([*ff, "testsrc=d=1:s=320x240", "-pix_fmt", "yuv420p", video], check=True)
+    also = ["-f", "lavfi", "-i", f"sine=d={sound}"] if sound else []
+    subprocess.run([*ff, "testsrc=d=1:s=320x240", *also, "-pix_fmt", "yuv420p", video], check=True)
     subprocess.run([*ff, "sine=d=30", dub], check=True)
     p = Player()
+    p.draw_in_view(in_view)
     sink = p._video.videoSink()
 
     def wait(done) -> bool:
@@ -36,7 +39,10 @@ def test_a_picture_before_the_first_play_and_after_the_end(tmp_path):
     assert wait(lambda: sink.videoFrame().isValid())
     p.play()
     assert wait(lambda: p._video.position() >= p._video.duration() > 0 and not p._playing)
-    assert wait(lambda: sink.videoFrame().isValid()) and p._audio.playbackState() != State.PlayingState
+    for _ in range(60):                                 # Qt takes the picture away a little later
+        app.processEvents()
+        time.sleep(0.005)
+    assert sink.videoFrame().isValid() and p._audio.playbackState() != State.PlayingState
     p.play()                                            # again from the start
     assert wait(lambda: 0 < p._video.position() < p._video.duration())
     p.stop()

@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QStyleOptionSlider,
                                QVBoxLayout, QWidget)
@@ -79,6 +79,8 @@ class PreviewPlayer(QWidget):
         self._video.setAudioOutput(self._video_out)
         self._video_widget = QVideoWidget(self)
         self._video.setVideoOutput(self._video_widget)
+        self._last_picture = QVideoFrame()
+        self._video_widget.videoSink().videoFrameChanged.connect(self._on_picture)
 
         self._audio = QMediaPlayer(self)
         self._audio_out = QAudioOutput(self)
@@ -159,6 +161,7 @@ class PreviewPlayer(QWidget):
     def load(self, video_path: str, audio_path: str, track: int = 0) -> None:
         """``track``: which audio track of ``audio_path`` is the dub."""
         self.stop()
+        self._last_picture = QVideoFrame()        # of the previous video
         self._dub_track = track
         # an empty path clears that source: a new project must not play the previous one's dub
         self._video.setSource(QUrl.fromLocalFile(video_path))
@@ -367,6 +370,13 @@ class PreviewPlayer(QWidget):
         if status == QMediaPlayer.MediaStatus.EndOfMedia:       # stay at the last picture, and stop the dub too
             self._video.setPosition(self._video.duration())     # first: pause() alone would go to the start
             self.pause()
+
+    def _on_picture(self, frame: QVideoFrame) -> None:
+        """Where the sound is longer than the picture, Qt takes the last picture away: show it again."""
+        if frame.isValid():
+            self._last_picture = frame
+        elif self._video.playbackState() != QMediaPlayer.PlaybackState.StoppedState and self._last_picture.isValid():
+            self._video.videoSink().setVideoFrame(self._last_picture)
 
     def _on_video_position(self, ms: int) -> None:
         if not self._seek_slider.isSliderDown():
