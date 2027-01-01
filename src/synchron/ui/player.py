@@ -17,8 +17,7 @@ from .widgets import Button, painter, set_label_icon
 
 
 def fmt_pos(sec: float) -> str:
-    sec = max(0.0, sec or 0.0)
-    m, s = divmod(sec, 60)
+    m, s = divmod(round(max(0.0, sec or 0.0), 1), 60)         # rounded first: 5:00.0, not 4:60.0
     h, m = divmod(int(m), 60)
     return f"{h}:{m:02d}:{s:04.1f}" if h else f"{m}:{s:04.1f}"
 
@@ -85,6 +84,7 @@ class Player(PreviewPlayer):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
         self.view = PictureView()                # instead of the video widget: with the dub's picture, or for HDR
+        self.view.video_sink.videoFrameChanged.connect(self._on_picture)
         self.view.setVisible(False)
         root.insertWidget(1, self.view, 1)
         bar.setSpacing(12)
