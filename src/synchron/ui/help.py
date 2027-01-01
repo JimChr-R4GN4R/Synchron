@@ -223,6 +223,34 @@ CHANGELOG = [
          "Help → <b>Open log folder</b>: <code>synchron.log</code> now also has the unexpected errors and the "
          "versions, for when you report a problem. Nothing is sent automatically."),
     ]),
+    ("2.3.6", [
+        ("<b>Αριθμοί</b>: στη μετατόπιση, στην ταχύτητα και στο κενό γράφεις τα δεκαδικά με τελεία ή με κόμμα. Πριν, το "
+         "832.8 μπορούσε να γίνει 8328 ms.",
+         "<b>Numbers</b>: the offset, the speed and the gap take decimals with a point or a comma. Before, 832.8 could "
+         "become 8328 ms."),
+        ("<b>Σύγκριση σκηνών</b>: βρίσκει και μικρά άλματα, έως 0.06 δευτερόλεπτα, και ταχύτητες που διαφέρουν λίγο από "
+         "τις συνηθισμένες. Όταν την εφαρμόζεις ξανά, τα κοψίματα που έκανες με το χέρι μένουν.",
+         "<b>Compare scenes</b> also finds small jumps, down to 0.06 seconds, and speeds slightly off the usual ones. "
+         "When you apply it again, the cuts you made by hand stay."),
+        ("<b>Εύρεση μαύρων οθονών</b>: αν η μεταγλώττιση έχει εικόνα και τις ίδιες μαύρες οθόνες, το κενό είναι μόνο η "
+         "διαφορά τους. Το κόψιμο γίνεται στη σιωπή, όχι πάνω σε ήχο που σβήνει.",
+         "<b>Find black screens</b>: if the dub has a picture with the same black screens, the gap is only the "
+         "difference. The cut is made in the silence, not through a sound that fades."),
+        ("<b>Προεπισκόπηση</b>: η εικόνα φαίνεται μόλις ανοίξει το βίντεο, και μένει στο τέλος του, μετά από εξαγωγή και "
+         "όταν μικραίνει το παράθυρο.",
+         "<b>Preview</b>: the picture shows as soon as a video is opened, and stays at its end, after an export and when "
+         "the window gets smaller."),
+        ("<b>Εξαγωγή σε MKV</b>: ο ασυμπίεστος ήχος ενός Blu-ray ή DVD κρατιέται ως FLAC, χωρίς απώλεια. Πριν, η εξαγωγή "
+         "αποτύγχανε.",
+         "<b>Export to MKV</b>: the uncompressed sound of a Blu-ray or DVD is kept as FLAC, without loss. Before, the "
+         "export failed."),
+        ("<b>Εξαγωγή</b>: σωστοί χρόνοι στη σιωπή πριν από μια μεταγλώττιση που αλλάζει ταχύτητα, και κανένα bitrate AAC "
+         "πάνω από όσο επιτρέπει το AAC.",
+         "<b>Export</b>: right times in the silence before a dub whose speed changes, and no AAC bitrate above what AAC "
+         "allows."),
+        ("Σε <b>μικρό παράθυρο</b> τα κουμπιά ενός κομματιού χωρούν στο πλαίσιο.",
+         "In a <b>small window</b> the buttons of a part fit in the panel."),
+    ]),
     ("2.3.5", [
         ("<b>Εξαγωγή</b>: η μεταγλώττιση ακούγεται και όταν το πρώτο κομμάτι της είναι διαγραμμένο και αλλάζει η "
          "ταχύτητα ή η μετατόπιση. Στην 2.3.4 το αρχείο μπορεί να μην είχε καθόλου μεταγλώττιση.",
