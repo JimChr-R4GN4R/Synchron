@@ -114,6 +114,13 @@ def test_a_speed_slightly_off_the_standard_one_is_measured(off):
     assert max(dub_error(m, s, s * PAL / off) for s in (50, 600, 1150)) < 0.06
 
 
+@pytest.mark.parametrize("tempo", [1.0, PAL, 1.00006, PAL - 0.00006, 1.0012])
+def test_the_speed_that_was_found_is_applied(tempo):
+    sync = matched_settings(SyncSettings(), sm.SceneMatch(tempo, 0.0, []), 23.976)
+    assert sync_engine.build_plan(sync).tempo == pytest.approx(tempo, abs=6e-6)
+    assert sync.enable_fps_conversion == (tempo == PAL)
+
+
 def test_a_part_with_another_speed_is_reported():
     m = compare([(0, 400, 1)], [(0, 80, 1), (80, 400, 1 / PAL)])
     assert m.tempo == pytest.approx(PAL)
