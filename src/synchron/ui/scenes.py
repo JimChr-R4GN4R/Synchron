@@ -8,7 +8,7 @@ from PySide6.QtCore import QSignalBlocker, Qt, QThread, Signal
 from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QProgressBar,
                                QVBoxLayout)
 
-from synchron.core.scene_match import Difference, NoMatch, SceneMatch, compare_scenes, fps_pair
+from synchron.core.scene_match import SAME_TEMPO, Difference, NoMatch, SceneMatch, compare_scenes, fps_pair
 from synchron.core.sound_match import compare_sound
 from synchron.core.sync_engine import build_plan
 from synchron.i18n import tr
@@ -27,11 +27,11 @@ def matched_settings(sync: SyncSettings, match: SceneMatch, video_fps: float) ->
     """``sync`` with the speed, offset and cuts that ``match`` found. They belong together, so they replace
     the ones that were there."""
     pair = fps_pair(match.tempo, video_fps)
-    plain = pair is None and abs(match.tempo - 1) >= 1e-4       # a speed no fps difference explains
+    plain = pair is None and abs(match.tempo - 1) >= SAME_TEMPO       # a speed no fps difference explains
     video, dub = pair or (sync.video_fps, sync.audio_fps)
     return replace(sync, offset_ms=round(match.offset_ms, 1), cuts=match.cuts(), locked_start=None,
                    enable_fps_conversion=pair is not None, video_fps=video, audio_fps=dub,
-                   enable_time_stretch=plain, stretch_factor=match.tempo if plain else 1.0)
+                   enable_time_stretch=plain, stretch_factor=round(match.tempo, 5) if plain else 1.0)      # as its box
 
 
 def chosen_settings(sync: SyncSettings, match: SceneMatch, chosen: list[Difference], video_fps: float,

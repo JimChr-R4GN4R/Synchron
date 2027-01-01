@@ -19,6 +19,7 @@ import logging
 import sys
 from dataclasses import dataclass, field
 
+from synchron import APP_NAME
 from synchron.core.cuts import active_cuts
 from synchron.core.ffmpeg_utils import (
     HWACCEL_ENCODERS, ExportCancelled, FFmpegError, encoder_failed, ffprobe_json, hwaccel_choices,
@@ -106,8 +107,10 @@ FROM_DUB = {
     "mp3": "mp3", "mp2": "mp2", "opus": "opus", "vorbis": "vorbis", "flac": "flac",
     "alac": "alac", "wavpack": "wavpack", "tta": "tta",
 }
-# What MP4 accepts as a straight copy (Matroska takes practically anything).
+# What MP4 accepts as a straight copy.
 MP4_COPY = {"aac", "mp3", "mp2", "ac3", "eac3", "dts", "opus", "flac", "alac"}
+# What Matroska doesn't: the uncompressed sound of a Blu-ray or a DVD, and of some AIFF / MOV files.
+MKV_NO_COPY = {"pcm_bluray", "pcm_dvd", "pcm_s8", "pcm_f32be", "pcm_f64be"}
 MP4_VIDEO_OK = {"h264", "hevc", "mpeg4", "mpeg2video", "mpeg1video", "av1", "vp9", "mjpeg", "vc1"}
 TEXT_SUBS = {"subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"}
 MKV_SUBS = TEXT_SUBS | {"hdmv_pgs_subtitle", "hdmv_text_subtitle", "dvd_subtitle", "dvb_subtitle", "arib_caption"}
@@ -305,7 +308,7 @@ def can_copy(info: dict | None, container: str) -> bool:
     only = SOUND_FILES.get(container)
     if only:
         return info["codec"] == only if only == "mp3" else info["codec"] in ("pcm_s16le", "pcm_s24le")
-    return not is_mp4(container) or info["codec"] in MP4_COPY
+    return info["codec"] in MP4_COPY if is_mp4(container) else info["codec"] not in MKV_NO_COPY
 
 
 def _dub_codec(name: str, profile: str = "") -> str | None:
@@ -324,7 +327,7 @@ def _dub_codec(name: str, profile: str = "") -> str | None:
     if name.startswith("pcm_"):
         if "f32" in name or "f64" in name:
             return "pcm32f"
-        return "pcm24" if ("24" in name or "32" in name) else "pcm16"
+        return "pcm24" if "24" in name or "32" in name or name in MKV_NO_COPY else "pcm16"
     return None
 
 
@@ -347,7 +350,9 @@ def same_quality(info: dict | None, c: Codec, channels: int = 0) -> str | None:
     profile = info.get("profile") or ""
     src = None if "MA" in profile else COST.get(_dub_codec(info.get("codec") or "", profile))   # DTS-HD MA: lossless
     aac = kbps(info["bitrate"]) * ch / n / src if src and info.get("bitrate") else 96 * ch
-    steps = c.rates or STEPS
+    # AAC has no room for more than 6 bits per sample: 576k for stereo at 48 kHz
+    most = 6 * (info.get("rate") or 48000) * ch / 1000 if c.family == "aac" else float("inf")
+    steps = [r for r in c.rates or STEPS if r <= most] or [min(STEPS)]
     return fit_bitrate(c, min((r for r in steps if r >= round(aac * COST[c.key])), default=max(steps)))   # rounded up
 
 
@@ -529,6 +534,13 @@ def video_problem(video_path: str, ex, ffprobe: str) -> str | None:
     return vc if vc and vc not in MP4_VIDEO_OK else None
 
 
+def stored_as(codec: str, container: str, n: int) -> list[str]:
+    """What follows ``-c:a:n`` for a track that is kept: a copy, or FLAC (lossless) if MKV can't hold it."""
+    if codec in MKV_NO_COPY and not is_mp4(container):
+        return ["flac", f"-metadata:s:a:{n}", f"encoder={APP_NAME}"]
+    return ["copy"]
+
+
 def original_tracks(vinfo: dict, container: str) -> list[TrackOut]:
     """Every original audio track; the ones MP4 can't hold are converted to AAC."""
     out = []
@@ -538,7 +550,7 @@ def original_tracks(vinfo: dict, container: str) -> list[TrackOut]:
             if a["channels"] > 6:
                 args += ["-ac:a:%d" % (i + 1), "6"]
         else:
-            args = ["copy"]
+            args = stored_as(a["codec"], container, i + 1)
         out.append(TrackOut(i, args, a["title"] or "Original"))
     return out
 

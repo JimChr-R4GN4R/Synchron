@@ -21,7 +21,7 @@ from .widgets import Button
 
 @dataclass
 class Job:
-    source: str                 # the project's file, or its name if it was added from the window
+    source: str                 # the project's file, or its video if it isn't saved
     profile: SyncProfile
     done: bool = False
 
@@ -97,8 +97,12 @@ class QueueDialog(BatchDialog):
 
     def _put(self, source: str, profile: SyncProfile) -> None:
         """At the end of the list, or in its place if it is there: it may have changed since."""
+        for path in (profile.video_path, profile.audio_path):
+            codecs.forget(path)
         profile.export = video_settings(profile.export)
-        row = next((i for i, j in enumerate(self._jobs) if j.source == source), None)
+        saved = source != profile.video_path        # else its dub is needed too, to tell it from another one
+        row = next((i for i, j in enumerate(self._jobs) if j.source == source
+                    and (saved or j.profile.audio_path == profile.audio_path)), None)
         if row is None:
             self._jobs.append(Job(source, profile))
             self._add_row(source)
@@ -114,7 +118,11 @@ class QueueDialog(BatchDialog):
         for path, kind in ((p.video_path, "files.video"), (p.audio_path, "files.dub")):
             if not Path(path).is_file():
                 return tr("queue.missing", kind=tr(kind), path=path or "—"), False
-        o = outcome(p.export, sync_engine.build_plan(p.sync), p, bool(active_cuts(p.sync.cuts)), self._tools.ffprobe)
+        ffprobe = self._tools.ffprobe
+        if not (codecs.probe_video(p.video_path, ffprobe)["vcodec"]
+                and codecs.probe_audio(p.audio_path, ffprobe, p.audio_track)):
+            return tr("queue.unreadable"), False
+        o = outcome(p.export, sync_engine.build_plan(p.sync), p, bool(active_cuts(p.sync.cuts)), ffprobe)
         warning = f"⚠ {o.warning}  " if o.warning else ""
         return f"{warning}{p.export.container.upper()}: {o.text}", o.possible
 
@@ -129,7 +137,7 @@ class QueueDialog(BatchDialog):
         for i, j in enumerate(self._jobs):
             text, possible = self._plan(j.profile)
             where = ["", output_path(j.profile, self._folder)] if possible else []
-            self._set_plan(i, text, "\n".join([j.source, "", text, *where]))
+            self._set_plan(i, text, "\n".join([j.source, j.profile.audio_path, "", text, *where]))
         self.start.setEnabled(self._worker is None and bool(self._waiting()))
 
     # -- running ---------------------------------------------------------------------------------
