@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QStyleOptionSlider,
                                QVBoxLayout, QWidget)
@@ -79,6 +79,8 @@ class PreviewPlayer(QWidget):
         self._video.setAudioOutput(self._video_out)
         self._video_widget = QVideoWidget(self)
         self._video.setVideoOutput(self._video_widget)
+        self._last_picture = QVideoFrame()
+        self._video_widget.videoSink().videoFrameChanged.connect(self._on_picture)
 
         self._audio = QMediaPlayer(self)
         self._audio_out = QAudioOutput(self)
@@ -100,6 +102,7 @@ class PreviewPlayer(QWidget):
 
         self._video.positionChanged.connect(self._on_video_position)
         self._video.durationChanged.connect(lambda d: self._seek_slider.setRange(0, d))
+        self._video.mediaStatusChanged.connect(self._on_video_status)
         # the dub is only heard: never decode its picture (a cover in an .mp4 can stop the sound)
         self._audio.tracksChanged.connect(self._choose_tracks)
         self._video.tracksChanged.connect(self._choose_video_track)
@@ -158,12 +161,15 @@ class PreviewPlayer(QWidget):
     def load(self, video_path: str, audio_path: str, track: int = 0) -> None:
         """``track``: which audio track of ``audio_path`` is the dub."""
         self.stop()
+        self._last_picture = QVideoFrame()        # of the previous video
         self._dub_track = track
         # an empty path clears that source: a new project must not play the previous one's dub
         self._video.setSource(QUrl.fromLocalFile(video_path))
         self._audio.setSource(QUrl.fromLocalFile(audio_path))
         self._choose_tracks()                     # the same file again: tracksChanged doesn't come
         self._audio.setPlaybackRate(self._tempo)  # source change can reset rate
+        if video_path:
+            self._video.pause()                   # a stopped player shows no picture
 
     def set_video_muted(self, muted: bool) -> None:
         self._video_out.setMuted(muted)
@@ -225,6 +231,8 @@ class PreviewPlayer(QWidget):
             self.play()
 
     def play(self) -> None:
+        if self._video.position() >= self._video.duration():
+            self.seek_ms(0)                       # from the end: again from the start
         self._reset_sync_state()
         self._apply_offset_now()
         self._video.play()
@@ -261,6 +269,7 @@ class PreviewPlayer(QWidget):
             self._apply_offset_now()
 
     def seek_ms(self, ms: int) -> None:
+        self._last_picture = QVideoFrame()        # of another place
         self._video.setPosition(ms)
         # allow the video player to process the seek before syncing audio
         QTimer.singleShot(60, self._apply_offset_now)
@@ -357,6 +366,18 @@ class PreviewPlayer(QWidget):
     def _reset_sync_state(self) -> None:
         self._drift_hits = 0
         self._last_audio_pos = -1
+
+    def _on_video_status(self, status: QMediaPlayer.MediaStatus) -> None:
+        if status == QMediaPlayer.MediaStatus.EndOfMedia:       # stay at the last picture, and stop the dub too
+            self._video.setPosition(self._video.duration())     # first: pause() alone would go to the start
+            self.pause()
+
+    def _on_picture(self, frame: QVideoFrame) -> None:
+        """Where the sound is longer than the picture, Qt takes the last picture away: show it again."""
+        if frame.isValid():
+            self._last_picture = frame
+        elif self._video.playbackState() != QMediaPlayer.PlaybackState.StoppedState and self._last_picture.isValid():
+            self._video.videoSink().setVideoFrame(self._last_picture)
 
     def _on_video_position(self, ms: int) -> None:
         if not self._seek_slider.isSliderDown():
