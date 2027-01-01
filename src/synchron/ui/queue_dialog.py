@@ -21,7 +21,7 @@ from .widgets import Button
 
 @dataclass
 class Job:
-    source: str                 # the project's file, or its name if it was added from the window
+    source: str                 # the project's file, or its video if it isn't saved
     profile: SyncProfile
     done: bool = False
 
@@ -98,7 +98,9 @@ class QueueDialog(BatchDialog):
     def _put(self, source: str, profile: SyncProfile) -> None:
         """At the end of the list, or in its place if it is there: it may have changed since."""
         profile.export = video_settings(profile.export)
-        row = next((i for i, j in enumerate(self._jobs) if j.source == source), None)
+        saved = source != profile.video_path        # else its dub is needed too, to tell it from another one
+        row = next((i for i, j in enumerate(self._jobs) if j.source == source
+                    and (saved or j.profile.audio_path == profile.audio_path)), None)
         if row is None:
             self._jobs.append(Job(source, profile))
             self._add_row(source)
@@ -129,7 +131,7 @@ class QueueDialog(BatchDialog):
         for i, j in enumerate(self._jobs):
             text, possible = self._plan(j.profile)
             where = ["", output_path(j.profile, self._folder)] if possible else []
-            self._set_plan(i, text, "\n".join([j.source, "", text, *where]))
+            self._set_plan(i, text, "\n".join([j.source, j.profile.audio_path, "", text, *where]))
         self.start.setEnabled(self._worker is None and bool(self._waiting()))
 
     # -- running ---------------------------------------------------------------------------------
