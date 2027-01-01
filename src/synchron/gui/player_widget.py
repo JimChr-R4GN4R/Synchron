@@ -232,7 +232,7 @@ class PreviewPlayer(QWidget):
 
     def play(self) -> None:
         if self._video.position() >= self._video.duration():
-            self._video.setPosition(0)            # from the end: again from the start
+            self.seek_ms(0)                       # from the end: again from the start
         self._reset_sync_state()
         self._apply_offset_now()
         self._video.play()
@@ -269,6 +269,7 @@ class PreviewPlayer(QWidget):
             self._apply_offset_now()
 
     def seek_ms(self, ms: int) -> None:
+        self._last_picture = QVideoFrame()        # of another place
         self._video.setPosition(ms)
         # allow the video player to process the seek before syncing audio
         QTimer.singleShot(60, self._apply_offset_now)
