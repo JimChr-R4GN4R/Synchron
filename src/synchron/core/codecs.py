@@ -110,7 +110,7 @@ FROM_DUB = {
 # What MP4 accepts as a straight copy.
 MP4_COPY = {"aac", "mp3", "mp2", "ac3", "eac3", "dts", "opus", "flac", "alac"}
 # What Matroska doesn't: the uncompressed sound of a Blu-ray or a DVD, and of some AIFF / MOV files.
-MKV_NO_COPY = {"pcm_bluray", "pcm_dvd", "pcm_f32be", "pcm_f64be"}
+MKV_NO_COPY = {"pcm_bluray", "pcm_dvd", "pcm_s8", "pcm_f32be", "pcm_f64be"}
 MP4_VIDEO_OK = {"h264", "hevc", "mpeg4", "mpeg2video", "mpeg1video", "av1", "vp9", "mjpeg", "vc1"}
 TEXT_SUBS = {"subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"}
 MKV_SUBS = TEXT_SUBS | {"hdmv_pgs_subtitle", "hdmv_text_subtitle", "dvd_subtitle", "dvb_subtitle", "arib_caption"}
