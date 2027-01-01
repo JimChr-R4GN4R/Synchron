@@ -213,7 +213,7 @@ KEYS = [
 
 # Changelog — newest first: (version, [(Greek, English), ...]). Add an entry here with every change.
 CHANGELOG = [
-    ("next", [
+    ("2.4.0", [
         ("Εργαλεία → <b>Μαζική μετατροπή ήχου</b>: πολλά αρχεία σε άλλον codec, με την εικόνα ή μόνο ο ήχος.",
          "Tools → <b>Batch audio conversion</b>: many files to another codec, with the picture or audio only."),
         ("Εργαλεία → <b>Ουρά εξαγωγών</b>: πολλά έργα εξάγονται το ένα μετά το άλλο, με τις ρυθμίσεις του το καθένα.",

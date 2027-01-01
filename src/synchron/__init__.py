@@ -1,4 +1,4 @@
 """Synchron - Video/Voice Sync."""
 
-__version__ = "2.3.6"
+__version__ = "2.4.0"
 APP_NAME = "Synchron"    # the name in the files Synchron writes

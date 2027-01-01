@@ -33,6 +33,8 @@ Desktop app (Windows and macOS) to synchronize a video with an external dubbing 
 - Save/load sync profiles (`.synchronproj`)
 - Export to MP4/MKV, replace audio or keep original as a 2nd track, optional HW-accelerated transcode
 - Export only the synced dub, without the video (MKA)
+- Export queue: many projects one after the other, each with its own settings
+- Batch audio conversion: many files to another codec, with the picture or audio only
 
 ## Download (Windows / macOS)
 

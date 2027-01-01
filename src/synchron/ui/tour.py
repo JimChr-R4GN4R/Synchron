@@ -41,6 +41,36 @@ class Feature:
 
 # Newest first. "next" is renamed at a release, together with the one in help.CHANGELOG.
 TOURS: list[tuple[str, tuple[Feature, ...]]] = [
+    ("2.4.0", (
+        Feature(("Μαζική μετατροπή ήχου", "Batch audio conversion"), (
+            Step("convert_1", (
+                "Από τα Εργαλεία άνοιξε τη <b>Μαζική μετατροπή ήχου</b>, πρόσθεσε αρχεία ή έναν φάκελο και διάλεξε "
+                "τον <b>ήχο</b> που θέλεις. Κάτω από κάθε αρχείο βλέπεις τι θα γίνει σε κάθε κομμάτι του.",
+                "In the Tools menu, open <b>Batch audio conversion</b>, add files or a folder and choose the "
+                "<b>audio</b> you want. Under each file you see what will happen to each of its tracks.")),
+            Step("convert_2", (
+                "Με τη <b>Μετατροπή</b> γίνονται το ένα μετά το άλλο, με την εικόνα ή μόνο ο ήχος. Τα αρχικά αρχεία "
+                "δεν αλλάζουν, και αν ένα αποτύχει, τα υπόλοιπα συνεχίζουν.",
+                "<b>Convert</b> makes them one after the other, with the picture or audio only. The original files "
+                "don't change, and if one fails, the rest go on.")))),
+        Feature(("Ουρά εξαγωγών", "Export queue"), (
+            Step("queue_1", (
+                "Από τα Εργαλεία άνοιξε την <b>Ουρά εξαγωγών</b>. Πρόσθεσε έργα που έχεις αποθηκεύσει, ή <b>το "
+                "ανοιχτό</b>. Το καθένα κρατά τις δικές του ρυθμίσεις.",
+                "In the Tools menu, open the <b>Export queue</b>. Add projects that you have saved, or <b>the open "
+                "one</b>. Each keeps its own settings.")),
+            Step("queue_2", (
+                "Πάτησε <b>Εξαγωγή όλων</b> και άφησέ το να δουλεύει. Ό,τι δεν μπορεί να εξαχθεί παραλείπεται, και στο "
+                "τέλος βλέπεις γιατί.",
+                "Press <b>Export all</b> and leave it to work. What can't be exported is skipped, and at the end you "
+                "see why.")))),
+        Feature(("Φάκελος καταγραφής", "Log folder"), (
+            Step("log_1", (
+                "Κάτι δεν δούλεψε; Από τη Βοήθεια, το <b>Άνοιγμα φακέλου καταγραφής</b> δείχνει το "
+                "<code>synchron.log</code>, για να το στείλεις μαζί με την αναφορά σου. Τίποτα δεν στέλνεται αυτόματα.",
+                "Did something go wrong? In the Help menu, <b>Open log folder</b> shows <code>synchron.log</code>, to "
+                "send with your report. Nothing is sent automatically.")),)),
+    )),
     ("2.3.1", (
         Feature(("Ένταση για τη σύγκριση", "Volume for comparing"), (
             Step("volume_1", (
