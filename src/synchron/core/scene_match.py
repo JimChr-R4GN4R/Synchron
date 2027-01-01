@@ -83,6 +83,8 @@ class SceneMatch:
     differences: list[Difference] = field(default_factory=list)
     other_speed: list[Line] = field(default_factory=list)   # parts one speed can't correct
     matched: float = 0.0                                     # share of the looked up places that were found
+    heard: list[float] = field(default_factory=list)         # video seconds where the sound was clear
+    by_scenes: float | None = None                           # share taken from the pictures, when both were used
 
     def cuts(self) -> list[dict[str, float]]:
         """The differences as ``SyncSettings.cuts``."""
@@ -213,7 +215,7 @@ def find_anchors(video: np.ndarray, dub: np.ndarray, on_progress: Callable[[floa
     return np.array([(v + middle, d + middle) for v, d in path]).reshape(-1, 2), len(starts)
 
 
-def _peaks(score: np.ndarray, count: int = 4) -> list[tuple[float, float]]:
+def _peaks(score: np.ndarray, count: int = 4, fps: int = FPS) -> list[tuple[float, float]]:
     score = score.copy()
     out = []
     for _ in range(count):
@@ -227,8 +229,8 @@ def _peaks(score: np.ndarray, count: int = 4) -> list[tuple[float, float]]:
             bend = a - 2 * top + b
             if a > -1 and b > -1 and bend < -1e-6:
                 shift = max(-0.5, min(0.5, 0.5 * (a - b) / bend))
-        out.append(((i + shift) / FPS, top))
-        score[max(0, i - FPS):i + FPS + 1] = -2.0
+        out.append(((i + shift) / fps, top))
+        score[max(0, i - fps):i + fps + 1] = -2.0
     return out
 
 

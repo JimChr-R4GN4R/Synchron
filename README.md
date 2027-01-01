@@ -14,6 +14,7 @@ Desktop app (Windows and macOS) to synchronize a video with an external dubbing 
 - Timeline: click to jump, scrub, Shift + wheel to scroll, drag the dub to change the offset (with a lock),
   sharp waveform at every zoom level
 - Cuts in the dub for long pauses, with automatic black-screen detection
+- Sound comparison: finds the speed, the offset and the cuts from the music and the effects, whatever the languages are
 - Scene comparison when the dub is a video too: finds the speed, the offset and the scenes only one of them has
 - The dub's own video can be shown in the corner of the preview, or see-through over the original
 - Audio codec choice: "same as the dub" or a specific encoder (AAC incl. Apple CoreAudio on macOS and Windows
@@ -33,6 +34,8 @@ Desktop app (Windows and macOS) to synchronize a video with an external dubbing 
 - Save/load sync profiles (`.synchronproj`)
 - Export to MP4/MKV, replace audio or keep original as a 2nd track, optional HW-accelerated transcode
 - Export only the synced dub, without the video (MKA)
+- Export queue: many projects one after the other, each with its own settings
+- Batch audio conversion: many files to another codec, with the picture or audio only
 
 ## Download (Windows / macOS)
 

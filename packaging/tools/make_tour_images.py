@@ -11,6 +11,7 @@ import argparse
 import math
 import os
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ import time
 import wave
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 os.environ["QT_SCALE_FACTOR"] = "1.5"       # sharp also on screens with large text (tour.SCALE)
 os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "0")
@@ -26,6 +28,9 @@ import numpy as np
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF, QRegion
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
+
+if TYPE_CHECKING:
+    from synchron.ui.batch import BatchDialog
 
 W, H, FPS = 640, 360, 10
 VIDEO = [(0, 40), (47, 110)]                # film seconds: what each of the two shows
@@ -129,9 +134,10 @@ class Photographer:
     def __init__(self, code: str, look: str, films: Path, out: Path) -> None:
         self.app = QApplication(["tour"])
         self.code, self.look, self.out, self.films = code, look, out, films
-        tmp = Path(tempfile.mkdtemp(prefix="synchron_tour_"))
+        self.tmp = tmp = Path(tempfile.mkdtemp(prefix="synchron_tour_"))
         ini = QSettings(str(tmp / "s.ini"), QSettings.Format.IniFormat)
         ini.setValue("theme", look)
+        self.ini = ini
         import synchron.i18n as i18n
         from synchron.ui import widgets, window
         i18n.QSettings = window.QSettings = lambda *_: ini          # not the user's
@@ -190,6 +196,48 @@ class Photographer:
             p.drawImage(at, part)
         p.end()
         return image
+
+    def batch(self, name: str, dialog: BatchDialog, files: list[str], marked: list[QWidget]) -> None:
+        """A window that works through a list: with its files, and when it is done."""
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.resize(760, dialog.minimumSizeHint().height() + 50)          # three files fit
+        dialog.show()
+        dialog._add(files)
+        self.rest(0.3)
+        self.save(f"{name}_1", shot(dialog, marked))
+        done = []
+        dialog._all_done = lambda: (dialog._idle(), done.append(True))       # no message box
+        dialog._start()
+        self.wait(lambda: done, name)
+        self.rest(0.3)
+        self.save(f"{name}_2", shot(dialog, []))
+        dialog.close()
+
+    def batches(self) -> None:
+        from synchron.i18n import tr
+        from synchron.models import ExportSettings, SyncProfile, SyncSettings
+        from synchron.persistence import project_store
+        from synchron.ui import window
+        from synchron.ui.convert_dialog import ConvertDialog
+        from synchron.ui.queue_dialog import QueueDialog
+        from synchron.ui.widgets import Button
+        w = self.w
+        episodes, projects = [], []
+        for i in (1, 2, 3):
+            video = self.tmp / f"Episode {i}.mkv"
+            shutil.copy(self.films / "Episode.mkv", video)
+            p = SyncProfile(video_path=str(video), audio_path=str(self.films / "TV recording.mkv"),
+                            sync=SyncSettings(offset_ms=(1200, -350, 800)[i - 1]),
+                            export=ExportSettings(container=("mkv", "mkv", "mp4")[i - 1], copy_offset_only=i == 1,
+                                                  audio_codec=("auto", "flac", "eac3")[i - 1]))
+            projects.append(str(project_store.save_profile(p, self.tmp / f"Episode {i}")))
+            episodes.append(str(video))
+        convert = ConvertDialog(w, w.tools, window.DUB_LANGS, window.DUB_EXT, self.ini)
+        convert.language.setCurrentIndex(convert.language.findData("gre"))
+        self.batch("convert", convert, episodes, [convert.codec])
+        queue = QueueDialog(w, w.tools, w.exporter._backend, lambda: ("", w.collect_profile()), lambda: False)
+        add_open = next(b for b in queue.findChildren(Button) if b.text() == tr("queue.add_open"))
+        self.batch("queue", queue, projects, [add_open])
 
     def run(self) -> None:
         w = self.w
@@ -298,6 +346,9 @@ class Photographer:
         w.m_help.resize(w.m_help.sizeHint())
         w.m_help.setActiveAction(w.a_tour)
         self.save("tour_1", shot(w.m_help, []))
+        w.m_help.setActiveAction(w.a_log)
+        self.save("log_1", shot(w.m_help, []))
+        self.batches()
         from synchron.ui.widgets import Section
         # the reader of Compare scenes
         self.save("reader_1", self.submenu(w.m_edit, w.m_reader))
@@ -343,6 +394,10 @@ def main() -> None:
                         "-map", "0:v", "-map", "0:a", "-map", "0:a", "-c", "copy",
                         "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=gre",
                         str(Path(films) / "Two languages.mkv")], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-t", "20", "-i", str(Path(films) / "Film.mkv"),
+                        "-map", "0:v", "-map", "0:a", "-map", "0:a", "-c:v", "copy", "-c:a", "dca", "-strict", "-2",
+                        "-ac", "6", "-b:a", "1509k", "-metadata:s:a:0", "language=eng",
+                        "-metadata:s:a:1", "language=gre", str(Path(films) / "Episode.mkv")], check=True)
         jobs = [subprocess.Popen([sys.executable, __file__, str(args.out), "--one", code, look, films])
                 for code in LANGS for look in LOOKS]
         if any([j.wait() for j in jobs]):
